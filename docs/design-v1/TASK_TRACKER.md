@@ -6,7 +6,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-05 (initial version; codebase empty)
+Last updated: 2026-12-05 (C1 reached; codebase empty)
 
 ---
 
@@ -15,8 +15,8 @@ Last updated: 2026-12-05 (initial version; codebase empty)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 8 | 0 | 0 | 0 | C1 not reached |
-| M1 Shared foundations | 10 | 0 | 0 | 0 | C2 not reached |
+| M0 Architecture & setup | 10 | 3 | 0 | 0 | C1 reached 2026-12-05 |
+| M1 Shared foundations | 10 | 0 | 1 | 0 | C2 not reached |
 | M2 Independent development | 20 | 0 | 0 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
@@ -25,15 +25,15 @@ Last updated: 2026-12-05 (initial version; codebase empty)
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
-| Vision | 10 | 0 | M0-ALL-01 approval, then M0-VIS-01 |
-| Text | 9 | 0 | M0-ALL-01 approval, then M0-TXT-01 |
-| Integration | 28 | 0 | M0-INT-01 scaffold draft |
-| Shared (ALL) | 8 | 0 | M0-ALL-01 |
+| Vision | 11 | 0 | M0-VIS-02 datasets and test photos (#7) |
+| Text | 10 | 0 | M0-TXT-02 demo phone (#12) |
+| Integration | 28 | 1 | M0-INT-01 scaffold (#9) |
+| Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
 ### Checkpoint approvals
 | Checkpoint | Vision | Text | Integration | Date |
 |---|---|---|---|---|
-| C1 contracts v0.1 + architecture | ☐ | ☐ | ☐ | |
+| C1 contracts v0.1 + architecture | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-05 (PR #6) |
 | C2 contracts v1.0 frozen | ☐ | ☐ | ☐ | |
 | C3 typed recall E2E | — | ☐ | ☐ | |
 | C4 live walkthrough E2E | ☐ | ☐ | ☐ | |
@@ -44,11 +44,9 @@ Last updated: 2026-12-05 (initial version; codebase empty)
 ## 2. Current blockers
 | # | Blocker | Blocks | Owner | Resolution |
 |---|---|---|---|---|
-| B1 | Contracts v0.1 not yet approved | All M1 work | ALL | M0-ALL-01 |
 | B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M2-TXT-04, M3-INT-01 | INT | M1-INT-07 |
-| B3 | Voice owner has not confirmed LLM-first parser, server-composed sentence, neutral wording (O2) | M2-TXT-02, M2-TXT-03 | TXT | M0-TXT-01 |
-| B4 | Modal $0 net-spend limit and hosting permission unverified (O7) | Any live household frames (M3) | INT | M1-INT-08 |
-| B5 | Demo phone not confirmed; Xcode listed it unavailable (O9) | M2-TXT-06, M4-TXT-01 | TXT | M2-TXT-06 |
+| B4 | Modal terms for household images not yet checked (O7); spending limits are set | Any live household frames (M3) | INT | M1-INT-08 |
+| B5 | Demo phone not confirmed (O9) | M2-TXT-06, M4-TXT-01 | TXT | M0-TXT-02 (#12) |
 
 ## 3. Upcoming dependencies
 | When this completes | It unblocks |
@@ -69,14 +67,16 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M0 — Architecture and project setup
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M0-ALL-01 | Review and approve MASTER_SPEC, contracts v0.1, directory structure | ALL | P0 | — | NOT_STARTED | Each owner ticks C1 in §1 or files change requests in a PR | docs/design-v1/MASTER_SPEC.md | | Checkpoint C1 |
-| M0-ALL-02 | Set ADR statuses: accept or revise ADR-0005, ADR-0007 | ALL | P0 | M0-ALL-01 | NOT_STARTED | Both ADRs Accepted or superseded | docs/design-v1/adr/ | | ADR-0005 needs Text |
-| M0-INT-01 | Repository scaffold per MASTER_SPEC §8 | INT | P0 | M0-ALL-01 | NOT_STARTED | Tree exists with placeholder READMEs; `pip install -e .[dev]` and `pytest` pass on clean clones (Windows + macOS) | pyproject.toml, .env.example, .gitignore, README.md, AGENTS.md, */README.md | | Draft may start before C1; merge after |
-| M0-INT-02 | Git conventions: PR template, branch naming, update team Git skill, request `main` protection | INT | P0 | — | NOT_STARTED | Template in `.github/`; `secondlook-git` skill uses `vision/ text/ integration/ fix/ docs/` names; repo owner enables PR-required on `main` | .github/pull_request_template.md, .agents/skills/secondlook-git/ | | Skill branch `chore/secondlook-git-skill` not yet merged; repo admin is the repo owner |
-| M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | NOT_STARTED | CI green on an empty PR | .github/workflows/ci.yml | | |
-| M0-INT-04 | Resolve PR #2 (integration design rev 2 + review response) | INT | P1 | — | NOT_STARTED | PR merged or closed with a note pointing to MASTER_SPEC | docs/ | #2 | MASTER_SPEC supersedes its open items |
-| M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes R1, expo-speech R2, STT paths R3) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | NOT_STARTED | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | | |
-| M0-TXT-01 | Confirm O2: LLM-first strict parser, server-composed sentence, neutral wording; update VOICE_AUDIO.md | TXT | P0 | — | NOT_STARTED | Decision recorded in ADR-0005 and §5 of MASTER_SPEC | docs/VOICE_AUDIO.md, docs/design-v1/adr/0005 | | Blocker B3 |
+| M0-ALL-01 | Review and approve MASTER_SPEC, contracts v0.1, directory structure | ALL | P0 | — | COMPLETED | Each owner ticks C1 in §1 or files change requests in a PR | docs/design-v1/MASTER_SPEC.md, signoff/ | #6 | C1 reached 2026-12-05 |
+| M0-ALL-02 | Set ADR statuses: accept or revise ADR-0005, ADR-0007 | ALL | P0 | M0-ALL-01 | COMPLETED | Both ADRs Accepted or superseded | docs/design-v1/adr/ | #6 | Also ADR-0002 clause accepted |
+| M0-INT-01 | Repository scaffold per MASTER_SPEC §8 | INT | P0 | M0-ALL-01 | NOT_STARTED | Tree exists with placeholder READMEs; `pip install -e .[dev]` and `pytest` pass on clean clones (Windows + macOS, Python 3.12 or 3.13) | pyproject.toml, .env.example, .gitignore, README.md, AGENTS.md, */README.md | #9 | |
+| M0-INT-02 | PR template (git skill update and branch protection deferred, C1 D-I7) | INT | P2 | — | NOT_STARTED | Template in `.github/` | .github/pull_request_template.md | #11 | |
+| M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | NOT_STARTED | CI green on an empty PR | .github/workflows/ci.yml | #10 | |
+| M0-INT-04 | Resolve PR #2 (integration design rev 2 + review response) | INT | P1 | — | COMPLETED | PR merged or closed with a note pointing to MASTER_SPEC | docs/ | #2 | Closed; superseded by design-v1 |
+| M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | NOT_STARTED | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | | Issue not filed yet |
+| M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | NOT_STARTED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #7 | Feeds M2-VIS-05 |
+| M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | NOT_STARTED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #13 | Decision part done at C1 |
+| M0-TXT-02 | Name the demo phone and build machine; confirm native speech as planned primary; answer C1 defaults if objecting | TXT | P0 | — | NOT_STARTED | Phone and build machine recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #12 | Blocker B5 |
 
 ### M1 — Shared foundations
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
@@ -86,11 +86,11 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-INT-03 | DB migration v1 + test-DB approach (O10) | INT | P0 | M1-INT-01 | NOT_STARTED | Migration applies twice cleanly to a fresh test schema; tables mirror contracts; no image/audio columns | db/migrations/0001_init.sql, scripts/reset.py | | Supabase project `aobiysdymkjzjsjjeyqo` exists, empty |
 | M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | NOT_STARTED | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | | |
 | M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | NOT_STARTED | App in Expo Go shows health status from the deployed backend | app/ | | |
-| M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null), null location, two same-label items, multi-item | VIS | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock returns them deterministically; O4 decided (`room_match_score` nesting, `bbox` units) | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | | O4 must land before C2 |
+| M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | | O4 closed at C1 |
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | | Include all VOICE_AUDIO.md §4 examples |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | NOT_STARTED | CI fails on any contract drift; O4 decided | tests/contracts/ | | Checkpoint C2 |
 | M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + faster-whisper + parser LLM | INT | P0 | — | NOT_STARTED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py | | Blocker B2; long pole; run in parallel from now |
-| M1-INT-08 | Set and verify Modal $0 net-spend limit; check credits; confirm hosting permission | INT | P0 | — | NOT_STARTED | Limit visible in Modal settings; credits recorded; permission note recorded | — | | Blocker B4 |
+| M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | IN_PROGRESS | Limits set and notification on; credits recorded; Modal terms checked | — | | Usage limit $35, spend limit $5, $29 credit left (2026-12-05); terms check remaining |
 
 ### M2 — Independent development
 #### Vision
@@ -107,8 +107,8 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | NOT_STARTED | Passes utterance table; never invents items | text/secondlook_text/rules.py | | Also the fallback |
-| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | M0-TXT-01, M1-INT-07 | NOT_STARTED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | | Blocked by B3; can develop against a stand-in model |
-| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | M0-TXT-01 | NOT_STARTED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | |
+| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | NOT_STARTED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | | Can develop against a stand-in model |
+| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | NOT_STARTED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | NOT_STARTED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | |
 | M2-TXT-05 | App voice adapter (guarded native import, Whisper upload with disclosure, typed), Ask screen, TTS after mic stops | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go (Whisper + typed) without crashing; temp recordings deleted | app/src/voice/, app/src/screens/Ask* | | |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | NOT_STARTED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Blocker B5 |

@@ -33,7 +33,7 @@ The long pole is the GPU runtime (vLLM ≥ 0.11 with Qwen3-VL); it starts in M1 
 
 | ID | Checkpoint | Who approves | Unblocks |
 |---|---|---|---|
-| C1 | Contracts v0.1 and architecture approved | Vision, Text, Integration | Fixtures, mocks, pure logic in all three workstreams |
+| C1 | Contracts v0.1 and architecture approved (**reached 2026-12-05, PR #6**) | Vision, Text, Integration | Fixtures, mocks, pure logic in all three workstreams |
 | C2 | Contracts v1.0 frozen: every fixture and mock passes contract tests; O4 decided | All three | Backend wiring against mocks; app type generation |
 | C3 | Typed recall end-to-end on seeded data (real parser + composer, mock vision) | Integration + Text | Live vision integration |
 | C4 | Live walkthrough end-to-end on deployed stack | All three | Experiments and tuning |
@@ -149,7 +149,7 @@ The long pole is the GPU runtime (vLLM ≥ 0.11 with Qwen3-VL); it starts in M1 
 | Topic | Rule |
 |---|---|
 | Ownership | One owner per directory (MASTER_SPEC §8). Another workstream changes it only via a PR approved by the owner |
-| Shared files | Contracts, root config, `infra/images.py`, app `package.json`: Integration owns; changes need the affected owners' approval |
+| Shared files | Contracts, root config, `infra/images.py`, app `package.json`: no single owner; changed through normal reviewed PRs (C1) |
 | Interface approval | Contract PRs need every affected workstream's approval and a version bump; breaking changes need an ADR |
 | Integration checkpoints | C1–C5 above; each recorded in the tracker with approvers |
 | Pairing | Vision + Integration on M3-INT-01; Text + Integration on M3-INT-02 and C3 |
