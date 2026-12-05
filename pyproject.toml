@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "secondlook"
+version = "0.1.0"
+description = "SecondLook: find belongings from camera sightings and a voice or text question"
+readme = "README.md"
+# Laptops may use 3.12 or 3.13; the Modal GPU image uses 3.12 (MASTER_SPEC §9).
+requires-python = ">=3.12,<3.14"
+dependencies = []
+
+[project.optional-dependencies]
+# Backend (Integration)
+api = [
+    "fastapi==0.165.2",
+    "uvicorn[standard]==0.55.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "psycopg[binary]==3.3.9",
+]
+# Frame screening on CPU (Vision). GPU libraries (vllm, torch, faster-whisper)
+# live only in the Modal image, infra/images.py (M1-INT-07).
+vision = [
+    "opencv-python-headless==5.1.0.95",
+    "numpy==2.5.5",
+]
+# Text runs its models on Modal; nothing extra is needed locally yet.
+text = []
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.setuptools.packages.find]
+where = ["shared", "vision", "text", "backend"]
+include = ["secondlook_*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["app"]
