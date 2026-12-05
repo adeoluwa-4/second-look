@@ -19,7 +19,7 @@ Native speech recognition (`expo-speech-recognition`) needs an Expo development 
 | Native primary + Whisper fallback + typed | Works everywhere; best path when available | Two code paths |
 
 ## Decision
-Three paths behind one voice adapter and one endpoint. Native is primary if it passes the device test (item word ≥ ~90%, median delay ≤ ~1 s, offline, with camera open); otherwise Whisper is primary. Typed is always available. `expo-speech` speaks the answer after the mic stops.
+Three paths behind one voice adapter and one endpoint. At C1 the voice owner set native as the **planned primary**, with the demo phone confirmed in M0 (M0-TXT-02). Native stays primary if it passes the device test (item word ≥ ~90%, median delay ≤ ~1 s, offline, with camera open); otherwise Whisper is primary. Typed is always available. `expo-speech` speaks the answer after the mic stops.
 
 ## Consequences
 Guarded native import so Expo Go never crashes. `ios/` and `android/` are not committed. Device test task on the demo phone.
