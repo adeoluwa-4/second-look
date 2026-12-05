@@ -4,7 +4,7 @@
 |---|---|
 | Decision ID | ADR-0005 |
 | Date | 2026-12-05 |
-| Status | Proposed — Integration decided; Text (voice owner) to confirm |
+| Status | Accepted at C1 (Text and Integration) |
 | Affected components | Text · Integration |
 | Approvers | Text; Integration |
 
@@ -19,7 +19,7 @@ VOICE_AUDIO.md proposed rules and aliases first. Integration prefers an LLM for 
 | LLM first, strict schema + rules fallback | Flexible extraction with no free text; deterministic fallback | GPU dependency; validation needed |
 
 ## Decision
-LLM returns only `{intent, item, attributes}` via guided JSON; intents `find_item | reject_match | identify_person | unknown`. `item` and `attributes` must be copied from the question; otherwise the rules parser runs and returns the same shape. Answers are composed by templates, never by the LLM.
+LLM returns only `{intent, item, attributes}` via guided JSON; intents `find_item | reject_match | identify_person | unknown`. `item` and `attributes` must be copied from the question; otherwise the rules parser runs and returns the same shape. Answers are composed by templates, never by the LLM. When the item is unclear or only described, the backend asks "Do you mean the <item>?" and a short yes/no reply (`ParsedQuestion.reply`) resolves it. The parser runs on Qwen3-VL-4B (C1).
 
 ## Consequences
 Parser model choice (reuse Qwen3-VL-4B vs separate) decided by the runtime experiment. Table tests cover both paths.

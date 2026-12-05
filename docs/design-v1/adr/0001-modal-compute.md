@@ -20,7 +20,7 @@ The models (Qwen3-VL-4B, DINOv2-S, faster-whisper large-v3, a parser LLM) need a
 | Hosted APIs (Groq, OpenRouter, OpenAI) | No ops | Per-call cost, rate limits, no free vision, "wrapper" perception |
 
 ## Decision
-Modal for the backend (CPU) and GPU workers. L4 for development, L40S for the demo. vLLM in server mode with `--enforce-eager`; weights on a Modal Volume. `max_containers=1` per GPU function; `min_containers=1` only during judging. Set a $0 net-spend limit after credits.
+Modal for the backend (CPU) and GPU workers. L4 for development, L40S for the demo. vLLM in server mode with `--enforce-eager`; weights on a Modal Volume. `max_containers=1` per GPU function; `min_containers=1` only during judging. Spending: usage limit $35 and spend limit $5 set in Modal; Chipo is notified and decides whether to add credits (C1, D-I4).
 
 ## Consequences
 Runtime pins live in `infra/images.py` and must be retested together. Measured reference: cold start 46 s, warm STT+LLM 0.6 s on L40S. A spending-limit verification task gates live use.
