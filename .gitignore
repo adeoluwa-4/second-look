@@ -29,3 +29,6 @@ model-cache/
 *.wav
 *.m4a
 *.mp3
+
+# Local agent skills
+.agents/skills/
