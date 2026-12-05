@@ -4,7 +4,7 @@
 |---|---|
 | Decision ID | ADR-0007 |
 | Date | 2026-12-05 |
-| Status | Proposed |
+| Status | Accepted at C1 |
 | Affected components | Vision · Text · Integration |
 | Approvers | All three workstreams |
 
@@ -22,4 +22,4 @@ Three contributors start from an empty repository with a fixed deadline and must
 One repository with `shared/`, `vision/`, `text/`, `backend/`, `infra/`, `db/`, `app/`, `tests/`. Contracts are Pydantic v2 models in `shared/`; each workstream ships a mock beside its real implementation; the backend selects providers by config. TypeScript types are generated from OpenAPI.
 
 ## Consequences
-Shared-file ownership rules (MASTER_SPEC §8.2) and contract approval checkpoints in the roadmap.
+Shared files change through normal reviewed PRs (MASTER_SPEC §8.2, C1); contract approval checkpoints in the roadmap.

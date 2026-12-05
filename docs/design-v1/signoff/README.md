@@ -14,3 +14,7 @@ How to submit: edit your sheet on the `docs/c1-signoff` branch (or reply on the 
 | [integration-chipo.md](integration-chipo.md) | Chipo (Integration) | 7 |
 
 References: `../MASTER_SPEC.md` (spec sections cited per row), `../adr/`.
+
+## Result (2026-12-05)
+
+C1 reached. Ali approved in a PR comment, Ade in a PR review, Chipo on their sheet. The author's decision table is in [DECISIONS.md](DECISIONS.md); all changes are applied to `MASTER_SPEC.md`, the ADRs, the guidelines and the tracker in this PR.
