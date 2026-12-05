@@ -1,0 +1,616 @@
+# SecondLook Master Technical Specification
+
+**Status:** Draft v0.1 for team approval · **Owner:** Integration · **Applies to:** the fresh implementation starting from an empty codebase
+**Hard constraint:** Hack K-State coding ends Sun 2026-12-06 08:45 AM; judging 9:00 AM.
+
+This is the authoritative blueprint. It lives in `docs/design-v1/` with the roadmap (`IMPLEMENTATION_ROADMAP.md`), tracker (`TASK_TRACKER.md`), guidelines (`CONTRIBUTION_GUIDELINES.md`) and ADRs (`adr/`) must stay consistent with it.
+
+### Labels used throughout
+
+| Label | Meaning |
+|---|---|
+| **[REQUIRED]** | Mandatory requirement. Changing it needs an ADR and all three owners. |
+| **[AGREED]** | Decided by the owning workstream or the whole team in the reference docs. |
+| **[PROPOSED]** | Integration's recommendation. Binding only after the listed approvers sign off in `TASK_TRACKER.md` (M0). |
+| **[EXPERIMENTAL]** | To be tested; adopted only if its test passes. |
+| **[OPEN]** | Unresolved; owner and deadline-by-dependency listed in §14. |
+| **[DEFERRED]** | Out of v1. |
+
+### Reference implementation
+
+The reference is the `integration_feedback` snapshot: `main` at commit `4f49232` ("Integration planning complete", adds `docs/INTEGRATION_FEEDBACK.md`), merged as `36985ea`. **It contains design documents only. No application code, dependencies, configuration or tests exist in the reference or in the new codebase.** Nothing below is implemented yet.
+
+| Reference document | Workstream | Role in this spec |
+|---|---|---|
+| `docs/COMPUTER_VISION.md` | Vision | Primary source for vision behavior |
+| `docs/VOICE_AUDIO.md` | Text (voice/audio) | Primary source for question, speech and answer behavior |
+| `docs/INTEGRATION_DESIGN.md` (rev 1 on `main`; rev 2 in PR #2) | Integration | Hosting, API, storage, measured benchmarks |
+| `docs/INTEGRATION_REVIEW_RESPONSE.md` (PR #2) | Integration | Proposed resolutions to the integration review |
+| `docs/INTEGRATION_FEEDBACK.md` | Vision reviewer | Replies to the response (Agree/Modify per item) |
+
+Where the reference docs conflict, this spec states the resolution and its label. Superseded proposals are listed in §14.3.
+
+---
+
+## 1. Project overview and goals
+
+**SecondLook** helps a person with memory difficulties find belongings. A phone camera (handheld or chest-mounted, standing in for smart glasses) records structured, text-only *sightings* of items while the wearer moves through their home. Later, the wearer or a family member asks by voice or text, "Where are my keys?", and the app answers aloud and in chat: *"I last saw keys with a blue ring on the kitchen counter beside the fruit bowl at 2:10 PM."*
+
+| Goal | Measure |
+|---|---|
+| G1 Answer "where did I last see X" from real camera evidence | End-to-end demo: walk past an item, ask, get the correct room/location/time |
+| G2 Never overclaim | No answer states ownership, current presence, or an unsupported room or surface |
+| G3 Fast, consistent answers | Typed and spoken versions of a question return the identical sentence; warm answer ≤ 2 s |
+| G4 Privacy by design | No images, video or audio persisted anywhere |
+| G5 Zero cost | Runs within free credits with an enforced $0 overage limit |
+| G6 Buildable by three people in parallel | Contract-first, mock-first plan in this document |
+
+Judging criteria (equal weight): Technology, Design, Completion, Learning, Originality.
+
+## 2. Target users and problem statement
+
+| User | Need |
+|---|---|
+| **Wearer** (person with memory difficulty) | Ask simply, by voice; get a short, calm, truthful answer |
+| **Caretaker** | One-time setup: name rooms and walk through them; no cataloguing of belongings |
+| **Family member** | Ask the same question from their own phone (shared single household in v1) |
+
+**Problem:** misplaced belongings cause stress and dependence. Existing trackers require tagging each item. SecondLook discovers items visually without enrollment and keeps only text evidence.
+
+## 3. Functional requirements
+
+| ID | Requirement | Label | Owner |
+|---|---|---|---|
+| FR-1 | Caretaker creates, renames and deletes named rooms; each has a permanent UUID | REQUIRED | Integration |
+| FR-2 | Caretaker walkthrough captures several views per room; the system keeps only DINOv2 embeddings | REQUIRED | Vision (logic), Integration (route/storage) |
+| FR-3 | The phone runs an explicit, foreground **capture session**; no background capture | AGREED | Integration |
+| FR-4 | During a session the phone uploads one candidate frame per second and deletes its cache file per the cleanup rule (§11) | AGREED | Integration |
+| FR-5 | The server screens every candidate, schedules a fixed 10 s anchor plus clear changed views, and queues selected frames under a Qwen call cap (start 10/min) | AGREED | Vision (logic), Integration (queue) |
+| FR-6 | Each selected frame yields 0..n validated sightings (item, detail, room, location, optional bbox) joined to the frame's capture time | AGREED | Vision |
+| FR-7 | Sightings are stored as text only; repeats merge only under the strict same-glance rule (§7.6) | AGREED | Integration (writes), Vision (rule) |
+| FR-8 | The user asks by native speech, server Whisper, or typing; all paths hit one endpoint | AGREED | Text (phone + parse), Integration (endpoint) |
+| FR-9 | The backend parses the question into strict `{intent, item, attributes}` | AGREED (LLM-first) | Text |
+| FR-10 | Search ranks attribute match first, then latest capture time; returns one match | AGREED | Integration (query), Text (composition) |
+| FR-11 | The answer is one server-composed, ownership-neutral sentence in the household timezone; the phone shows and speaks it unchanged after the mic stops | PROPOSED (A7/A8 agreed by vision reviewer; voice owner to confirm) | Text |
+| FR-12 | "Those aren't mine / it's not here" returns the next distinct match from the active search; nothing is hidden or deleted | AGREED | Integration (state), Text (intent) |
+| FR-13 | Distinct outcomes: answered, no match, clarification, storage unavailable, unsupported; plus a `still_processing` flag | PROPOSED (A6 agreed) | Integration |
+| FR-14 | "Who is this?" returns a polite unsupported answer | AGREED | Text |
+| FR-15 | Health endpoint reports DB and GPU worker state | PROPOSED | Integration |
+
+## 4. Non-functional requirements
+
+| ID | Requirement | Target | Label |
+|---|---|---|---|
+| NFR-1 | Warm question → answer latency | ≤ 2 s (measured 0.6 s for STT+LLM on L40S in the reference benchmark) | REQUIRED |
+| NFR-2 | Capture → searchable delay | Typically ≤ 30 s at the chosen cap; measured in the cap test | PROPOSED |
+| NFR-3 | Cost | Inside free Modal credits; workspace net-spend limit $0 after credits; free Supabase tier | REQUIRED |
+| NFR-4 | Privacy | No image/audio bytes on disk server-side, in logs, DB or retries; phone cache deleted per §11 | REQUIRED |
+| NFR-5 | Honesty | Answers state "last seen" and time; never present tense location or ownership | REQUIRED |
+| NFR-6 | Reproducibility | Pinned Python/Node deps; every teammate can run mocks without a GPU or Mac | REQUIRED |
+| NFR-7 | Accessibility | Large text, clear controls, typed input always available | REQUIRED |
+| NFR-8 | Availability for judging | One warm GPU container during judging; health check before demo | PROPOSED |
+| NFR-9 | Licenses | Apache-2.0/MIT models and libraries; no AGPL in v1 | AGREED |
+
+## 5. System architecture
+
+### 5.1 Overview [PROPOSED; topology AGREED]
+
+```
+┌──────────────────────────── Phone: Expo / React Native ────────────────────────────┐
+│ Integration: app shell, API client, room setup, capture session, frame upload      │
+│ Text:        voice adapter (native speech / Whisper upload / typed), Ask screen, TTS│
+└───────────────┬────────────────────────────────────────────────────────────────────┘
+                │ HTTPS /api/v1, bearer demo token
+                ▼
+┌──────────── Backend: FastAPI on Modal (CPU) · package secondlook_api (Integration) ─┐
+│ routes · validation · capture sessions · frame intake · bounded queue + cap         │
+│ DB writes (sole writer) · search + continuation state · health · config             │
+│ calls in-process: vision.screening (Vision) · text.parse/compose (Text)             │
+└───────┬──────────────────────────────────────────────────────────┬──────────────────┘
+        │ internal Modal function calls (never public)              │ service key (Modal secret)
+        ▼                                                           ▼
+┌──── GPU workers on Modal ─────────────────────┐        ┌──── Supabase Postgres ─────┐
+│ vision.analyze_frame  DINOv2-S + Qwen3-VL-4B  │        │ rooms, room_references,    │
+│ vision.embed_images   DINOv2-S                │        │ capture_sessions, frames,  │
+│ text.transcribe       faster-whisper large-v3 │        │ sightings, searches,       │
+│ text.parse_question   LLM (vLLM)              │        │ conversations, messages    │
+│ Modal Volume: weights + caches                │        │ NO images or audio         │
+└───────────────────────────────────────────────┘        └────────────────────────────┘
+```
+
+### 5.2 Architectural principles
+
+| # | Principle | Label |
+|---|---|---|
+| P1 | The phone talks only to the backend | AGREED |
+| P2 | Model calls are internal functions, not public routes; the backend is the single place that enforces the cap, validates output and writes the DB | AGREED (ADR-0003) |
+| P3 | Workers return data; only the backend writes to the database | AGREED |
+| P4 | Contract-first, mock-first: every component boundary has a Pydantic/TypeScript contract, fixtures and a mock | PROPOSED (ADR-0007) |
+| P5 | Vision observes, storage remembers, Text interprets and words the answer | AGREED |
+| P6 | Providers are selected by configuration (`*_PROVIDER=mock|modal`) | PROPOSED |
+| P7 | No images or audio persisted | AGREED (ADR-0006) |
+| P8 | Avoid premature abstraction: one backend service, one Python project, no message broker | PROPOSED |
+
+### 5.3 Data flows
+
+**A. Room setup**
+```
+POST /rooms {name} → room_id
+POST /rooms/{room_id}/reference-frames (images[]) → vision.embed_images → backend stores vectors, bumps refs_version → images dropped
+```
+
+**B. Object memory**
+```
+POST /vision/sessions → session_id
+every 1 s: POST /vision/frames {session_id, frame_id, captured_at, image} → 202 {status, is_anchor}
+  backend: claim frame_id atomically → vision.screening.decide() (in-process, CPU)
+    rejected → release bytes, frames.status = skipped_*
+    selected → bounded queue (cap/min) → vision.analyze_frame (GPU)
+      → validate FrameAnalysis → one transaction: sightings (merge rule) + frames.status = completed|failed
+      → release bytes
+POST /vision/sessions/{id}/stop → queued work still finishes
+```
+
+**C. Question**
+```
+text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
+  find_item     → search (attributes, then last_seen_at, fixed tie-break) → new active search
+  reject_match  → next unoffered, non-repeat entry of the active search
+  identify_person / unknown → unsupported / clarification
+→ text.compose_answer(SightingView, household tz) → one sentence → AssistantResponse
+→ phone displays it, stops mic, speaks the same text
+```
+
+### 5.4 Error handling (summary; detail §11)
+- Every API error uses one envelope (§7.1). Accepted-but-not-analyzed frames are **202 statuses**, not errors.
+- Worker failure never becomes a valid empty result; it is recorded as `failed`.
+- Storage unavailable returns outcome `storage_unavailable`; the phone keeps the question for retry.
+
+### 5.5 Logging and debugging [PROPOSED]
+- Structured JSON logs with `request_id`, `session_id`, `frame_id`, `stage`, `duration_ms`, `outcome`. **Never** image bytes, audio bytes, base64, or secrets.
+- `frames` rows record status, anchor flag, processing time and model ID for debugging and the cap test.
+- `messages` rows record input mode, parsed result, STT and total latency for the voice decision test.
+- `GET /vision/status` exposes queue depth, running count and calls in the last minute.
+
+### 5.6 Configuration and environments [PROPOSED]
+
+| Setting | Local dev | Modal |
+|---|---|---|
+| Source | `.env` (gitignored; `.env.example` committed) | Modal secrets |
+| `VISION_PROVIDER`, `TEXT_PROVIDER`, `STT_PROVIDER` | `mock` | `modal` |
+| `DATABASE_URL` / `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | test schema | Modal secret `second-look-supabase` |
+| `QWEN_CAP_PER_MIN` | 10 | 10 (cap test: 5, 3) |
+| `HOUSEHOLD_TZ` | America/Chicago | America/Chicago |
+| `DEMO_TOKEN` | dev value | Modal secret; treated as public (§10) |
+| `VISION_MODEL` | — | `Qwen/Qwen3-VL-4B-Instruct` (contingency per ADR-0002) |
+| App | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_TOKEN` | — |
+
+---
+
+## 6. Component specifications
+
+### 6.1 Vision
+
+| Aspect | Specification |
+|---|---|
+| **Responsibilities** | Frame screening and selection logic; room reference embeddings and room matching; item discovery and placement via VLM; normalization to the shared `FrameAnalysis` contract; the merge-rule specification and its fixtures |
+| **Owns** | `vision/` package, `infra/modal_vision.py` worker body, `shared/fixtures/vision/` |
+| **Inputs** | JPEG frame bytes (~640 px) with `frame_id`, `session_id`, `captured_at`; reference image batches; current room reference set + `refs_version` |
+| **Outputs** | `ScreeningDecision`; `FrameAnalysis`; embeddings (384-float) |
+| **Internal processing** | (1) Screening on small copies: sharpness, whole-scene and regional change, near-duplicate grouping, fixed 10 s anchor schedule (extra views never reset it). (2) DINOv2 ViT-S/14 embedding; cosine similarity vs references; best room vs next-best *different* room; agreement across recent views; else unknown. (3) Qwen3-VL-4B-Instruct with schema-forced JSON: per visible portable item → type, visible detail, most specific supported location; omit unsupported room/placement. (4) Join room evidence and items by frame; validate; return. |
+| **Shared interfaces** | §7.4 `screen`, `analyze_frame`, `embed_images`; §7.3 `FrameAnalysis`, `VisionSighting` |
+| **Dependencies** | opencv-python-headless, numpy, torch, DINOv2 weights (Apache-2.0), vLLM ≥ 0.11 + Qwen3-VL-4B-Instruct (Apache-2.0), Modal |
+| **Expected behavior** | Empty list is valid; failure is not empty; no invented confidence; `room_id` null when room unsupported (doorway case); `location` null when placement unsupported (item in hand) |
+| **Testing** | Unit: screening on synthetic sequences (anchor timing, duplicate drop, regional change); room matcher on stored vectors (return visit, ambiguous room → unknown). Contract: every fixture validates against `FrameAnalysis`. Model: proof test on 15–20 labeled photos (§12.4). Cap test 10/5/3. |
+| **Definition of Done** | `vision.analyze_frame` and `embed_images` pass contract tests with mock and real models; screening unit tests pass; proof test results recorded in tracker; Modal worker loads within the pinned runtime |
+
+**Mandatory vs proposed (Vision):** pipeline, models, anchor, cap start, no images: AGREED. Thresholds, reference counts, refresh limits, queue depth/expiry, anchor priority at caps below 6/min: OPEN (Vision decides). Qwen2.5-VL-7B-AWQ contingency: PROPOSED with Vision veto (ADR-0002). YOLOE: DEFERRED.
+
+### 6.2 Text (voice, interpretation and answer wording)
+
+| Aspect | Specification |
+|---|---|
+| **Responsibilities** | Phone voice input (native speech primary candidate, Whisper upload, typed); Ask/answer screen and TTS playback; server speech-to-text worker; question parsing; answer sentence composition; follow-up phrasing |
+| **Owns** | `text/` package, `app/src/voice/`, `app/src/screens/AskScreen*`, `infra/modal_text.py` worker body, `shared/fixtures/text/` |
+| **Inputs** | Final transcript or typed text; audio clip (m4a/wav) for the Whisper path; `SightingView` + household timezone for composition |
+| **Outputs** | `ParsedQuestion`; `TranscribeResult`; answer sentence |
+| **Internal processing** | (1) Phone: voice adapter picks native recognizer (`expo-speech-recognition`, en-US, on-device required when supported) in a dev build, else records with `expo-audio` and uploads; typed always available; discloses upload; deletes temp recordings; stops mic before TTS. (2) Server STT: faster-whisper large-v3, int8_float16, beam 1, VAD. (3) Parser: LLM-first with guided JSON; validate; on failure, rules + aliases produce the same shape. `item` and `attributes` must be copied from the question. (4) Composer: deterministic template; omits missing detail/room/location and their connecting words; household-local time with day when not today. |
+| **Shared interfaces** | §7.4 `transcribe`, `parse_question`, `compose_answer`; §7.3 `ParsedQuestion`, `SightingView` |
+| **Dependencies** | Expo SDK, `expo-speech-recognition` (dev build), `expo-audio`, `expo-speech`; faster-whisper 1.1.1; vLLM; pydantic |
+| **Expected behavior** | "I found my keys, but where's my wallet?" → wallet, no clarification; "Where are my red glasses?" → attributes ["red"]; "I can't find it." → clarification; "Those aren't mine." → `reject_match`; "Who is this?" → `identify_person`; parser never invents an item |
+| **Testing** | Unit: parser table tests (≥ 30 utterances incl. the voice-doc examples) for both LLM and rules paths; composer golden tests for every null combination and day boundary. Device: voice decision test (§12.4). |
+| **Definition of Done** | Parser and composer pass table/golden tests; Whisper worker passes contract test; app voice adapter works in Expo Go (Whisper + typed) and on the demo phone (native) or native is formally dropped |
+
+**Mandatory vs proposed (Text):** three input paths, expo-speech output, same endpoint, no audio persisted: AGREED. LLM-first strict parser: AGREED by Integration, **needs voice owner confirmation** (ADR-0005). Server-composed sentence and neutral wording: PROPOSED (A7/A8). Which model runs the parser (reuse Qwen3-VL-4B vs separate text LLM): OPEN. Wake word, person recognition: DEFERRED.
+
+### 6.3 Integration (architecture, backend, storage, hosting, app shell)
+
+| Aspect | Specification |
+|---|---|
+| **Responsibilities** | Shared contracts and their versioning; FastAPI backend; capture sessions, frame intake, queue and cap; DB schema, migrations and the sole writer; merge-rule implementation; search and continuation state; health; Modal deployment, runtime pins, spend limits; app shell, API client, room setup and capture screens; CI; integration and end-to-end tests |
+| **Owns** | `shared/` (with approval rules §8.3), `backend/`, `db/`, `infra/` (except worker bodies), `app/` (except `app/src/voice/` and Ask screens), `tests/integration/`, `tests/e2e/`, root config |
+| **Inputs** | HTTP requests from the app; worker results |
+| **Outputs** | HTTP responses; DB rows; logs |
+| **Internal processing** | Request validation → session/frame claim → screening call → bounded queue with token-bucket cap → worker call → result validation → single transaction write → release bytes. Question → parse → search → active-search state → compose → respond. |
+| **Shared interfaces** | All of §7 |
+| **Dependencies** | FastAPI, Pydantic v2, asyncpg or supabase-py, Modal, Supabase Postgres (+pgvector optional), Expo SDK, expo-camera |
+| **Expected behavior** | Idempotent frames; no partial batches; monotonic `last_seen_at`; deterministic search order; outcomes per §11 |
+| **Testing** | Unit: queue/cap, merge rule, search ordering, continuation. Integration: routes with mock providers against a test DB schema. E2E: seeded typed recall; live walkthrough. |
+| **Definition of Done** | All routes in §7.2 implemented with mocks; integration suite green; deployed on Modal with real workers; e2e demo script passes twice in a row |
+
+---
+
+## 7. Shared interfaces and data contracts [PROPOSED until approved at checkpoint C1]
+
+All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.1.0"`. TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
+
+### 7.1 Conventions
+
+| Rule | Detail |
+|---|---|
+| Base path | `/api/v1` |
+| Auth | `Authorization: Bearer <DEMO_TOKEN>` |
+| IDs | UUID v4. `frame_id` client-generated; others server-generated |
+| Time | ISO 8601 with offset; DB `timestamptz`; reject frames > 5 min in the future; flag times before session start minus 2 min |
+| Unknowns | `null`, never a guess; no empty strings for missing values |
+| Error envelope | `{"error": {"code": "...", "message": "...", "request_id": "..."}}` |
+| Error codes | `INVALID_INPUT` 400, `INVALID_MEDIA` 415, `UNAUTHORIZED` 401, `NOT_FOUND` 404, `SESSION_CLOSED` 409, `PAYLOAD_TOO_LARGE` 413, `MODEL_UNAVAILABLE` 503, `STORAGE_UNAVAILABLE` 503, `TIMEOUT` 504, `INTERNAL` 500 |
+| Limits | frame ≤ 300 KB JPEG; reference batch ≤ 20 images; audio ≤ 60 s / 2 MB; text ≤ 500 chars |
+
+### 7.2 Public HTTP API
+
+| # | Method · Path | Request | Response |
+|---|---|---|---|
+| 1 | `GET /health` | — | `{status, db, workers: {vision, text, stt}, contract_version, config: {cap_per_min, vision_model}}` |
+| 2 | `POST /rooms` | `{name}` | `Room` |
+| 3 | `GET /rooms` | — | `Room[]` with `reference_count` |
+| 4 | `PATCH /rooms/{room_id}` | `{name}` | `Room` |
+| 5 | `DELETE /rooms/{room_id}` | — | 204; sightings keep `room_id = null` |
+| 6 | `POST /rooms/{room_id}/reference-frames` | multipart `images[]` | `{room_id, added, reference_count, refs_version}` |
+| 7 | `DELETE /rooms/{room_id}/reference-frames` | — | `{room_id, reference_count: 0, refs_version}` |
+| 8 | `POST /vision/sessions` | `{}` | `{session_id, started_at}` |
+| 9 | `POST /vision/sessions/{id}/stop` | — | `{session_id, ended_at, frames_received, frames_analyzed}` |
+| 10 | `GET /vision/sessions/{id}` | — | session status + counts |
+| 11 | `POST /vision/frames` | multipart `session_id, frame_id, captured_at, image` | 202 `FrameAccepted` |
+| 12 | `GET /vision/status` | — | `{queue_depth, running, calls_last_min, latest_completed_captured_at}` |
+| 13 | `GET /observations` | `item, attributes, limit, cursor` | `SightingView[]` + `next_cursor` (debug/caretaker view) |
+| 14 | `GET /observations/{sighting_id}` | — | `SightingView` |
+| 15 | `POST /assistant/query` | JSON `QueryText` or multipart `audio`, `conversation_id` | `AssistantResponse` |
+| 16 | `GET /conversations/{id}/messages` | — | message list (stretch) |
+
+Not public, by decision ADR-0003: room identification, item description, observation writes.
+
+### 7.3 Shared models
+
+```python
+# shared/secondlook_shared/contracts/  (PROPOSED)
+from typing import Literal
+from datetime import datetime
+from uuid import UUID
+from pydantic import BaseModel, Field
+
+class Room(BaseModel):
+    room_id: UUID
+    name: str = Field(min_length=1, max_length=60)
+    reference_count: int = 0
+
+FrameStatus = Literal[
+    "queued", "skipped_duplicate", "skipped_blurry", "dropped_queue_full",
+    "already_received", "running", "completed", "failed", "expired"]
+
+class FrameAccepted(BaseModel):              # 202 body of POST /vision/frames
+    frame_id: UUID
+    status: FrameStatus                      # intake outcome only; 202 never promises analysis
+    is_anchor: bool
+
+class ScreeningDecision(BaseModel):          # vision.screen → backend
+    selected: bool
+    reason: Literal["anchor", "changed", "duplicate", "blurry"]
+    is_anchor: bool
+
+class VisionSighting(BaseModel):
+    item: str = Field(min_length=1, max_length=40)        # lowercase type, e.g. "keys"
+    detail: str | None = Field(default=None, max_length=80)
+    room_id: UUID | None                                   # null when unsupported (doorway)
+    location: str | None = Field(default=None, max_length=120)
+    bbox: tuple[float, float, float, float] | None = None # [x1,y1,x2,y2]; units OPEN (proposed 0–1)
+
+class FrameAnalysis(BaseModel):              # vision.analyze_frame → backend
+    frame_id: UUID
+    session_id: UUID
+    captured_at: datetime
+    status: Literal["completed", "failed"]   # failed ≠ empty
+    room_match_score: float | None           # frame-level similarity, not probability; nesting OPEN
+    refs_version: int
+    model: str
+    sightings: list[VisionSighting] = []
+    error: str | None = None                 # no image data, ever
+
+class TranscribeResult(BaseModel):
+    text: str
+    duration_s: float
+    stt_ms: int
+
+Intent = Literal["find_item", "reject_match", "identify_person", "unknown"]
+
+class ParsedQuestion(BaseModel):             # text.parse_question → backend (strict)
+    intent: Intent
+    item: str | None = Field(default=None, max_length=40)
+    attributes: list[str] = Field(default=[], max_length=3)
+    parser: Literal["llm", "rules"]
+
+class SightingView(BaseModel):               # backend → text.compose_answer, and GET /observations
+    sighting_id: UUID
+    item: str
+    detail: str | None
+    room_name: str | None
+    location: str | None
+    first_seen_at: datetime                  # captured_at of the first frame
+    seen_at: datetime                        # last_seen_at; used for ranking AND speech
+
+Outcome = Literal["answered", "no_match", "needs_clarification",
+                  "storage_unavailable", "unsupported"]
+
+class QueryText(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    input_mode: Literal["native_text", "typed"]
+    conversation_id: UUID | None = None
+
+class Source(BaseModel):
+    type: Literal["sighting"]
+    id: UUID
+    seen_at: datetime
+
+class AssistantResponse(BaseModel):
+    request_id: UUID
+    conversation_id: UUID
+    transcript: str
+    input_mode: Literal["native_text", "whisper_audio", "typed"]
+    outcome: Outcome
+    answer: str                              # the one sentence shown AND spoken
+    intent: Intent
+    item: str | None
+    attributes: list[str]
+    sources: list[Source]
+    has_more_matches: bool
+    still_processing: bool                   # queued or running frames in the active session
+```
+
+`transcript`, `answer`, `sources` and the clarification state are compatible with `VOICE_AUDIO.md` §5; other fields are additive.
+
+### 7.4 Internal function signatures (Python, PROPOSED)
+
+```python
+# vision/  (owner: Vision) — CPU, called in-process by the backend
+def screen(image: bytes, captured_at: datetime, state: "ScreeningState") -> ScreeningDecision: ...
+
+# vision/  — GPU, deployed as Modal functions, called via .remote() by the backend
+def analyze_frame(image: bytes, frame_id: UUID, session_id: UUID,
+                  captured_at: datetime, refs_version: int) -> FrameAnalysis: ...
+def embed_images(images: list[bytes]) -> list[list[float]]: ...   # 384 floats each
+
+# text/  (owner: Text)
+def transcribe(audio: bytes, mime: str) -> TranscribeResult: ...            # GPU
+def parse_question(text: str, known_items: list[str]) -> ParsedQuestion: ...  # GPU (LLM) w/ CPU rules fallback
+def compose_answer(view: SightingView | None, outcome: Outcome,
+                   tz: str, now: datetime, still_processing: bool) -> str: ... # CPU, pure
+```
+
+Each function ships with a mock in the same package (`vision/mock.py`, `text/mock.py`) returning fixture data. The backend selects implementations through `backend/providers.py` based on config.
+
+### 7.5 Validation requirements
+
+| Boundary | Validation |
+|---|---|
+| App → backend | Pydantic request models; MIME sniffing for JPEG/m4a/wav; size limits; session open; timestamp sanity |
+| Worker → backend | `FrameAnalysis` / `ParsedQuestion` re-validated in the backend; `frame_id`/`session_id` must equal the request's; `item` lowercased, trimmed; strings length-capped; unknown fields rejected |
+| LLM output | Guided JSON decoding + Pydantic; `item` and each attribute must appear in the normalized question text, else fall back to rules |
+| DB | Constraints and enums mirror the contracts |
+
+### 7.6 Write semantics [PROPOSED; from review A1–A3, X2, X4 and feedback]
+
+1. **Claim:** `INSERT frames(frame_id, …) ON CONFLICT DO NOTHING`. A duplicate upload returns 202 `already_received` with no new work.
+2. **Commit once:** a frame's sightings and its terminal status (`completed`/`failed`) commit in one transaction.
+3. **Retry:** analysis retries once only while bytes are still in memory; after a worker crash with no bytes, mark `failed`. Never save bytes to disk to enable recovery.
+4. **Merge (strict):** merge a new sighting into an earlier row only if all hold: same session; same item; same non-null room; same non-null normalized location; matching visible detail; earlier row's `last_seen_at` within 60 s; consecutive analyzed frames (continuity); the earlier row is not already updated by another sighting in the same batch; and the two are not from the same frame. Otherwise insert.
+5. **Monotonic time:** `last_seen_at = greatest(last_seen_at, new.captured_at)`; `first_seen_at` never changes.
+6. **Retention:** prune only terminal frame rows that no sighting references, after the retry window.
+
+### 7.7 Search and continuation [PROPOSED; from A4, X1 and feedback]
+
+- A `find_item` question creates an **active search** for the conversation: an ordered list of candidate `sighting_id`s (attribute match desc, `seen_at` desc, `sighting_id` asc), frozen when created.
+- `reject_match` returns the next entry not yet offered, **skipping entries that would produce an identical spoken answer** (same item, detail, room, location). When exhausted: "I don't have another match."
+- `reject_match` with no active search → ask which item. A new item request replaces the active search.
+- Rejection is scoped to the active search; nothing persists or hides history.
+
+---
+
+## 8. Proposed directory structure [PROPOSED]
+
+```
+second-look/
+├─ README.md                      Integration · quick start
+├─ AGENTS.md                      Integration · rules for coding agents (points to CONTRIBUTION_GUIDELINES)
+├─ pyproject.toml                 Integration · one Python project; extras: [api] [vision] [text] [dev]
+├─ uv.lock / requirements*.txt    Integration · pinned
+├─ .env.example                   Integration
+├─ .github/
+│  ├─ workflows/ci.yml            Integration · lint, unit, contract tests (no GPU)
+│  └─ pull_request_template.md    Integration
+├─ shared/secondlook_shared/      Integration (approval rules §8.3)
+│  ├─ contracts/                  Pydantic models (§7)
+│  ├─ fixtures/                   synthetic JSON fixtures; vision/ (Vision), text/ (Text)
+│  └─ config.py                   typed settings
+├─ vision/secondlook_vision/      Vision
+│  ├─ screening.py  rooms.py  describe.py  normalize.py  mock.py
+│  └─ prompts/
+├─ text/secondlook_text/          Text
+│  ├─ parse.py  rules.py  compose.py  transcribe.py  mock.py
+│  └─ prompts/
+├─ backend/secondlook_api/        Integration
+│  ├─ main.py  routes/  sessions.py  intake.py  queue.py
+│  ├─ store/ (db access, merge rule, search)  providers.py  logging.py
+├─ infra/                         Integration (worker bodies import from vision/ and text/)
+│  ├─ modal_app.py  images.py (pins)  modal_vision.py  modal_text.py
+├─ db/migrations/                 Integration · SQL, numbered
+├─ app/                           Expo app
+│  ├─ app.json  package.json  .nvmrc            Integration
+│  ├─ src/api/ (generated types + client)       Integration
+│  ├─ src/screens/Setup*, Capture*              Integration
+│  ├─ src/camera/                               Integration
+│  ├─ src/voice/                                Text
+│  └─ src/screens/Ask*                          Text
+├─ tests/
+│  ├─ vision/   (Vision)   text/ (Text)   api/ (Integration)
+│  ├─ contracts/  (Integration; each owner adds fixture cases)
+│  ├─ integration/  e2e/  (Integration)
+├─ scripts/  seed.py  reset.py  gen_types.sh  bench/    Integration
+└─ docs/  design-v1/ (MASTER_SPEC.md  IMPLEMENTATION_ROADMAP.md  TASK_TRACKER.md
+                    CONTRIBUTION_GUIDELINES.md  adr/)  + reference docs
+```
+
+### 8.1 Why this layout
+- Each workstream owns whole directories, so parallel PRs rarely touch the same file.
+- `vision/` and `text/` are importable libraries with no FastAPI or Modal code; they run on any laptop with mocks.
+- `infra/` keeps Modal and runtime pins in one place, since one GPU image may host several workers.
+
+### 8.2 Shared files
+
+| File | Owner | Others may | Rule |
+|---|---|---|---|
+| `shared/…/contracts/*` | Integration | Propose via PR | Approval from every affected workstream; version bump |
+| `shared/…/fixtures/vision|text/*` | Vision / Text | Read | Must validate against contracts in CI |
+| `pyproject.toml`, lockfile | Integration | Add deps to their extra via PR | Integration approves; no unpinned deps |
+| `app/package.json`, `app.json` | Integration | Add deps/plugins via PR | Native changes flagged (rebuild) |
+| `infra/images.py` | Integration | Request pins via PR | Runtime retest required |
+| `docs/design-v1/MASTER_SPEC.md`, roadmap, tracker | Integration | Edit their own sections; tracker rows for their tasks | §6 of guidelines |
+
+### 8.3 Contract approval
+A contract change needs: the PR template's Architectural Impact Assessment, approval by every affected workstream, updated fixtures and tests, and a version bump. Breaking changes need an ADR.
+
+---
+
+## 9. Dependencies and technology choices
+
+| Area | Choice | Label | Note |
+|---|---|---|---|
+| Compute | Modal; L4 dev, L40S demo; per-second billing | AGREED (ADR-0001) | Free credits; $0 net spend limit to set |
+| Serving | vLLM server mode, `--enforce-eager`; weights on Modal Volume | AGREED | Measured: cold 46 s, warm 0.6 s (text+STT, L40S) |
+| Runtime | Python 3.12, CUDA 12.8 base, **vLLM ≥ 0.11** | REQUIRED for Qwen3-VL | Re-pin and retest; reference pins (vLLM 0.10.1.1, transformers <4.57, faster-whisper 1.1.1, av<14, build-essential) do not serve Qwen3-VL |
+| Vision models | DINOv2 ViT-S/14; Qwen3-VL-4B-Instruct | AGREED | Contingency Qwen2.5-VL-7B-AWQ only with Vision approval |
+| STT | Native phone recognizer (candidate primary); faster-whisper large-v3 server | AGREED (ADR-0004) | Native subject to device test |
+| Parser LLM | Model OPEN (reuse Qwen3-VL-4B vs separate text LLM) | OPEN | Measure memory and latency |
+| TTS | `expo-speech` on phone | AGREED | Piper not used |
+| Backend | FastAPI, Pydantic v2 | PROPOSED | |
+| DB | Supabase Postgres (free tier), project `aobiysdymkjzjsjjeyqo`; SQL migrations in repo | AGREED (project exists, empty) | Integration-only access |
+| Mobile | Expo (React Native), Expo Go + dev build | AGREED | `ios/`, `android/` not committed |
+| Screening | OpenCV | AGREED | |
+| Tests | pytest, jest (app logic), schemathesis optional | PROPOSED | |
+
+## 10. Security and privacy
+
+| Topic | Requirement |
+|---|---|
+| Images | Server memory only; released after skip, expiry, completion or failure; never in logs, DB, disk retries |
+| Phone cache | Delete after any 202 or 4xx, and after the final failed upload retry; clean up on interruption and app restart; same for reference uploads |
+| Audio | Native path: on-device when supported, never persisted. Whisper path: disclosed to user, memory only server-side, phone temp file deleted after the attempt |
+| Secrets | Supabase secret key only in Modal secrets/local `.env`; never in app, repo or chat |
+| Demo token | Treated as **public**. Restricted to this API, rate limited, rotated after the event, used only with staged demo data from consenting team members |
+| Hosting permission | Confirm Modal terms for transient household imagery and incidental people before live use [OPEN] |
+| Beocat | Not used; its policy excludes identifiable data |
+| Data scope | One household; demo data from consenting participants only |
+
+## 11. Error handling and fallback behavior
+
+| Situation | Behavior |
+|---|---|
+| Frame duplicate / blurry / queue full | 202 with status; phone deletes cache; not an error |
+| Bad image / closed session / too large | 4xx envelope; phone deletes cache; does not retry |
+| Network error or 5xx on upload | Phone retries same `frame_id` ≤ 2 times, then deletes cache |
+| Worker crash | Retry once if bytes in memory, else `failed`; never "empty" |
+| Invalid VLM JSON | `failed` with logged reason (no bytes) |
+| Parser LLM down or invalid | Rules parser; `parser: "rules"` |
+| Whisper unavailable | `MODEL_UNAVAILABLE`; phone offers record again or typing |
+| Native speech fails / permission denied | Offer record again or type; denied → typing directly |
+| DB unreachable on question | `outcome: storage_unavailable`, "I couldn't check the last sighting right now."; phone keeps the question for retry |
+| No match | "I haven't seen {item} yet." |
+| Recent frames pending | Answer from completed sightings; append "I'm still processing some recent views." |
+| GPU cold during demo | Avoided by `min_containers=1` during judging |
+
+## 12. Testing strategy
+
+### 12.1 Levels
+
+| Level | Scope | Owner | Runs in CI |
+|---|---|---|---|
+| Unit | Pure logic in `vision/`, `text/`, `backend/` | Each owner | Yes |
+| Contract | All fixtures validate; mocks return valid contracts; OpenAPI snapshot | Integration (+ fixture owners) | Yes |
+| API integration | Routes with mock providers against a test DB schema | Integration | Yes when DB secret present; else local |
+| Worker | Real models on Modal against fixtures | Vision / Text | Manual (costs credits) |
+| End-to-end | Seeded typed recall; live walkthrough | Integration | Manual, scripted |
+| Device | Voice decision test; camera+mic concurrency; cache cleanup | Text / Integration | Manual on demo phone |
+
+### 12.2 Required test cases (cross-component)
+1. Room setup, return visit from a new angle → same `room_id`; ambiguous room → unknown.
+2. One frame, two items with the same label → two sightings.
+3. Retry of the same frame → no new rows.
+4. Older frame completing late → `last_seen_at` unchanged.
+5. Item moves couch → shelf → two sightings, history kept.
+6. Question + "Those aren't mine" → next distinct match; exhaustion message.
+7. Typed vs spoken same question → identical `answer`.
+8. Storage down → `storage_unavailable`; empty history → `no_match`.
+9. Worker crash → `failed`, not empty.
+10. Doorway item → `room_id` null, answer says room unknown.
+
+### 12.3 Synthetic data only
+Fixtures are synthetic or from consenting participants; no real household images committed.
+
+### 12.4 Experiments
+| Experiment | Owner | Decision it drives |
+|---|---|---|
+| Runtime re-pin (vLLM ≥ 0.11) with Qwen3-VL + DINOv2 + Whisper + parser LLM; memory, load time, latency under vision load | Integration | One vs two containers; parser model |
+| Vision proof test (15–20 labeled photos) | Vision | Prompt/threshold tuning; contingency model |
+| Cap test 10 / 5 / 3 per min | Vision + Integration | Operating cap (lowest within ~5% recall of 10/min; define relative vs points first) |
+| Voice decision test (12–15 utterances, offline, camera open) | Text | Native vs Whisper as primary |
+
+## 13. Acceptance criteria (system)
+
+The system is accepted for the demo when:
+1. A caretaker can create rooms and complete a walkthrough on the demo phone.
+2. During a capture session, an item placed in view is retrievable by voice within the measured capture→searchable delay.
+3. The answer is ownership-neutral, includes the time, and is identical in chat and speech.
+4. "Those aren't mine" yields the next distinct match or the exhaustion message.
+5. All §12.2 cases pass.
+6. No image/audio bytes exist in DB, logs or disk after a full session (checked by grep and DB query).
+7. Health reports all workers warm; spend limit verified.
+8. The demo script passes twice consecutively on the deployed system.
+
+## 14. Known limitations and unresolved decisions
+
+### 14.1 Known limitations (accepted)
+- A skipped brief glimpse cannot be recovered; clutter can hide items; an omission is not evidence of removal.
+- Room match describes the view, not the item's room, so doorway items may be room-unknown.
+- Valid JSON does not prove the item or placement is real.
+- Phone cache briefly touches disk (v1 exception).
+- Upload bandwidth (~0.5 Mbit/s), phone battery and heat are unmeasured.
+
+### 14.2 Open decisions
+
+| # | Decision | Owner | Needed before |
+|---|---|---|---|
+| O1 | Approve contracts v0.1 (§7) | All three | M1 (checkpoint C1) |
+| O2 | Voice owner confirms LLM-first parser, server-composed sentence, neutral wording | Text | M2 Text parser work |
+| O3 | Parser model: reuse Qwen3-VL-4B or separate text LLM | Integration + Text | M2 runtime task |
+| O4 | `room_match_score` nesting; `bbox` units | Vision | C2 (task M1-VIS-01) |
+| O5 | Screening thresholds, reference counts, refresh limits, queue depth/expiry | Vision | M2-VIS-06 |
+| O6 | Anchor priority when cap < 6/min; "within ~5%" definition | Vision | Cap test (M4) |
+| O7 | Modal hosting permission; $0 net-spend limit set and verified | Integration | Any live household frames (M3) |
+| O8 | Contingency model switch criteria | Vision | Only if runtime fails |
+| O9 | Demo phone confirmed; native speech go/no-go | Text | M4 |
+| O10 | Test DB approach (separate schema in the same Supabase project vs local Postgres) | Integration | M1 |
+
+### 14.3 Superseded proposals (do not build)
+20 s anchor; 2-minute merge; thumbnails; Option A detector-first pipeline; ByteTrack; public identify/describe/observation-write routes; feedback/hide/delete sighting routes; `/frames` and `/references` route names; Piper TTS; free-form LLM answers; "last minute" wording; Beocat inference; Groq/OpenRouter as primary.
+
+### 14.4 Deferred
+YOLOE trigger; on-phone screening / memory-only capture (`react-native-vision-camera`); person recognition; personal memories; accounts and multi-device push; wake word; persistent object identity; automatic room discovery; ARKit/SLAM/navigation; 30-day retention job.
