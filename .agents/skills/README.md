@@ -6,9 +6,10 @@ Open the trusted repository root in Codex. The tracked `.agents/skills/<name>/SK
 | --- | --- | --- | --- |
 | [secondlook-contracts](secondlook-contracts/SKILL.md) | Integration, backend, storage, vision, audio, and mobile developers changing a shared interface | “Use $secondlook-contracts to update the frame fixture and check that a retry cannot duplicate sightings.” | Code and design inspection. Use existing schema tooling, mocks, and tests when available. No bundled runner. |
 | [secondlook-mobile](secondlook-mobile/SKILL.md) | Expo developers working on screens or device I/O | “Use $secondlook-mobile to check what happens when microphone access is denied during camera preview.” | Expo Go or the appropriate development build. Native evidence requires the demo phone, and local iOS development builds require Xcode and signing. |
+| [secondlook-git](secondlook-git/SKILL.md) | Every contributor and agent, before editing, committing, pushing or opening a pull request | “Use $secondlook-git to check my branch and scope before I commit.” | Git only. Stops and asks before touching `main`, another person's branch, files outside the task's area, or shared history. |
 | [secondlook-verify](secondlook-verify/SKILL.md) | Any contributor reviewing a diff or checking a completion claim | “Use $secondlook-verify to review this branch and report which checks ran.” | Git and the checkout's existing checks. Report missing tools and untested device or hosted paths. |
 
-All three skills contain instructions only. Publishing, deployment, and hosted inference are outside automatic invocation. For a shared API change the contracts skill guides the change. For permission or device behavior the mobile skill guides the implementation. Verification applies at review or completion, including when the same change uses one of the other skills.
+All four skills contain instructions only. Publishing, deployment, and hosted inference are outside automatic invocation. For a shared API change the contracts skill guides the change. For permission or device behavior the mobile skill guides the implementation. Verification applies at review or completion, including when the same change uses one of the other skills.
 
 ## Project scope
 
