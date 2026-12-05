@@ -1,20 +1,37 @@
 # Second Look
 
-A Hack K-State prototype to help people find belongings using camera sightings and a voice or text question.
+A Hack K-State prototype that helps people find belongings using camera sightings and a voice or text question. It answers with the most recent recorded sighting, for example "I last saw the keys on the kitchen table at 2:53 PM", and never invents a location.
 
-The goal is to return the most recent recorded sighting, such as “I last saw your keys on the kitchen table at 2:53 p.m.” The app should never invent a location or present an old sighting as the object's current location.
+Design, decisions and tasks: [`docs/design-v1/`](docs/design-v1/) (start with `MASTER_SPEC.md`). How to contribute: [`docs/design-v1/CONTRIBUTION_GUIDELINES.md`](docs/design-v1/CONTRIBUTION_GUIDELINES.md).
 
-## Team integration
+## Quick start
 
-- Vision detects objects and produces sightings.
-- Storage keeps item names, human-readable locations, and timezone-aware sighting timestamps.
-- Voice captures a question, identifies the requested item, looks up the most recent sighting, and speaks the answer.
-- Backend and integration connect these pieces. Exact technology choices and ownership remain open.
+Python 3.12 or 3.13.
 
-A sighting contract to discuss:
-
-```json
-{"item_name":"keys","location_description":"on the kitchen table","last_seen_at":"2026-12-05T14:53:00-06:00"}
+```
+git clone https://github.com/adeoluwa-4/second-look.git
+cd second-look
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"         # add ,api or ,vision when you work on those parts
+pytest
+ruff check .
 ```
 
-Only use sample data with permission. Do not commit recordings, face images, secrets, or model weights. Keep this repository focused on new hackathon work.
+Everything runs against mocks by default, so no GPU, database or secrets are needed. To change settings, copy `.env.example` to `.env`.
+
+## Layout
+
+| Folder | What | Owner |
+| --- | --- | --- |
+| `shared/` | Contracts (data shapes), fixtures, settings | Integration |
+| `vision/` | Frame screening, room matching, item description | Vision |
+| `text/` | Speech-to-text, question parsing, answer wording | Text |
+| `backend/` | FastAPI backend | Integration |
+| `infra/` | Modal deployment and GPU image | Integration |
+| `db/migrations/` | Database migrations | Integration |
+| `app/` | Expo phone app | Integration (voice and Ask screens: Text) |
+| `tests/` | Tests, one folder per area | Each area's owner |
+| `scripts/` | Seed, reset and helper scripts | Integration |
+
+Never commit recordings, photos, face data, secrets or model weights.
