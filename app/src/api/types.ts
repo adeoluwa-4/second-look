@@ -37,10 +37,21 @@ export interface ErrorEnvelope {
 }
 
 // §7.2 #1 GET /health
+export type DbPing = 'ok' | 'timeout' | 'unreachable' | 'not_configured';
+export type WorkerState = 'warm' | 'cold' | 'unknown' | 'mock' | 'in_process';
+
 export interface HealthResponse {
   status: string;
   db: string;
-  workers: { vision: string; text: string; stt: string };
+  db_ping: DbPing; // #142: bounded SELECT 1 (1 s)
+  db_ping_ms: number | null;
+  workers: {
+    vision: string;
+    text: string;
+    stt: string;
+    vision_state: WorkerState; // #142: Modal containers running or not
+    text_state: WorkerState;
+  };
   contract_version: string;
   config: { cap_per_min: number; vision_model: string };
 }

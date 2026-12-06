@@ -226,6 +226,27 @@
             "title": "Db",
             "type": "string"
           },
+          "db_ping": {
+            "enum": [
+              "ok",
+              "timeout",
+              "unreachable",
+              "not_configured"
+            ],
+            "title": "Db Ping",
+            "type": "string"
+          },
+          "db_ping_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Db Ping Ms"
+          },
           "status": {
             "const": "ok",
             "title": "Status",
@@ -238,6 +259,8 @@
         "required": [
           "status",
           "db",
+          "db_ping",
+          "db_ping_ms",
           "workers",
           "contract_version",
           "config"
@@ -611,7 +634,7 @@
         "type": "object"
       },
       "Workers": {
-        "description": "Which provider each component uses. Warm/cold worker state arrives with\nthe Modal clients (M2-VIS-04, M2-TXT-02).",
+        "description": "Provider per component, and the live state of its worker (#142).",
         "properties": {
           "stt": {
             "enum": [
@@ -629,6 +652,17 @@
             "title": "Text",
             "type": "string"
           },
+          "text_state": {
+            "enum": [
+              "warm",
+              "cold",
+              "unknown",
+              "mock",
+              "in_process"
+            ],
+            "title": "Text State",
+            "type": "string"
+          },
           "vision": {
             "enum": [
               "mock",
@@ -636,12 +670,25 @@
             ],
             "title": "Vision",
             "type": "string"
+          },
+          "vision_state": {
+            "enum": [
+              "warm",
+              "cold",
+              "unknown",
+              "mock",
+              "in_process"
+            ],
+            "title": "Vision State",
+            "type": "string"
           }
         },
         "required": [
           "vision",
           "text",
-          "stt"
+          "stt",
+          "vision_state",
+          "text_state"
         ],
         "title": "Workers",
         "type": "object"

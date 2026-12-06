@@ -90,6 +90,28 @@ class Database:
         finally:
             self._lock.release()
 
+    def ping(self, timeout_s: float) -> None:
+        """``SELECT 1`` on the query connection for ``GET /health`` (#142).
+
+        Waits at most ``timeout_s`` for the connection, and cancels the query after it.
+        Raises ``StorageUnavailable`` on any failure (no details: they may hold the URL).
+        """
+        if not self._lock.acquire(timeout=timeout_s):
+            raise StorageUnavailable("database busy")
+        try:
+            conn = self._connection()
+            watchdog = threading.Timer(timeout_s, self._cancel, args=(conn,))
+            watchdog.daemon = True
+            watchdog.start()
+            try:
+                conn.execute("SELECT 1").fetchone()
+            except (OSError, psycopg.Error) as exc:
+                raise StorageUnavailable(type(exc).__name__) from None
+            finally:
+                watchdog.cancel()
+        finally:
+            self._lock.release()
+
     def close(self) -> None:
         with self._lock:
             if self._conn is not None:

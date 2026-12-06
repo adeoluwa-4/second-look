@@ -97,7 +97,15 @@ def test_health_needs_no_token(client: TestClient) -> None:
     assert resp.json() == {
         "status": "ok",
         "db": "not_configured",
-        "workers": {"vision": "mock", "text": "mock", "stt": "mock"},
+        "db_ping": "not_configured",
+        "db_ping_ms": None,
+        "workers": {
+            "vision": "mock",
+            "text": "mock",
+            "stt": "mock",
+            "vision_state": "mock",
+            "text_state": "mock",
+        },
         "contract_version": CONTRACT_VERSION,
         "config": {"cap_per_min": 10, "vision_model": "Qwen/Qwen3-VL-4B-Instruct"},
     }
@@ -117,7 +125,15 @@ def test_health_reports_modes_never_secrets() -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["db"] == "configured"
-    assert body["workers"] == {"vision": "modal", "text": "modal", "stt": "mock"}
+    assert {k: body["workers"][k] for k in ("vision", "text", "stt")} == {
+        "vision": "modal",
+        "text": "modal",
+        "stt": "mock",
+    }
+    # Nothing listens at the fake URL and modal is not installed here: bounded failures.
+    assert body["db_ping"] in ("timeout", "unreachable") and body["db_ping_ms"] is None
+    assert body["workers"]["vision_state"] == "unknown"
+    assert body["workers"]["text_state"] == "in_process"
     assert TOKEN not in resp.text and "fake-db-password" not in resp.text
 
 

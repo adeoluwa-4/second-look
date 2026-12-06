@@ -70,7 +70,15 @@ export class FakeApiClient implements ApiClient {
     return delay({
       status: 'ok',
       db: 'fake',
-      workers: { vision: 'fake', text: 'fake', stt: 'disabled' },
+      db_ping: 'not_configured',
+      db_ping_ms: null,
+      workers: {
+        vision: 'fake',
+        text: 'fake',
+        stt: 'disabled',
+        vision_state: 'mock',
+        text_state: 'mock',
+      },
       contract_version: CONTRACT_VERSION,
       config: { cap_per_min: 20, vision_model: 'fake' },
     });

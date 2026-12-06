@@ -5,7 +5,10 @@
 Steps, one line each (PASS / FAIL / WARN / SKIP / NOTE):
 
 1. **health**: ``GET /api/v1/health`` returns 200, ``status == "ok"`` and the repo's
-   ``contract_version`` (``smoke_deployed.check_health``).
+   ``contract_version`` (``smoke_deployed.check_health``). From the same response, the live
+   state (#142): ``db_ping`` other than ``ok`` FAILs (the demo cannot answer without the
+   database); a vision worker that is not ``warm`` WARNs (cold start 90-100 s); a backend that
+   predates #142 (no live fields) WARNs.
 2. **script**: ``smoke_deployed.py --script``, the C3 typed-recall conversations, on a
    database holding only the seed. These are ordinary questions: like any question from the
    phone, each one adds its conversation, search and ``messages`` rows (no sightings, frames
@@ -28,7 +31,9 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -112,6 +117,27 @@ def warm_lines(targets=WARM_TARGETS) -> list[str]:
     return lines
 
 
+def live_lines(health: dict) -> list[str]:
+    """PASS / WARN / FAIL lines for the live state in a ``GET /health`` body (#142)."""
+    workers = health.get("workers") if isinstance(health.get("workers"), dict) else {}
+    ping, vision = health.get("db_ping"), workers.get("vision_state")
+    if ping is None and vision is None:
+        return ["WARN live: health has no db_ping or vision_state (backend older than #142)"]
+    lines = []
+    if ping == "ok":
+        lines.append(f"PASS live db: ping ok ({health.get('db_ping_ms')} ms)")
+    else:
+        lines.append(f"FAIL live db: ping {ping!r}, expected 'ok'")
+    if vision == "warm":
+        lines.append("PASS live vision: warm")
+    else:
+        lines.append(
+            f"WARN live vision: {vision!r}, not 'warm'; deploy with min_containers=1 and wait "
+            "for the container before the demo (cold start 90-100 s)"
+        )
+    return lines
+
+
 def main(argv: list[str] | None = None, send=None) -> int:
     smoke = _load_smoke()
     parser = argparse.ArgumentParser(description="Pre-demo check of the deployed Second Look.")
@@ -131,15 +157,30 @@ def main(argv: list[str] | None = None, send=None) -> int:
     send = send or smoke.urllib_transport(args.timeout)
     failed = False
 
-    # 1. health
+    # 1. health, and the live state from the same response
+    health: dict = {}
+
+    def keep_health(method, url, headers, body):
+        status, raw = send(method, url, headers, body)
+        if method == "GET" and url.endswith("/api/v1/health") and status == 200:
+            with contextlib.suppress(ValueError):
+                data = json.loads(raw)
+                health.update(data if isinstance(data, dict) else {})
+        return status, raw
+
+    live: list[str] = []
     try:
-        print("PASS " + smoke.check_health(base, send, smoke.expected_contract_version()))
+        print("PASS " + smoke.check_health(base, keep_health, smoke.expected_contract_version()))
+        live = live_lines(health)
     except smoke.SmokeError as exc:
         print(f"FAIL {exc}")
         failed = True
     except OSError as exc:  # network error; never includes request headers
         print(f"FAIL health: {type(exc).__name__}")
         failed = True
+    for line in live:
+        print(line)
+    failed = failed or any(line.startswith("FAIL") for line in live)
 
     # 2. scripted typed recall (smoke_deployed --script)
     if args.no_script:
@@ -157,7 +198,7 @@ def main(argv: list[str] | None = None, send=None) -> int:
     for line in warm:
         print(line)
     print(SPEND_REMINDER)
-    warnings = sum(line.startswith("WARN") for line in warm)
+    warnings = sum(line.startswith("WARN") for line in warm + live)
     if failed:
         print("FAIL demo check")
     else:
