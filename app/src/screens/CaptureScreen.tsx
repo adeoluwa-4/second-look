@@ -2,11 +2,12 @@
 // to POST /vision/frames, stop the session. Every cached frame is deleted after its 202 or 4xx,
 // after its final retry, when the app is backgrounded or the screen closes, and on app start.
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { FrameStatus, SessionStopped } from '../api';
 import { api, ApiError } from '../api';
+import { getRemembered, subscribeRemembered } from '../api/fakeMemory';
 import { pickSmallPictureSize, takeCachedPicture, useOnInterruption } from '../camera/camera';
 import { deleteCached, isTooLarge, purgeCache } from '../camera/frameCache';
 import {
@@ -21,7 +22,7 @@ import type { ScreenProps } from '../navigation';
 import { formatSessionSummary } from '../voice/announce';
 import { announceChange } from '../voice/announceNative';
 import { resetConversation } from '../voice/conversation';
-import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
+import { Body, Button, Card, Eyebrow, MAX_FONT_SCALE, Screen } from './ui';
 
 /** What happened to each frame on the phone: a 202 intake status, or a phone-side outcome. */
 type FrameOutcome = FrameStatus | 'rejected' | 'gave_up' | 'too_large';
@@ -63,6 +64,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const [counts, setCounts] = useState<Partial<Record<FrameOutcome, number>>>({});
   const [summary, setSummary] = useState<SessionStopped | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const remembered = useSyncExternalStore(subscribeRemembered, getRemembered);
 
   const sessionRef = useRef<string | null>(null);
   const loopRef = useRef<CaptureLoop<PendingFrame> | null>(null);
@@ -255,6 +257,19 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
       {/* Ask is pushed on top of Capture, so this screen stays mounted and the session keeps
           running while the person asks (VOICE_AUDIO §2; checked on a phone in M4-ALL-01). */}
       <Button label="Ask" onPress={() => navigation.navigate('Ask')} />
+
+      {api.mode === 'fake' && remembered.length > 0 && (
+        <Card tone="accent">
+          <Eyebrow>Remembered so far (demo)</Eyebrow>
+          <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
+            {remembered.map((r) => (
+              <Body key={r.text}>
+                {r.room}: {r.text}
+              </Body>
+            ))}
+          </View>
+        </Card>
+      )}
 
       {error && (
         <View accessibilityLiveRegion="polite">
