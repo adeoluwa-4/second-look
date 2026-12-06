@@ -61,7 +61,7 @@ def test_mock_stand_ins_name_their_issue() -> None:
     s = load_settings()
     with pytest.raises(NotImplementedError, match="#34"):
         providers.get_vision_provider(s).embed_images([b""])
-    with pytest.raises(NotImplementedError, match="#35"):
+    with pytest.raises(NotImplementedError, match="#51"):
         providers.get_text_provider(s).parse_question("where are my keys?", [])
     with pytest.raises(NotImplementedError, match="ADR-0004"):
         providers.get_stt_provider(s).transcribe(b"", "audio/m4a")
