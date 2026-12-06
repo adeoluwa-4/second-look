@@ -22,18 +22,27 @@ import modal
 ROOT = Path(__file__).resolve().parent.parent
 _IGNORE = ["**/__pycache__", "**/*.pyc"]
 
+# Local packages copied to /root/<name> (on sys.path in Modal containers), with their package
+# data (vision fixtures under secondlook_shared, parser prompts under secondlook_text).
+# providers.py imports the text and vision packages, so all four must be here.
+# tests/api/test_deploy_image.py reads this dict without importing modal and checks that
+# every secondlook_* module the backend imports is listed.
+LOCAL_PACKAGES = {
+    "secondlook_shared": "shared/secondlook_shared",
+    "secondlook_api": "backend/secondlook_api",
+    "secondlook_text": "text/secondlook_text",
+    "secondlook_vision": "vision/secondlook_vision",
+}
+
 image = (
     modal.Image.debian_slim(python_version="3.12")
     # Same pins as local: the [api] extra plus the base dependencies.
     .pip_install_from_pyproject(str(ROOT / "pyproject.toml"), optional_dependencies=["api"])
     # MASTER_SPEC §5.6: deployed providers are modal.
     .env({"VISION_PROVIDER": "modal", "TEXT_PROVIDER": "modal", "STT_PROVIDER": "modal"})
-    # /root is on sys.path in Modal containers.
-    .add_local_dir(
-        ROOT / "shared" / "secondlook_shared", "/root/secondlook_shared", ignore=_IGNORE
-    )
-    .add_local_dir(ROOT / "backend" / "secondlook_api", "/root/secondlook_api", ignore=_IGNORE)
 )
+for _name, _path in LOCAL_PACKAGES.items():
+    image = image.add_local_dir(ROOT / _path, f"/root/{_name}", ignore=_IGNORE)
 
 app = modal.App("second-look")
 
