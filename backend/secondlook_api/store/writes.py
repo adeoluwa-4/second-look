@@ -31,6 +31,7 @@ class WriteStore(Protocol):
     def mark(self, frame_id: UUID, status: FrameStatus) -> None: ...
     def record_analysis(self, analysis: FrameAnalysis, processing_ms: int) -> bool: ...
     def record_failure(self, frame_id: UUID, error: str, processing_ms: int | None) -> bool: ...
+    def fail_stale(self, received_before: datetime) -> int: ...
 
 
 # --- In memory -----------------------------------------------------------------
@@ -146,6 +147,18 @@ class MemoryWriteStore:
             self.sessions.set_frame_status(frame_id, "failed")
             return True
 
+    def fail_stale(self, received_before: datetime) -> int:
+        with self._lock:
+            stale = [
+                f
+                for f in self.sessions.all_frames()
+                if f.status in WRITABLE and f.received_at < received_before
+            ]
+            for f in stale:
+                self.errors[f.frame_id] = "stale: never finished"
+                self.sessions.set_frame_status(f.frame_id, "failed")
+            return len(stale)
+
 
 # --- Postgres ------------------------------------------------------------------
 
@@ -194,6 +207,11 @@ FAIL_FRAME_SQL = """
 UPDATE frames
 SET status = 'failed', error = %(error)s, processing_ms = %(processing_ms)s, updated_at = now()
 WHERE frame_id = %(frame_id)s AND status IN ('queued', 'running')
+"""
+FAIL_STALE_SQL = """
+UPDATE frames
+SET status = 'failed', error = 'stale: never finished', updated_at = now()
+WHERE status IN ('queued', 'running') AND received_at < %(received_before)s
 """
 MARK_FRAME_SQL = """
 UPDATE frames SET status = %(status)s::frame_status, updated_at = now()
@@ -288,3 +306,7 @@ class PgWriteStore:
                 },
             )
             return cur.rowcount == 1
+
+    def fail_stale(self, received_before: datetime) -> int:
+        with self.pg.connection() as c:
+            return c.execute(FAIL_STALE_SQL, {"received_before": received_before}).rowcount

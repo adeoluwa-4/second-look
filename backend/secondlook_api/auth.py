@@ -23,9 +23,7 @@ def require_demo_token(request: Request) -> None:
     if (
         expected is None
         or scheme.lower() != _SCHEME
-        or not hmac.compare_digest(
-            presented.strip().encode(), expected.get_secret_value().encode()
-        )
+        or not hmac.compare_digest(presented.strip().encode(), expected.get_secret_value().encode())
     ):
         raise ApiError("UNAUTHORIZED", "missing or invalid bearer token")
 

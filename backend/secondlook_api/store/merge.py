@@ -3,7 +3,7 @@
 A new sighting merges into an earlier row only if **all** hold (§7.6.5):
 same session; same item; same non-null room; same non-null normalized location;
 matching visible detail; the earlier row's ``last_seen_at`` within 60 s of the new
-frame's ``captured_at``; consecutive analyzed frames (the earlier row was last seen in
+frame's ``captured_at`` and, by the glance rule (§7.6.4), within ``GLANCE_GAP`` (12 s); consecutive analyzed frames (the earlier row was last seen in
 the session's previous completed frame); the earlier row is not already updated by
 another sighting of the same frame; and the two are not from the same frame.
 Otherwise a new row is inserted. A merge sets ``last_seen_at`` to the greater time
@@ -21,7 +21,11 @@ from uuid import UUID
 
 from secondlook_shared.contracts import VisionSighting
 
-MERGE_WINDOW = timedelta(seconds=60)
+MERGE_WINDOW = timedelta(seconds=60)  # §7.6.5
+# §7.6.4: a glance ends after ~10 s without seeing the item (yosief2007 on #102). A still
+# scene is analyzed through its 10 s anchors, so 12 s keeps an item that stays put in one
+# row while a gap longer than an anchor interval starts a new glance.
+GLANCE_GAP = timedelta(seconds=12)
 
 
 def location_norm(location: str) -> str:
@@ -78,7 +82,7 @@ def can_merge(
         and old.room_id == new.room_id
         and old.location_norm == location_norm(new.location)
         and _detail_key(old.detail) == _detail_key(new.detail)
-        and abs(captured_at - old.last_seen_at) <= MERGE_WINDOW
+        and abs(captured_at - old.last_seen_at) <= min(MERGE_WINDOW, GLANCE_GAP)
         and previous_frame_id is not None
         and old.last_frame_id == previous_frame_id
         and frame_id not in (old.frame_id, old.last_frame_id)

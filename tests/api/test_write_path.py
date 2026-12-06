@@ -120,6 +120,17 @@ def test_case2_two_same_label_items_in_one_frame_are_two_rows() -> None:
     assert [type(w) for w in fresh] == [Insert, Insert]
 
 
+def test_glance_gap_splits_a_return_after_25_seconds() -> None:
+    """yosief2007 (r4815673515): same item and place 25 s apart are two glances."""
+    assert isinstance(plan([vs()], [old()], at=T0 + timedelta(seconds=25))[0], Insert)
+    assert isinstance(plan([vs()], [old()], at=T0 + timedelta(seconds=13))[0], Insert)
+
+
+def test_still_item_seen_at_each_10_second_anchor_stays_one_row() -> None:
+    row = old()
+    assert plan([vs()], [row], at=T0 + timedelta(seconds=10)) == [Merge(row.sighting_id)]
+
+
 def test_location_norm() -> None:
     assert location_norm("  On the   Couch ") == "on the couch"
 
@@ -173,7 +184,7 @@ def test_case3_retry_of_the_same_frame_adds_no_rows() -> None:
 
 def test_case4_older_frame_completing_late_keeps_last_seen() -> None:
     s = Scene()
-    a, late, b = s.frame(0), s.frame(10), s.frame(20)
+    a, late, b = s.frame(0), s.frame(4), s.frame(8)
     s.writes.record_analysis(analysis(a, vs()), 5)
     s.writes.record_analysis(analysis(b, vs()), 5)  # a is the previous analyzed frame: merge
     (row,) = s.rows()
@@ -315,9 +326,81 @@ def test_worker_reported_failure_is_failed() -> None:
     assert next(iter(writes.errors.values())) == "model error"
 
 
-def test_worker_rejects_an_analysis_for_another_frame() -> None:
-    statuses, writes, _, _ = run_frames(["wrong-id", "wrong-id"])
+def test_worker_rejects_an_analysis_for_another_frame_without_retrying() -> None:
+    statuses, writes, vision, _ = run_frames(["wrong-id", "keys"])
     assert statuses == ["failed"] and writes.sightings == {}
+    assert vision.calls == 1  # deterministic mismatch: no second GPU call (Ade on #102)
+
+
+class FlakyWrites(MemoryWriteStore):
+    """Fails the first ``n`` calls of ``record_analysis`` / ``record_failure``."""
+
+    analysis_failures = 0
+    failure_failures = 0
+
+    def record_analysis(self, analysis, processing_ms):
+        if FlakyWrites.analysis_failures:
+            FlakyWrites.analysis_failures -= 1
+            raise StorageUnavailable("OperationalError")
+        return super().record_analysis(analysis, processing_ms)
+
+    def record_failure(self, frame_id, error, processing_ms):
+        if FlakyWrites.failure_failures:
+            FlakyWrites.failure_failures -= 1
+            raise StorageUnavailable("OperationalError")
+        return super().record_failure(frame_id, error, processing_ms)
+
+
+def run_with_flaky_writes(analysis_failures: int, failure_failures: int):
+    FlakyWrites.analysis_failures = analysis_failures
+    FlakyWrites.failure_failures = failure_failures
+
+    async def scenario():
+        sessions = MemorySessionStore()
+        writes = FlakyWrites(sessions)
+        session = sessions.create_session(T0)
+        rec = FrameRecord(uuid4(), session.session_id, T0, "queued")
+        sessions.claim_frame(rec)
+        handle = worker.make_handler(ScriptedVision(["keys"]), writes, lambda: 0)
+        frame = QueuedFrame(rec.frame_id, rec.session_id, rec.captured_at, True, "anchor", JPEG)
+        ok = await handle(frame)
+        return ok, sessions, writes, rec, session.session_id
+
+    return asyncio.run(scenario())
+
+
+def test_transient_write_failure_is_retried_and_pending_clears(monkeypatch) -> None:
+    """yosief2007 (r4815673512): inference succeeds, the write fails once."""
+    monkeypatch.setattr(worker, "WRITE_RETRY_S", 0.01)
+    ok, sessions, writes, rec, sid = run_with_flaky_writes(1, 0)
+    assert ok and sessions.get_frame(rec.frame_id).status == "completed"
+    assert len(writes.sightings) == 1 and sessions.counts(sid)["frames_pending"] == 0
+
+
+def test_persistent_write_failure_marks_the_frame_failed(monkeypatch) -> None:
+    monkeypatch.setattr(worker, "WRITE_RETRY_S", 0.01)
+    ok, sessions, writes, rec, sid = run_with_flaky_writes(2, 0)
+    assert not ok and sessions.get_frame(rec.frame_id).status == "failed"
+    assert writes.errors[rec.frame_id] == "write failed: StorageUnavailable"
+    assert sessions.counts(sid)["frames_pending"] == 0
+
+
+def test_frame_left_running_by_an_outage_is_swept_to_failed(monkeypatch) -> None:
+    monkeypatch.setattr(worker, "WRITE_RETRY_S", 0.01)
+    _ok, sessions, writes, rec, sid = run_with_flaky_writes(2, 2)
+    assert sessions.get_frame(rec.frame_id).status == "running"  # nothing could be written
+    fresh = FrameRecord(uuid4(), sid, T0, "queued")
+    sessions.claim_frame(fresh)
+    sessions.get_frame(rec.frame_id).received_at -= timedelta(minutes=10)
+    swept = asyncio.run(worker.sweep_stale(writes, timedelta(minutes=3)))
+    assert swept == 1 and sessions.get_frame(rec.frame_id).status == "failed"
+    assert sessions.get_frame(fresh.frame_id).status == "queued"  # a live frame is untouched
+    assert sessions.counts(sid)["frames_pending"] == 1
+
+
+def test_stale_age_covers_queue_expiry_and_worker_deadline() -> None:
+    s = load_settings(queue_expiry_s=90, worker_timeout_s=60)
+    assert worker.stale_after(s) == timedelta(seconds=180)
 
 
 def test_worker_deadline_is_failed() -> None:

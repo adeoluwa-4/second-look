@@ -66,7 +66,7 @@ def test_cases_2_to_5_and_9(stores) -> None:
     def keys(location="on the couch"):
         return VisionSighting(item="keys", room_id=room, location=location)
 
-    a, late, b = frame(sessions, sid, 0), frame(sessions, sid, 10), frame(sessions, sid, 20)
+    a, late, b = frame(sessions, sid, 0), frame(sessions, sid, 4), frame(sessions, sid, 8)
     # Case 2: two same-label items in one frame are two rows.
     assert writes.record_analysis(done(a, keys(), keys("on the table")), 5)
     assert len(rows(pg)) == 2
@@ -81,12 +81,17 @@ def test_cases_2_to_5_and_9(stores) -> None:
     assert writes.record_analysis(done(late, keys()), 5)
     assert ("on the couch", a.captured_at, b.captured_at) in rows(pg)
     # Case 5: moved couch -> shelf keeps history.
-    c = frame(sessions, sid, 22)
+    c = frame(sessions, sid, 10)
     assert writes.record_analysis(done(c, keys("on the shelf")), 5)
     locations = [r[0] for r in rows(pg)]
     assert "on the couch" in locations and "on the shelf" in locations
     # Case 9: a worker crash is failed, not an empty completed frame.
-    d = frame(sessions, sid, 24)
+    d = frame(sessions, sid, 12)
     assert writes.record_failure(d.frame_id, "RuntimeError", 9)
     assert sessions.get_frame(d.frame_id).status == "failed"
     assert sessions.counts(sid) == {"frames_received": 5, "frames_analyzed": 4, "frames_pending": 0}
+    # Stale sweep (yosief2007 on #102): only frames older than the cutoff are touched.
+    e = frame(sessions, sid, 14)
+    assert writes.fail_stale(datetime.now(UTC) - timedelta(hours=1)) == 0
+    assert writes.fail_stale(datetime.now(UTC) + timedelta(seconds=1)) == 1
+    assert sessions.get_frame(e.frame_id).status == "failed"
