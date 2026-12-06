@@ -7,7 +7,7 @@ This is the authoritative blueprint. It lives in `docs/design-v1/` with the road
 
 ### C1 outcome (2026-12-05)
 All three owners approved this spec at checkpoint C1 (PR #6; decisions in `signoff/`). Items labeled PROPOSED in v0.1 are now AGREED. The changes made at C1:
-- **Vision (Ali):** a sighting is saved only with a useful location clue; per-sighting `room_tentative`; first clear sighting saved per glance, repeats skipped, `last_seen_at` updated once when the glance ends; the anchor stays fixed and under load a clear new view beats a duplicate anchor.
+- **Vision (Ali):** a sighting is saved only with a useful location clue; per-sighting `room_tentative`; first clear sighting saved per glance, repeats skipped, `last_seen_at` updated on each frame that sees the item again (#105); the anchor stays fixed and under load a clear new view beats a duplicate anchor.
 - **Text (Ade):** a clarifying follow-up ("Do you mean the keys?") when the item is unclear or only described; native phone speech is the planned primary input, with the demo phone confirmed in M0 (M0-TXT-02). **Revised 2026-12-06 (PR #21, ADR-0004):** the demo uses Expo Go with iPhone keyboard dictation and typing on Ade's iPhone 16 (iOS 26.2); no development build or Whisper.
 - **Integration (Chipo):** no single owner for shared files; Modal usage limit $35 and spend limit $5 with notification; parser runs on Qwen3-VL-4B; test schema in the same Supabase project; squash merges and branch protection dropped for now.
 - **Defaults set at C1** (stand unless the owner objects in their M0 issue): a glance ends after ~10 s without seeing the item or on a room change; "within ~5%" means 5 percentage points of recall; the wording "probably in the living room" and "Do you mean the keys?"; a short yes/no answers the pending clarification.
@@ -125,13 +125,15 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 └───────────────────────────────────────────────┘        └────────────────────────────┘
 ```
 
+**Read-only exception (#58, Option A):** `vision.analyze_frame` reads the room reference vectors from Supabase itself (`refs_version` from `reference_state` and the vectors from `room_references`, in one REPEATABLE READ transaction), and only when a frame's `refs_version` is newer than the version the container has loaded: one query per version per container, never per frame. It connects as the role `secondlook_vision_ro`, which has SELECT on those two tables and nothing else (`db/migrations/0002_vision_ro_role.sql`). The DSN is `VISION_DB_URL` in the Modal secret `second-look-vision-db`. It must point at the Supabase **session pooler (port 5432)** or a direct connection, **not the transaction pooler (6543)**, because the REPEATABLE READ read needs one session (Ade on #58). The backend remains the only writer. The worker never receives the backend's `second-look-supabase` secret.
+
 ### 5.2 Architectural principles
 
 | # | Principle | Label |
 |---|---|---|
 | P1 | The phone talks only to the backend | AGREED |
 | P2 | Model calls are internal functions, not public routes; the backend is the single place that enforces the cap, validates output and writes the DB | AGREED (ADR-0003) |
-| P3 | Workers return data; only the backend writes to the database | AGREED |
+| P3 | Workers return data; workers may read room references read-only (#58); only the backend writes | AGREED (read-only reference read decided on #58) |
 | P4 | Contract-first, mock-first: every component boundary has a Pydantic/TypeScript contract, fixtures and a mock | AGREED (ADR-0007) |
 | P5 | Vision observes, storage remembers, Text interprets and words the answer | AGREED |
 | P6 | Providers are selected by configuration (`*_PROVIDER=mock|modal`) | AGREED |
@@ -205,11 +207,11 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 |---|---|
 | **Responsibilities** | Frame screening and selection logic; room reference embeddings and room matching; item discovery and placement via VLM; normalization to the shared `FrameAnalysis` contract; the merge-rule specification and its fixtures |
 | **Owns** | `vision/` package, `infra/modal_vision.py` worker body, `shared/fixtures/vision/` |
-| **Inputs** | JPEG frame bytes (~640 px) with `frame_id`, `session_id`, `captured_at`; reference image batches; current room reference set + `refs_version` |
+| **Inputs** | JPEG frame bytes (~640 px) with `frame_id`, `session_id`, `captured_at` and `refs_version`; reference image batches. The current room reference set is read by the worker itself, read-only, when `refs_version` goes up (#58): `reference_state` and `room_references` as role `secondlook_vision_ro` (`VISION_DB_URL`). If the database still holds an older version, the worker keeps the sightings without room evidence (`room_id` null, `room_tentative` false, `room_match_score` null), reports the version it used, logs `reason=stale_refs` and re-reads at most every 10 s; it never rolls back. |
 | **Outputs** | `ScreeningDecision`; `FrameAnalysis`; embeddings (384-float) |
 | **Internal processing** | (1) Screening on small copies: sharpness, whole-scene and regional change, near-duplicate grouping, fixed 10 s anchor schedule (extra views never reset it). (2) DINOv2 ViT-S/14 embedding; cosine similarity vs references; best room vs next-best *different* room; agreement across recent views; else unknown. (3) Qwen3-VL-4B-Instruct with schema-forced JSON: per visible portable item → type, visible detail, most specific supported location; omit unsupported room/placement. (4) Join room evidence and items by frame; validate; return. |
 | **Shared interfaces** | §7.4 `screen`, `analyze_frame`, `embed_images`; §7.3 `FrameAnalysis`, `VisionSighting` |
-| **Dependencies** | opencv-python-headless, numpy, torch, DINOv2 weights (Apache-2.0), vLLM ≥ 0.11 + Qwen3-VL-4B-Instruct (Apache-2.0), Modal |
+| **Dependencies** | opencv-python-headless, numpy, torch, DINOv2 weights (Apache-2.0), vLLM ≥ 0.11 + Qwen3-VL-4B-Instruct (Apache-2.0), Modal; psycopg for the read-only reference load (#58) |
 | **Expected behavior** | Empty list is valid; failure is not empty; no invented confidence; `room_id` null when room unsupported (doorway case), with the surface or landmark in `location`; `room_tentative` true for a plausible but uncertain room; an item with no useful location clue (e.g. in hand) is not returned |
 | **Testing** | Unit: screening on synthetic sequences (anchor timing, duplicate drop, regional change); room matcher on stored vectors (return visit, ambiguous room → unknown). Contract: every fixture validates against `FrameAnalysis`. Model: proof test on 15–20 labeled photos (§12.4). Cap test 10/5/3. |
 | **Definition of Done** | `vision.analyze_frame` and `embed_images` pass contract tests with mock and real models; screening unit tests pass; proof test results recorded in tracker; Modal worker loads within the pinned runtime |
@@ -457,7 +459,7 @@ Each function ships with a mock in the same package (`vision/mock.py`, `text/moc
 1. **Claim:** `INSERT frames(frame_id, …) ON CONFLICT DO NOTHING`. A duplicate upload returns 202 `already_received` with no new work.
 2. **Commit once:** a frame's sightings and its terminal status (`completed`/`failed`) commit in one transaction.
 3. **Retry:** analysis retries once only while bytes are still in memory; after a worker crash with no bytes, mark `failed`. Never save bytes to disk to enable recovery.
-4. **Glance rule (C1):** within one glance, save the first clear sighting and skip obvious repeats; update `last_seen_at` once when the glance ends (or when the session stops). A glance ends after ~10 s without seeing that item, or on a room change. Moved or ambiguous items stay separate rows.
+4. **Glance rule (C1; amended by #105, Ali):** within one glance, save the first clear sighting and skip obvious repeats; each analyzed frame that sees the item again in the same glance updates `last_seen_at` (the latest frame that actually saw it; at most one UPDATE per analyzed frame, bounded by the cap; no pending-update buffer). A glance ends after 12 s without seeing that item (just above the 10 s anchor interval), or on a room change. Moved or ambiguous items stay separate rows. At low caps (5 or 3 calls/min) analyzed frames can be more than 12 s apart, so one long glance may split into extra rows; answers are unaffected because search orders by seen time (re-checked in M4-VIS-01).
 5. **Merge (strict):** merge a new sighting into an earlier row only if all hold: same session; same item; same non-null room; same non-null normalized location; matching visible detail; earlier row's `last_seen_at` within 60 s; consecutive analyzed frames (continuity); the earlier row is not already updated by another sighting in the same batch; and the two are not from the same frame. Otherwise insert.
 6. **Monotonic time:** `last_seen_at = greatest(last_seen_at, new.captured_at)`; `first_seen_at` never changes.
 7. **Retention:** prune only terminal frame rows that no sighting references, after the retry window.

@@ -28,6 +28,7 @@ IMAGE_THIRD_PARTY = {
     "starlette",
     "uvicorn",
     "psycopg",
+    "python_multipart",  # [api] extra; body_limit measures parts with it
 }
 
 

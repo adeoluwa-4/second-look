@@ -12,8 +12,10 @@ else:
     pytest.importorskip("fastapi")
     pytest.importorskip("starlette.testclient")
 
+import starlette.formparsers as starlette_formparsers
 from fastapi.testclient import TestClient
 from secondlook_api.app import API_PREFIX, create_app
+from secondlook_api.body_limit import BodyLimit, _largest_part
 from secondlook_api.routes.rooms import MAX_REFERENCE_BATCH, MAX_REFERENCE_BYTES
 from secondlook_shared.config import load_settings
 from secondlook_shared.contracts import Room
@@ -237,3 +239,163 @@ def test_photo_bytes_are_not_kept(client: TestClient) -> None:
     client.post(url(f"/rooms/{rid}/reference-frames"), files=photos(3), headers=AUTH)
     record = client.app.state.room_store.get_room(UUID(rid))
     assert all(isinstance(x, float) for v in record.references for x in v)
+
+
+# --- Request body cap before multipart parsing (#94) ---------------------------
+
+
+class _SpoolSpy:
+    """Counts the temporary files Starlette's multipart parser creates and rollovers."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.created = 0
+        self.rolled = 0
+        spy = self
+        base = starlette_formparsers.SpooledTemporaryFile
+
+        class Spied(base):  # type: ignore[misc, valid-type]
+            def __init__(self, *args, **kwargs) -> None:
+                spy.created += 1
+                super().__init__(*args, **kwargs)
+
+            def rollover(self) -> None:
+                spy.rolled += 1
+                super().rollover()
+
+        monkeypatch.setattr(starlette_formparsers, "SpooledTemporaryFile", Spied)
+
+
+def _multipart(parts: list[bytes], boundary: str = "b0undary") -> tuple[bytes, dict]:
+    body = b""
+    for i, data in enumerate(parts):
+        body += (
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="images"; filename="ref-{i}.jpg"\r\n'
+                "Content-Type: image/jpeg\r\n\r\n"
+            ).encode()
+            + data
+            + b"\r\n"
+        )
+    body += f"--{boundary}--\r\n".encode()
+    return body, {**AUTH, "Content-Type": f"multipart/form-data; boundary={boundary}"}
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_oversized_reference_body_is_413_before_parsing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, chunked: bool
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    big = JPEG[:4] + b"x" * (8 * 1024 * 1024)  # more than a whole batch of 20 photos
+    body, headers = _multipart([big])
+    # Without Content-Length the cap is enforced while the body is read.
+    step = 256 * 1024
+    content = (body[i : i + step] for i in range(0, len(body), step)) if chunked else body
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=content, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert r.headers["X-Request-ID"] == r.json()["error"]["request_id"]
+    assert spy.created == 0 and spy.rolled == 0
+    assert client.get(url("/rooms"), headers=AUTH).json()[0]["reference_count"] == 0
+
+
+def test_full_batch_of_largest_photos_fits_the_cap_and_stays_in_memory(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    biggest = JPEG[:4] + b"x" * (MAX_REFERENCE_BYTES - 4)
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"),
+        files=photos(MAX_REFERENCE_BATCH, biggest[:-1]),
+        headers=AUTH,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["added"] == MAX_REFERENCE_BATCH
+    assert spy.created == MAX_REFERENCE_BATCH and spy.rolled == 0
+
+
+def test_body_cap_applies_only_to_upload_routes() -> None:
+    # Path templates match one segment per {param}; other routes are not capped.
+    limit = BodyLimit(None, {("POST", "/api/v1/rooms/{room_id}/reference-frames"): 10})
+    assert limit._limit_for("POST", "/api/v1/rooms/abc/reference-frames") == 10
+    assert limit._limit_for("DELETE", "/api/v1/rooms/abc/reference-frames") is None
+    assert limit._limit_for("POST", "/api/v1/rooms/a/b/reference-frames") is None
+    assert limit._limit_for("POST", "/api/v1/rooms/abc/reference-frames/x") is None
+    assert limit._limit_for("POST", "/api/v1/rooms") is None
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_one_oversized_photo_under_the_total_cap_is_413_without_spooling(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, chunked: bool
+) -> None:
+    # Yosief on #107: a 2 MB part inside a body under the total cap rolled over to disk.
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    small = JPEG + b"a"
+    big = JPEG[:4] + b"x" * (2 * 1024 * 1024)
+    body, headers = _multipart([small, big, small])
+    step = 256 * 1024
+    content = (body[i : i + step] for i in range(0, len(body), step)) if chunked else body
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=content, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert spy.created == 0 and spy.rolled == 0
+    assert client.get(url("/rooms"), headers=AUTH).json()[0]["reference_count"] == 0
+
+
+def test_photo_one_byte_over_300kb_is_413_before_parsing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    body, headers = _multipart([JPEG[:4] + b"x" * (MAX_REFERENCE_BYTES - 3)])
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=body, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert spy.created == 0
+
+
+def test_largest_part_measures_each_part() -> None:
+    body, headers = _multipart([b"a" * 10, b"b" * 25, b"c"])
+    ctype = headers["Content-Type"].encode()
+    assert _largest_part(body, ctype) == 25
+    assert _largest_part(body, b"application/json") == 0
+    assert _largest_part(b"", ctype) == 0
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        # A parameter whose name ends in "boundary" comes first (Yosief on #107).
+        "multipart/form-data; xboundary=decoy; boundary=b0undary",
+        'multipart/form-data; boundary="b0undary"',
+        "Multipart/Form-Data; charset=utf-8; BOUNDARY=b0undary",
+    ],
+)
+def test_per_part_cap_uses_the_parsers_boundary(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, content_type: str
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    big = JPEG[:4] + b"x" * (2 * 1024 * 1024)
+    body, headers = _multipart([JPEG + b"a", big])
+    headers["Content-Type"] = content_type
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=body, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert spy.created == 0 and spy.rolled == 0
+
+
+def test_largest_part_agrees_with_starlette_on_mime_options() -> None:
+    body, _ = _multipart([b"a" * 10, b"b" * 25])
+    assert _largest_part(body, b"multipart/form-data; xboundary=decoy; boundary=b0undary") == 25
+    # Starlette parses only multipart/form-data; anything else is not spooled as files.
+    assert _largest_part(body, b"multipart/mixed; boundary=b0undary") == 0
+    assert _largest_part(body, b"multipart/form-data") == 0  # no boundary: Starlette rejects
+    assert _largest_part(body, b"multipart/form-data; boundary=other") == 0

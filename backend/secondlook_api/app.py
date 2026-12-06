@@ -15,13 +15,22 @@ from secondlook_shared.config import Settings, SettingsError, get_settings
 from secondlook_shared.contracts import CONTRACT_VERSION
 
 from .assistant import router as assistant_router
+from .body_limit import MULTIPART_OVERHEAD, PART_OVERHEAD, BodyLimit
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
 from .health import router as health_router
+from .intake import MAX_FRAME_BYTES, SessionScreening, default_screening
+from .intake import router as intake_router
 from .logs import configure_logging, request_id_var
 from .providers import get_text_provider, get_vision_provider
 from .queue import FrameQueue
 from .routes import rooms
+from .sessions import MemorySessionStore
+from .sessions import router as sessions_router
 from .store.db import Database
+from .store.frames import PgSessionStore
+from .store.pg import Pg
+from .store.writes import MemoryWriteStore, PgWriteStore
+from .worker import worker_lifespan
 
 API_PREFIX = "/api/v1"
 
@@ -64,17 +73,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=f"{API_PREFIX}/openapi.json",
         docs_url=f"{API_PREFIX}/docs",
         redoc_url=None,
+        lifespan=worker_lifespan,
     )
     app.state.settings = settings
-    # Rooms (M2-INT-01): in memory until the Postgres store lands.
+    # Rooms (M2-INT-01): in memory until the Postgres room store lands. The vision mock
+    # maps its fixture rooms onto these (#51); refs_version goes to every frame (§7.4).
     app.state.room_store = rooms.MemoryRoomStore()
-    app.state.vision = get_vision_provider(settings)
-    # /assistant/query (M2-INT-06): text provider, database stores, frame queue.
+    app.state.vision = get_vision_provider(settings, room_ids=app.state.room_store.room_ids)
+    app.state.refs_version = lambda: app.state.room_store.refs_version
+    # Capture state and write path (M2-INT-02..04). Postgres when DATABASE_URL is set,
+    # else in memory (local runs and tests).
+    if settings.database_url is not None:
+        pg = Pg(settings.database_url)
+        app.state.session_store = PgSessionStore(pg)
+        app.state.write_store = PgWriteStore(pg)
+    else:
+        memory = MemorySessionStore()
+        app.state.session_store = memory
+        app.state.write_store = MemoryWriteStore(memory)
+    app.state.frame_queue = FrameQueue.from_settings(settings)
+    app.state.screening = SessionScreening(*default_screening())
+    # /assistant/query (M2-INT-06): text provider and database stores; it reads the
+    # frame queue above for still_processing.
     app.state.text = get_text_provider(settings)
     app.state.database = Database(settings)
     app.state.query_stores = app.state.database.stores
-    app.state.frame_queue = FrameQueue.from_settings(settings)
     install_error_handlers(app)
+    # Added before request_context, so it runs inside it (request ID and logging apply).
+    # Upload bodies are capped before multipart parsing (§7.1, §10).
+    app.add_middleware(
+        BodyLimit,
+        limits={
+            ("POST", f"{API_PREFIX}/vision/frames"): MAX_FRAME_BYTES + MULTIPART_OVERHEAD,
+            ("POST", f"{API_PREFIX}/rooms/{{room_id}}/reference-frames"): (
+                rooms.MAX_REFERENCE_BATCH * (rooms.MAX_REFERENCE_BYTES + PART_OVERHEAD)
+                + MULTIPART_OVERHEAD
+            ),
+        },
+        # Per photo: a single oversized part never reaches the parser (#107).
+        part_limits={
+            ("POST", f"{API_PREFIX}/rooms/{{room_id}}/reference-frames"): (
+                rooms.MAX_REFERENCE_BYTES
+            ),
+        },
+    )
 
     @app.middleware("http")
     async def request_context(
@@ -106,6 +148,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_id_var.reset(token)
 
     app.include_router(health_router, prefix=API_PREFIX)
+    app.include_router(sessions_router, prefix=API_PREFIX)
+    app.include_router(intake_router, prefix=API_PREFIX)
     app.include_router(assistant_router, prefix=API_PREFIX)
     # Every other route module builds its router with auth.protected_router() and is
     # included here as it lands (M2).

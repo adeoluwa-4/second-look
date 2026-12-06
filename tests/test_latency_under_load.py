@@ -117,6 +117,45 @@ def test_missing_capture_routes_fail_a_real_run(capsys) -> None:
     assert "FAIL no loaded measurement" in out
 
 
+def test_frame_image_failure_fails_fast_before_any_session(monkeypatch, capsys) -> None:
+    """Missing opencv/numpy: start() fails at once; no silent thread, no PASS."""
+
+    def no_opencv(seed: int) -> bytes:
+        raise SystemExit("frame load needs opencv and numpy")
+
+    monkeypatch.setattr(lt, "synthetic_jpeg", no_opencv)
+    fake = FakeTransport(ROUTES)
+    assert _main("--fps", "50", send=fake) == 1
+    out = capsys.readouterr().out
+    assert "FAIL frames: cannot build a frame image: frame load needs opencv" in out
+    assert "FAIL no loaded measurement" in out and "PASS loaded" not in out
+    assert "/api/v1/vision/sessions" not in fake.paths()  # nothing opened to clean up
+
+
+def test_frame_image_failure_mid_run_is_reported() -> None:
+    """A later image error stops the thread with an error instead of killing it silently."""
+
+    def first_only(seed: int) -> bytes:
+        if seed:
+            raise RuntimeError("encoder broke")
+        return b"\xff\xd8\x00"
+
+    load = lt.FrameLoad(BASE, FakeTransport(ROUTES), TOKEN, 50, image_for=first_only)
+    assert load.start() is None
+    load._thread.join(timeout=5)
+    assert not load._thread.is_alive()  # it stopped on the error, not on stop()
+    load.stop()
+    assert (load.sent, load.accepted) == (1, 1)
+    assert load.errors == ["frame 2: encoder broke"]
+
+
+def test_refused_frames_fail_the_run(capsys) -> None:
+    routes = {**ROUTES, ("POST", "/api/v1/vision/frames"): (413, {})}
+    assert _main("--fps", "50", send=FakeTransport(routes)) == 1
+    out = capsys.readouterr().out
+    assert "FAIL frames: 0 of " in out and " accepted" in out
+
+
 def test_no_frames_judges_the_idle_phase(capsys) -> None:
     fake = FakeTransport(ROUTES)
     assert _main("--no-frames", send=fake) == 0
@@ -146,12 +185,14 @@ def test_url_is_required_and_validated(monkeypatch) -> None:
     )
 
 
-def test_dry_run_in_process(capsys) -> None:
-    # The real app with mock providers; capture routes are not on main yet, so the idle
-    # phase is judged. No network, no database.
+def test_dry_run_in_process(monkeypatch, capsys) -> None:
+    # The real app with mock providers: both phases, real synthetic JPEGs through the
+    # real intake (the fake frames above would be 415). No network, no database.
+    pytest.importorskip("cv2")
+    monkeypatch.setattr(lt, "synthetic_jpeg", REAL_JPEG)
     rc = lt.main(["--dry-run", "--requests", "3", "--warmup", "1", "--pause-s", "0", "--fps", "50"])
     out = capsys.readouterr().out
-    assert "idle: n=3" in out
+    assert "idle: n=3" in out and "loaded: n=3" in out
     assert rc == 0, out
     assert lt.DRY_TOKEN not in out
 

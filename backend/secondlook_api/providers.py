@@ -19,6 +19,7 @@ directly, not through a provider.
 The text providers always pass ``PARSER_TIMEOUT_S`` to ``parse_question`` (#50).
 """
 
+import contextlib
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from hashlib import sha256
@@ -90,6 +91,7 @@ MOCK_IMAGE_CASES = (
     "multiple_items",
 )
 _MARKER_PREFIX = b"mock:"
+_EMBEDDING_SIZE = 384  # §7.4 DINOv2 ViT-S/14
 
 RoomIds = Callable[[], Sequence[UUID]]
 
@@ -189,16 +191,132 @@ class _MockSttStandIn:
 # --- Modal clients (stubs; no Modal calls, no credits) ------------------------
 
 
+# Deployed vision worker (infra/modal_vision.py). tests/api/test_modal_vision.py checks
+# these names against that file.
+VISION_APP = "second-look-vision"
+VISION_CLASS = "VisionWorker"
+
+
+class VisionCallTimeout(TimeoutError):
+    """The Modal vision call did not answer within ``VISION_CALL_TIMEOUT_S``.
+
+    **Not retriable** (Ade on #111): a retry would start after the first attempt's
+    50 s, so it would outlive the ``WORKER_TIMEOUT_S`` deadline and its queue slot (the
+    thread in ``run_in_threadpool`` keeps waiting after the handler is cancelled), and
+    it could not succeed in the 10 s left anyway. A timeout means the worker is slow or
+    cold: the frame fails once, and the next frame tries again. A worker retry loop must
+    check :func:`may_retry` (retriable, and the retry fits the remaining deadline).
+    """
+
+    retriable = False
+
+
+def is_retriable(exc: BaseException) -> bool:
+    """Whether a worker call that raised ``exc`` may be retried within the same deadline.
+
+    False for :class:`VisionCallTimeout` (any ``TimeoutError``), or any exception whose
+    ``retriable`` attribute is False; true otherwise.
+    """
+    return getattr(exc, "retriable", True) and not isinstance(exc, TimeoutError)
+
+
+# Time kept free after a retry's own call timeout for ``call.cancel()`` to reach Modal and
+# the thread to return, so a retry is cancelled before the queue slot is released.
+CANCEL_MARGIN_S = 5.0
+
+
+def retry_fits(
+    elapsed_s: float,
+    worker_timeout_s: float,
+    call_timeout_s: float,
+    cancel_margin_s: float = CANCEL_MARGIN_S,
+) -> bool:
+    """Whether a full retry, plus its cancel, still fits before the worker deadline.
+
+    Yosief on #111: a non-timeout failure near the deadline must not start a second call
+    that outlives the queue slot. A retry may start only when the time left
+    (``worker_timeout_s - elapsed_s``) covers a whole ``call_timeout_s`` plus
+    ``cancel_margin_s``. With the defaults (60 s, 50 s, 5 s) that is a failure within the
+    first 5 s.
+    """
+    return worker_timeout_s - elapsed_s >= call_timeout_s + cancel_margin_s
+
+
+def may_retry(
+    exc: BaseException,
+    elapsed_s: float,
+    worker_timeout_s: float,
+    call_timeout_s: float,
+    cancel_margin_s: float = CANCEL_MARGIN_S,
+) -> bool:
+    """The gate a worker retry loop must use: :func:`is_retriable` and :func:`retry_fits`."""
+    return is_retriable(exc) and retry_fits(
+        elapsed_s, worker_timeout_s, call_timeout_s, cancel_margin_s
+    )
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    # modal.exception.TimeoutError is not the builtin; match it by name, no modal import.
+    return isinstance(exc, TimeoutError) or type(exc).__name__ == "TimeoutError"
+
+
 class ModalVisionClient:
-    """Calls the deployed vision worker via ``.remote()``. Stub until M2-VIS-04."""
+    """Calls the deployed vision worker (#58), §7.4 signatures.
 
-    _todo = "Modal vision client not implemented yet: M2-VIS-04"
+    Each call is ``spawn()`` then ``get(timeout=VISION_CALL_TIMEOUT_S)``. On a timeout or
+    any other failure the call is **cancelled on Modal**, so a slow GPU call stops using
+    the GPU and cannot run outside ``QUEUE_MAX_IN_FLIGHT`` and the cap (#78 Q1), and
+    the backend thread is freed (#102). The worker returns JSON-shaped data
+    (``FrameAnalysis.model_dump(mode="json")``, lists of floats), which is re-validated
+    here (§7.5).
 
-    def analyze_frame(self, image, frame_id, session_id, captured_at, refs_version):
-        raise NotImplementedError(self._todo)
+    ``worker`` replaces the Modal lookup in tests; ``modal`` is imported lazily, so
+    nothing imports it unless this provider is used.
+    """
 
-    def embed_images(self, images):
-        raise NotImplementedError(self._todo)
+    def __init__(self, timeout_s: float, worker: object | None = None) -> None:
+        self.timeout_s = timeout_s
+        self._worker = worker
+
+    def _get_worker(self) -> object:
+        if self._worker is None:
+            import modal  # deployed backend image only
+
+            self._worker = modal.Cls.from_name(VISION_APP, VISION_CLASS)()
+        return self._worker
+
+    def _call(self, method: str, *args: object) -> object:
+        call = getattr(self._get_worker(), method).spawn(*args)
+        try:
+            return call.get(timeout=self.timeout_s)
+        except BaseException as exc:
+            with contextlib.suppress(Exception):
+                call.cancel()
+            if _is_timeout(exc):
+                raise VisionCallTimeout(
+                    f"vision {method} took longer than {self.timeout_s:g} s"
+                ) from None
+            raise
+
+    def analyze_frame(
+        self,
+        image: bytes,
+        frame_id: UUID,
+        session_id: UUID,
+        captured_at: datetime,
+        refs_version: int,
+    ) -> FrameAnalysis:
+        data = self._call("analyze_frame", image, frame_id, session_id, captured_at, refs_version)
+        return FrameAnalysis.model_validate(data)
+
+    def embed_images(self, images: list[bytes]) -> list[list[float]]:
+        data = self._call("embed_images", list(images))
+        if not isinstance(data, list) or len(data) != len(images):
+            raise ValueError("embed_images: one vector per image expected")
+        vectors = [[float(x) for x in v] for v in data]
+        if any(len(v) != _EMBEDDING_SIZE for v in vectors):
+            raise ValueError(f"embed_images: vectors must have {_EMBEDDING_SIZE} floats")
+        return vectors
 
 
 class ModalTextClient:
@@ -242,7 +360,7 @@ def get_vision_provider(
     """``room_ids`` lists current room IDs (from the DB); used by the mock only."""
     if (settings or get_settings()).vision_provider == "mock":
         return MockVisionProvider(room_ids)
-    return ModalVisionClient()
+    return ModalVisionClient((settings or get_settings()).vision_call_timeout_s)
 
 
 def get_text_provider(settings: Settings | None = None) -> TextProvider:

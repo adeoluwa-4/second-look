@@ -185,10 +185,11 @@ class FrameLoad:
         send: Transport,
         token: str,
         fps: float,
-        image_for: Callable[[int], bytes] = synthetic_jpeg,
+        image_for: Callable[[int], bytes] | None = None,
     ) -> None:
         self.base, self.send, self.token, self.fps = base, send, token, fps
-        self.image_for = image_for
+        self.image_for = image_for or synthetic_jpeg  # looked up now, so tests can swap it
+        self._first: bytes | None = None
         self.session_id: str | None = None
         self.sent = 0
         self.accepted = 0
@@ -200,7 +201,14 @@ class FrameLoad:
         return {"Accept": "application/json", "Authorization": f"Bearer {self.token}"}
 
     def start(self) -> str | None:
-        """Open the session and start posting. Returns a SKIP/FAIL reason, or None."""
+        """Open the session and start posting. Returns a SKIP/FAIL reason, or None.
+
+        The first frame is built here, before any request, so a missing opencv/numpy
+        (or any image error) fails the run at once instead of killing the thread."""
+        try:
+            self._first = self.image_for(0)
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 -- reported as the run's FAIL
+            return f"FAIL frames: cannot build a frame image: {exc or type(exc).__name__}"
         status, raw = self.send(
             "POST",
             f"{self.base}{API}/vision/sessions",
@@ -227,7 +235,9 @@ class FrameLoad:
                 "captured_at": datetime.now(UTC).isoformat(),
             },
             "image",
-            self.image_for(self.sent),
+            self._first
+            if self.sent == 0 and self._first is not None
+            else self.image_for(self.sent),
         )
         self.sent += 1
         status, _ = self.send(
@@ -244,13 +254,17 @@ class FrameLoad:
     def _loop(self) -> None:
         interval = 1.0 / self.fps
         next_at = time.monotonic()
-        while not self._stop.is_set():
+        while True:  # at least one frame, even if stop() comes before the first post
             try:
                 self.post_one()
             except OSError as exc:  # network error; never includes headers
                 self.errors.append(f"frame {self.sent}: {type(exc).__name__}")
+            except (Exception, SystemExit) as exc:  # noqa: BLE001 -- never die silently
+                self.errors.append(f"frame {self.sent + 1}: {exc or type(exc).__name__}")
+                return
             next_at += interval
-            self._stop.wait(max(0.0, next_at - time.monotonic()))
+            if self._stop.wait(max(0.0, next_at - time.monotonic())):
+                return
 
     def stop(self) -> None:
         self._stop.set()
@@ -377,6 +391,10 @@ def main(argv: list[str] | None = None, send: Transport | None = None) -> int:
             for error in load.errors[:5]:
                 print(f"FAIL frames {error}")
             failed |= bool(loaded.errors) or bool(load.errors)
+            if load.sent == 0 or load.accepted < load.sent:
+                # No frame load (or part of it refused): the loaded number is not under load.
+                print(f"FAIL frames: {load.accepted} of {load.sent} accepted")
+                failed = True
 
     # Without frame load (--no-frames, or a dry run before the capture routes exist) the
     # idle phase is judged instead, and says so.
