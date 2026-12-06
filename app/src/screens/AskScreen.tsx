@@ -8,7 +8,8 @@ import { buildQuery, canRejectMatch, fieldAfterQuery, REJECT_MATCH_TEXT } from '
 import { getConversationId, setConversationId } from '../voice/conversation';
 import { describeAskError, EMPTY_QUESTION } from '../voice/messages';
 import { speak, stopSpeaking } from '../voice/speak';
-import { Body, Button } from './ui';
+import { colors, radius, space, type } from '../theme';
+import { Body, Button, Eyebrow } from './ui';
 
 // Ask screen (M2-TXT-05, Text). The mic button focuses the field; the user taps the iPhone
 // keyboard microphone to dictate, or types. Nothing is sent until Search is pressed, because
@@ -69,11 +70,13 @@ export default function AskScreen() {
 
   return (
     <ScrollView
+      style={{ backgroundColor: colors.paper }}
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
-      <Body>Type a question or use the iPhone keyboard microphone.</Body>
+      <Eyebrow>Ask</Eyebrow>
+      <Body>Type a question, or tap the microphone on the iPhone keyboard.</Body>
 
       <Pressable
         accessibilityRole="button"
@@ -81,14 +84,14 @@ export default function AskScreen() {
         style={styles.mic}
         onPress={() => field.current?.focus()}
       >
-        <Text style={styles.micLabel}>🎙  Open keyboard</Text>
+        <Text style={styles.micLabel}>Open keyboard to dictate</Text>
       </Pressable>
 
       <TextInput
         ref={field}
         accessibilityLabel="Your question"
         placeholder="Where are my keys?"
-        placeholderTextColor="#647269"
+        placeholderTextColor={colors.inkSoft}
         style={styles.field}
         value={question}
         onChangeText={(t) => {
@@ -121,16 +124,17 @@ export default function AskScreen() {
           {canRejectMatch(response) && (
             <Button
               label="Those aren't mine"
+              variant="secondary"
               onPress={() => void submit(REJECT_MATCH_TEXT)}
               disabled={busy}
             />
           )}
           <View style={styles.row}>
             <View style={styles.rowItem}>
-              <Button label="Say it again" onPress={() => speak(response.answer)} />
+              <Button label="Say it again" variant="secondary" onPress={() => speak(response.answer)} />
             </View>
             <View style={styles.rowItem}>
-              <Button label="Stop" onPress={stopSpeaking} />
+              <Button label="Stop" variant="quiet" onPress={stopSpeaking} />
             </View>
           </View>
         </View>
@@ -140,30 +144,37 @@ export default function AskScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 24, gap: 16 },
+  page: { padding: space.xl, gap: space.lg },
   mic: {
-    minHeight: 72,
-    borderRadius: 16,
-    backgroundColor: '#1b6e2a',
+    minHeight: 64,
+    borderRadius: radius.md,
+    backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  micLabel: { fontSize: 24, fontWeight: '700', color: '#ffffff' },
+  micLabel: { fontSize: 19, fontWeight: '700', color: colors.accent },
   field: {
     minHeight: 72,
-    borderWidth: 2,
-    borderColor: '#1f4e8c',
-    borderRadius: 12,
-    padding: 14,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    borderRadius: radius.md,
+    padding: space.lg,
     fontSize: 22,
-    color: '#1a1a1a',
-    backgroundColor: '#ffffff',
+    color: colors.ink,
+    backgroundColor: colors.surface,
   },
-  problem: { borderRadius: 12, padding: 16, backgroundColor: '#fbe9e9' },
-  problemText: { fontSize: 20, lineHeight: 28, color: '#a11a1a' },
-  answerBox: { borderRadius: 12, padding: 16, gap: 12, backgroundColor: '#eaf3ec' },
-  asked: { fontSize: 16, color: '#3a4a40' },
-  answer: { fontSize: 26, lineHeight: 34, fontWeight: '600', color: '#1a1a1a' },
-  row: { flexDirection: 'row', gap: 12 },
+  problem: { borderRadius: radius.md, padding: space.lg, backgroundColor: colors.warnSoft },
+  problemText: { ...type.body, color: colors.warn },
+  answerBox: {
+    borderRadius: radius.lg,
+    padding: space.xl,
+    gap: space.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  asked: { fontSize: 16, color: colors.inkSoft },
+  answer: { ...type.answer, color: colors.ink },
+  row: { flexDirection: 'row', gap: space.md },
   rowItem: { flex: 1 },
 });

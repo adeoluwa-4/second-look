@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, ApiError } from '../api';
 import { config } from '../config';
 import type { ScreenProps } from '../navigation';
-import { Body, Button, Screen } from './ui';
+import { colors, fonts, radius, space, type } from '../theme';
+import { ActionRow, Body, Button, Card, Eyebrow, Mark, Screen } from './ui';
 
 type Health = { state: 'loading' } | { state: 'ok'; detail: string } | { state: 'error'; message: string };
 
@@ -17,6 +19,7 @@ function describeError(e: unknown): string {
 }
 
 export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
+  const insets = useSafeAreaInsets();
   const [health, setHealth] = useState<Health>({ state: 'loading' });
 
   const check = useCallback(async () => {
@@ -38,37 +41,44 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
   }, [check]);
 
   return (
-    <Screen>
-      <View style={styles.status} accessibilityLiveRegion="polite">
-        {health.state === 'loading' && <ActivityIndicator size="large" accessibilityLabel="Checking backend" />}
-        {health.state === 'ok' && (
-          <>
-            <Text style={[styles.headline, styles.ok]}>Backend OK</Text>
-            <Body>{health.detail}</Body>
-          </>
-        )}
-        {health.state === 'error' && (
-          <>
-            <Text style={[styles.headline, styles.bad]}>Backend unavailable</Text>
-            <Body>{health.message}</Body>
-          </>
-        )}
-      </View>
-      <Body>
-        API mode: {api.mode}
-        {api.mode === 'real' ? ` (${config.apiUrl})` : ' (canned data, no backend)'}
-      </Body>
-      <Button label="Check again" onPress={() => void check()} disabled={health.state === 'loading'} />
-      <Button label="Rooms" onPress={() => navigation.navigate('Rooms')} />
-      <Button label="Capture" onPress={() => navigation.navigate('Capture')} />
-      <Button label="Ask" onPress={() => navigation.navigate('Ask')} />
-    </Screen>
+    <View style={{ flex: 1, backgroundColor: colors.paper, paddingTop: insets.top }}>
+      <Screen>
+        <View style={styles.brand}>
+          <Mark size={40} />
+          <Text style={styles.wordmark}>SecondLook</Text>
+        </View>
+
+        <Card tone={health.state === 'error' ? 'warn' : 'accent'}>
+          <View accessibilityLiveRegion="polite" style={styles.status}>
+            {health.state === 'loading' && <ActivityIndicator color={colors.accent} accessibilityLabel="Checking backend" />}
+            {health.state === 'ok' && <Eyebrow>Ready</Eyebrow>}
+            {health.state === 'error' && <Text style={styles.bad}>BACKEND UNAVAILABLE</Text>}
+            <Text style={styles.statusText}>
+              {health.state === 'loading' && 'Checking the backend…'}
+              {health.state === 'ok' &&
+                (api.mode === 'real' ? `Connected. ${health.detail}` : 'Demo mode. Answers are canned, no backend needed.')}
+              {health.state === 'error' && health.message}
+            </Text>
+          </View>
+          {api.mode === 'real' && <Body>{config.apiUrl}</Body>}
+          <Button label="Check again" variant="secondary" onPress={() => void check()} disabled={health.state === 'loading'} />
+        </Card>
+
+        <View style={styles.actions}>
+          <ActionRow title="Rooms" hint="Name each room and add reference photos" onPress={() => navigation.navigate('Rooms')} />
+          <ActionRow title="Capture" hint="Look around, and SecondLook remembers" onPress={() => navigation.navigate('Capture')} />
+          <ActionRow title="Ask" hint="Where are my keys?" onPress={() => navigation.navigate('Ask')} />
+        </View>
+      </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  status: { minHeight: 96, justifyContent: 'center', gap: 8 },
-  headline: { fontSize: 28, fontWeight: '700' },
-  ok: { color: '#1b6e2a' },
-  bad: { color: '#a11a1a' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
+  wordmark: { fontFamily: fonts.serif, fontSize: 30, fontWeight: '700', color: colors.ink, letterSpacing: -0.3 },
+  status: { gap: space.xs },
+  statusText: { ...type.body, color: colors.ink },
+  bad: { ...type.label, color: colors.warn },
+  actions: { gap: space.md, marginTop: space.sm, borderRadius: radius.md },
 });

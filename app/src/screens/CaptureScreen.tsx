@@ -20,6 +20,7 @@ import {
 import type { ScreenProps } from '../navigation';
 import { resetConversation } from '../voice/conversation';
 import { Body, Button, Screen } from './ui';
+import { colors } from '../theme';
 
 /** What happened to each frame on the phone: a 202 intake status, or a phone-side outcome. */
 type FrameOutcome = FrameStatus | 'rejected' | 'gave_up' | 'too_large';
@@ -253,6 +254,6 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
 }
 
 const styles = StyleSheet.create({
-  preview: { height: 360, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' },
-  state: { fontSize: 22, fontWeight: '600', color: '#1a1a1a' },
+  preview: { height: 360, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000' },
+  state: { fontSize: 22, fontWeight: '600', color: colors.ink },
 });
