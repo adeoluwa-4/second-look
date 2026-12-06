@@ -102,6 +102,14 @@ class VisionPipeline:
             )
         behind = self._refs_version is None or self._refs_version < requested
         self._retry_at = now + self._reference_retry_s if behind else None
+        if behind:
+            # Once per read that came back behind; frames in the cooldown don't log.
+            logger.warning(
+                "room references behind frame: requested_refs_version=%d "
+                "loaded_refs_version=%s reason=stale_refs",
+                requested,
+                self._refs_version,
+            )
 
     def _failed(
         self, frame_id: UUID, session_id: UUID, captured_at: datetime, refs_version: int, error: str

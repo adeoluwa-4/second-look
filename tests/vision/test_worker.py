@@ -309,6 +309,28 @@ def test_truncated_description_is_a_failed_frame():
     assert result.sightings == []
 
 
+def test_stale_reload_logs_once_per_read_not_per_frame(caplog):
+    references = FakeReferences(version=3)
+    clock = FakeClock()
+    worker = pipeline(references=references, clock=clock)
+    stale = "room references behind frame: requested_refs_version=4 loaded_refs_version=3 reason=stale_refs"
+
+    with caplog.at_level(logging.INFO, logger="secondlook_vision.worker"):
+        analyze(worker, refs_version=4)
+        analyze(worker, refs_version=4)  # cooldown: no read, no log
+        clock.now += 10
+        analyze(worker, refs_version=4)  # re-read, still behind
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages == [
+        "loaded room references: refs_version=3 rooms=2 vectors=2",
+        stale,
+        stale,
+    ]
+    assert references.reads == 2
+    assert "0.0" not in caplog.text
+
+
 def test_reference_load_logs_counts_only(caplog):
     references = FakeReferences(
         version=3, references={KITCHEN: [vec(1.0, 0.0), vec(0.9, 0.1)], BEDROOM: [vec(0.0, 1.0)]}
