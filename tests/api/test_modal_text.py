@@ -109,6 +109,28 @@ def test_worker_scaffold_matches_backend_lookup_and_bounds():
     assert {n.name for n in cls.body if isinstance(n, ast.FunctionDef)} == {"load", "complete_json"}
 
 
+def test_image_ships_the_infra_package():
+    # The module imports infra.images at load time, so the container needs the package
+    # (the vision worker's first deploy crashed on this, #163).
+    source = Path(__file__).resolve().parents[2] / "infra/modal_text.py"
+    tree = ast.parse(source.read_text())
+    steps = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr.startswith("add_local_")
+    ]
+    infra = [
+        n
+        for n in steps
+        if n.func.attr == "add_local_python_source"
+        and [ast.literal_eval(a) for a in n.args] == ["infra"]
+    ]
+    assert infra, "infra/modal_text.py must add_local_python_source('infra')"
+    assert max(n.lineno for n in steps) == infra[0].lineno
+
+
 def test_late_submission_is_cancelled_after_backend_fallback():
     import threading
 
