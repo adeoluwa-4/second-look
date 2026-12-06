@@ -55,9 +55,10 @@ The time column is when each beat starts. Answers in *italics* are what the app 
 | 2:25 | **Privacy** | Narrator | "No image, video or audio is stored by Second Look: frames live only in server memory, the phone deletes its copy after upload, and the database holds text sightings and the questions asked. Dictation happens in the phone's keyboard; the app records no audio." |
 | 2:45 | **Close** | Narrator | "Room setup once, capture as you go, ask in plain words, and get an honest answer within a couple of seconds when warm. Thank you." |
 
-**If a judge asks about retention:** Modal, our GPU host, may keep function inputs (the frame
-bytes of a call) encrypted for up to 7 days before deleting them (MASTER_SPEC §10). That is
-outside our code, and we say so plainly.
+**If a judge asks about retention:** Second Look does not store images or audio. Modal, our
+host, may keep the frame bytes encrypted for up to 7 days before deleting them: both the upload
+to our backend and each call to the vision worker (MASTER_SPEC §10). That is outside our code,
+and we say so plainly.
 
 **Optional extra** (only if time allows, before Close): **"the thing I open the door with"** →
 *"Do you mean the keys?"* → **"yes"** → the keys answer again. It shows that a vague question
