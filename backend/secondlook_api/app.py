@@ -16,7 +16,12 @@ from secondlook_shared.contracts import CONTRACT_VERSION
 
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
 from .health import router as health_router
+from .intake import SessionScreening, default_screening
+from .intake import router as intake_router
 from .logs import configure_logging, request_id_var
+from .queue import FrameQueue
+from .sessions import MemorySessionStore
+from .sessions import router as sessions_router
 
 API_PREFIX = "/api/v1"
 
@@ -61,6 +66,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    # Capture state (M2-INT-02, M2-INT-03). In memory: one backend container.
+    app.state.session_store = MemorySessionStore()
+    app.state.frame_queue = FrameQueue.from_settings(settings)
+    app.state.screening = SessionScreening(*default_screening())
     install_error_handlers(app)
 
     @app.middleware("http")
@@ -93,6 +102,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_id_var.reset(token)
 
     app.include_router(health_router, prefix=API_PREFIX)
+    app.include_router(sessions_router, prefix=API_PREFIX)
+    app.include_router(intake_router, prefix=API_PREFIX)
     # Every other route module builds its router with auth.protected_router() and is
     # included here as it lands (M2), e.g. app.include_router(rooms.router, prefix=API_PREFIX).
     return app
