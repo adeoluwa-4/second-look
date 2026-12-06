@@ -36,12 +36,30 @@ def _when(seen_at: datetime, tz: str, now: datetime) -> str:
 
 
 def _thing(view: SightingView) -> str:
-    # "brown leather" goes before the item; "with a red button" goes after it.
+    """The item with its visible detail, worded so the sentence reads naturally.
+
+    ``detail`` is free text from Vision ("brown", "Red with a curved handle"), so the first
+    letter is lowercased and the placement depends on its shape:
+    - one or two words ("brown leather"): before the item, "brown leather wallet";
+    - starting with "with" ("with a red button"): after it, "remote with a red button";
+    - three or more words without "with" ("pale navigation ring"): "remote with pale
+      navigation ring";
+    - containing "with" ("red with a curved handle"): set off by commas, "mug, red with a
+      curved handle," (the caller continues with the location).
+    """
     if not view.detail:
         return view.item
-    if view.detail.startswith("with "):
-        return f"{view.item} {view.detail}"
-    return f"{view.detail} {view.item}"
+    detail = view.detail.strip()
+    if not detail[:2].isupper():  # keep an acronym such as "USB" as written
+        detail = detail[:1].lower() + detail[1:]
+    words = detail.split()
+    if words[0] == "with":
+        return f"{view.item} {detail}"
+    if " with " in f" {detail} ":
+        return f"{view.item}, {detail},"
+    if len(words) <= 2:
+        return f"{detail} {view.item}"
+    return f"{view.item} with {detail}"
 
 
 def compose_answer(
