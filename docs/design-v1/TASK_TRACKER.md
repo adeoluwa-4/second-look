@@ -155,7 +155,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M5-ALL-01 | Documentation consistency review | ALL | P1 | M5-INT-01 | NOT_STARTED | Spec, roadmap, tracker, ADRs consistent | docs/ | | |
 | M5-INT-02 | Demo freeze: tag `v1.0-demo`, reset DB, `min_containers=1`, health check | INT | P0 | M5-INT-01 | NOT_STARTED | Tag pushed; health all warm; spend limit verified | scripts/demo_check.py | | Checkpoint C5. Prep: `scripts/demo_check.py` (#120): health, scripted recall, warm-container and spend-limit checks. Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Freeze" (#135) `GET /health` reports live `db_ping` and `vision_state` warm/cold, and demo_check reads them (#142) |
 | M5-ALL-02 | Rehearsal + backup video | ALL | P0 | M5-INT-02 | NOT_STARTED | Demo script passes twice; video saved outside the repo | docs/design-v1/DEMO_SCRIPT.md | | Script written (#155): 3-minute flow, roles, fallbacks, backup-video shot list; rehearsal after M5-INT-02 |
-| M5-INT-03 | Post-demo: scale to zero, rotate demo token | INT | P1 | Demo | NOT_STARTED | No warm containers; old token rejected | — | | Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Post-demo" (#135) |
+| M5-INT-03 | Post-demo: scale to zero, rotate demo token | INT | P1 | Demo | NOT_STARTED | No warm containers; old token rejected | scripts/post_demo.py | | Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Post-demo" (#135). Prep: `scripts/post_demo.py` (#185): runtime `min_containers=0`, `DEMO_TOKEN` rotation, old-token 401 and zero-container checks; dry run by default |
 
 ---
 

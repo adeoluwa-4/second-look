@@ -179,6 +179,11 @@ a cold start: about 90-100 s for the vision GPU worker (#44).
 Acceptance (tracker): no warm containers; old token rejected. Do it the same day: warm
 containers bill until P3.
 
+`scripts/post_demo.py --url <api>` (#185) automates P2 and P4 for the backend and the vision
+worker, and scales both to zero at runtime first, so billing stops before P1 merges. Run it
+without `--apply` to see the plan. P1 is still needed: a later deploy resets the runtime
+setting to the infra files. Check `second-look-text` in P4's container list by hand.
+
 **P1. Scale back to zero in the repo.** Who: Chipo, through a normal PR.
 - [ ] Revert F2: set `min_containers=0` in the same files.
 - [ ] Run `release_check.py` on the PR's head.
