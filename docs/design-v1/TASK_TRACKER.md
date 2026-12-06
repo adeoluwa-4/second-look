@@ -22,7 +22,7 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | M2 Independent development | 20 | 12 | 2 | 0 | — |
 | M3 Component integration | 6 | 0 | 1 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
-| M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
+| M5 Stabilization & delivery | 5 | 0 | 1 | 0 | C5 not reached |
 
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
@@ -151,7 +151,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M5 — Stabilization and delivery
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M5-INT-01 | Full regression on the release candidate | INT | P0 | M4 P0 | NOT_STARTED | Unit, contract, integration, E2E all pass twice | — | | |
+| M5-INT-01 | Full regression on the release candidate | INT | P0 | M4 P0 | IN_PROGRESS | Unit, contract, integration, E2E all pass twice | `scripts/release_check.py` | | Prep on `integration/release-check` (#131): `release_check.py --ref <rc>` runs the offline regression twice; passed twice on main 8a32255. The run on the release candidate is still to do |
 | M5-ALL-01 | Documentation consistency review | ALL | P1 | M5-INT-01 | NOT_STARTED | Spec, roadmap, tracker, ADRs consistent | docs/ | | |
 | M5-INT-02 | Demo freeze: tag `v1.0-demo`, reset DB, `min_containers=1`, health check | INT | P0 | M5-INT-01 | NOT_STARTED | Tag pushed; health all warm; spend limit verified | — | | Checkpoint C5 |
 | M5-ALL-02 | Rehearsal + backup video | ALL | P0 | M5-INT-02 | NOT_STARTED | Demo script passes twice; video saved outside the repo | — | | |
