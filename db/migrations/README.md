@@ -22,3 +22,14 @@ Numbered SQL migrations (`NNNN_name.sql`). Owner: Integration.
   On the session pooler (Supavisor) the DSN username is `secondlook_vision_ro.<project-ref>`,
   not the bare role name; a direct connection uses `secondlook_vision_ro` (Ali on #126).
   `tests/db/test_vision_ro_role.py` checks offline that it grants SELECT only.
+- `0003_length_caps.sql`: CHECK caps on the two values the privacy audit (#118) found
+  unbounded (#144). `schema_migrations.version` is 1 to 100 characters
+  (`scripts/db_migrate.py` `VERSION_MAX_LENGTH`; a file name without `.sql`). Each element
+  of `sightings.attributes`, `searches.attributes` and `messages.attributes` is 1 to 40
+  characters (`ATTRIBUTE_MAX_LENGTH`) and not NULL, at most 3 per row (`MAX_ATTRIBUTES`),
+  the same limits the `Attribute` contract type already validates. Each `ADD CONSTRAINT`
+  is guarded by a `pg_constraint` lookup in the current schema, so re-runs are no-ops.
+  Adding a constraint checks the rows already there: a row over a cap makes the run fail
+  and roll back, leaving the schema unchanged. `tests/db/test_length_caps.py` checks the
+  caps against the contracts and the seed data offline; its `db` test checks them on the
+  `test` schema.
