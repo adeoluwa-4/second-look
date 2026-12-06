@@ -499,6 +499,237 @@
         "reply": null,
         "suggested_item": null
       }
+    },
+    {
+      "id": "typo-glases",
+      "text": "Where are my glases?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "glasses"
+      }
+    },
+    {
+      "id": "typo-walet",
+      "text": "where is my walet",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "wallet"
+      }
+    },
+    {
+      "id": "typo-kees",
+      "text": "Where are my kees?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "typo-keyes",
+      "text": "Where are my keyes?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "typo-keyss",
+      "text": "Where are my keyss?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "typo-glassess",
+      "text": "Where are my glassess?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "glasses"
+      }
+    },
+    {
+      "id": "typo-remtoe",
+      "text": "Where is my remtoe?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "remote"
+      }
+    },
+    {
+      "id": "plural-remotes",
+      "text": "Where are my remotes?",
+      "expected": {
+        "intent": "find_item",
+        "item": "remotes",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "non-typo-mallet",
+      "text": "Where is my mallet?",
+      "expected": {
+        "intent": "find_item",
+        "item": "mallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "non-typo-rug",
+      "text": "Where is my rug?",
+      "expected": {
+        "intent": "find_item",
+        "item": "rug",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "non-typo-purse",
+      "text": "Where is my purse?",
+      "expected": {
+        "intent": "find_item",
+        "item": "purse",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "non-typo-three-letter-mug",
+      "text": "Where is my meg?",
+      "expected": {
+        "intent": "find_item",
+        "item": "meg",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "have-you-spotted-remote",
+      "text": "Have you spotted my remote?",
+      "expected": {
+        "intent": "find_item",
+        "item": "remote",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "have-you-noticed-keys",
+      "text": "Have you noticed my keys?",
+      "expected": {
+        "intent": "find_item",
+        "item": "keys",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "have-you-got-wallet",
+      "text": "Have you got my wallet?",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "have-keys-where-wallet",
+      "text": "I have my keys, where's my wallet?",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "alias-keychain",
+      "text": "Have you seen my keychain?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "alias-key-chain",
+      "text": "Where is my key chain?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "alias-key-ring",
+      "text": "Where is my key ring?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "alias-keyring",
+      "text": "Have you noticed my keyring?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "alias-smartphone",
+      "text": "Where did I leave my smartphone?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "phone"
+      }
     }
   ]
 }
