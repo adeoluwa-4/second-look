@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 
 import { HttpApiClient } from '../../api/client.ts';
-import { formatActionError } from '../errorText.ts';
+import { formatActionError, isRoomNameTaken } from '../errorText.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -59,5 +59,24 @@ describe('Add room error message', () => {
       throw new TypeError('Network request failed');
     });
     assert.match(msg, /couldn't reach the server/);
+  });
+});
+
+describe('isRoomNameTaken (pre-check before POST/PATCH /rooms)', () => {
+  const rooms = [
+    { room_id: 'a', name: 'Kitchen' },
+    { room_id: 'b', name: 'Living room' },
+  ];
+  it('matches ignoring case and extra whitespace, like the backend', () => {
+    assert.equal(isRoomNameTaken(rooms, 'kitchen'), true);
+    assert.equal(isRoomNameTaken(rooms, '  living   ROOM '), true);
+  });
+  it('allows new names and an unloaded list', () => {
+    assert.equal(isRoomNameTaken(rooms, 'Garage'), false);
+    assert.equal(isRoomNameTaken(null, 'Kitchen'), false);
+  });
+  it('lets a room keep its own name on rename', () => {
+    assert.equal(isRoomNameTaken(rooms, 'KITCHEN', 'a'), false);
+    assert.equal(isRoomNameTaken(rooms, 'Kitchen', 'b'), true);
   });
 });

@@ -88,6 +88,21 @@ export const ROOM_NAME_TAKEN_EXPLANATION: ErrorExplanation = {
   retryable: false,
 };
 
+/** Same rule as the backend: trim, collapse inner whitespace, compare ignoring case. */
+export function normalizeRoomName(name: string): string {
+  return name.split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+}
+
+/** True when another room (not `exceptRoomId`) already has this name, so POST/PATCH would 400. */
+export function isRoomNameTaken(
+  rooms: ReadonlyArray<{ room_id: string; name: string }> | null,
+  name: string,
+  exceptRoomId?: string,
+): boolean {
+  const wanted = normalizeRoomName(name);
+  return (rooms ?? []).some((r) => r.room_id !== exceptRoomId && normalizeRoomName(r.name) === wanted);
+}
+
 /** Map an API or unexpected error to one plain sentence and whether retrying can help. */
 export function explainError(e: unknown): ErrorExplanation {
   const code = readApiErrorCode(e);
