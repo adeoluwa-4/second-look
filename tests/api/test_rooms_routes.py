@@ -366,3 +366,36 @@ def test_largest_part_measures_each_part() -> None:
     assert _largest_part(body, ctype) == 25
     assert _largest_part(body, b"application/json") == 0
     assert _largest_part(b"", ctype) == 0
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        # A parameter whose name ends in "boundary" comes first (Yosief on #107).
+        "multipart/form-data; xboundary=decoy; boundary=b0undary",
+        'multipart/form-data; boundary="b0undary"',
+        "Multipart/Form-Data; charset=utf-8; BOUNDARY=b0undary",
+    ],
+)
+def test_per_part_cap_uses_the_parsers_boundary(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, content_type: str
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    big = JPEG[:4] + b"x" * (2 * 1024 * 1024)
+    body, headers = _multipart([JPEG + b"a", big])
+    headers["Content-Type"] = content_type
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=body, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert spy.created == 0 and spy.rolled == 0
+
+
+def test_largest_part_agrees_with_starlette_on_mime_options() -> None:
+    body, _ = _multipart([b"a" * 10, b"b" * 25])
+    assert _largest_part(body, b"multipart/form-data; xboundary=decoy; boundary=b0undary") == 25
+    # Starlette parses only multipart/form-data; anything else is not spooled as files.
+    assert _largest_part(body, b"multipart/mixed; boundary=b0undary") == 0
+    assert _largest_part(body, b"multipart/form-data") == 0  # no boundary: Starlette rejects
+    assert _largest_part(body, b"multipart/form-data; boundary=other") == 0

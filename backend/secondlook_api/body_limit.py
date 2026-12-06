@@ -11,17 +11,22 @@ body of a limited route into memory, up to its limit, before the app sees it:
 - a body within the limit is replayed to the app. A frame body is smaller than
   Starlette's 1 MB spool size, so it is never written to disk. A reference batch
   (20 photos of at most 300 KB) can be larger in total, but Starlette spools per
-  part, so the route also gets a per-part cap: the buffered body is split on its
-  boundary and any part over the cap is rejected with 413 before parsing. No part
+  part, so the route also gets a per-part cap: the buffered body is measured with
+  the same multipart parser Starlette uses (same Content-Type option parsing and
+  boundary), and any part over the cap is rejected with 413 before parsing. No part
   that reaches the parser can pass 1 MB.
 
 The route's own check (300 KB for the image part) still applies.
 """
 
+import contextlib
 import re
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 from uuid import uuid4
+
+from python_multipart.exceptions import FormParserError
+from python_multipart.multipart import MultipartParser, parse_options_header
 
 from .errors import error_response
 from .logs import request_id_var
@@ -140,24 +145,41 @@ def _content_length(scope: Scope) -> int | None:
         return None
 
 
-CRLF = b"\r\n"
-_BOUNDARY = re.compile(rb'boundary="?([^";]+)"?', re.IGNORECASE)
-
-
 def _largest_part(body: bytes, content_type: bytes | None) -> int:
-    """Size of the largest part of a buffered multipart body, split on the same
-    ``CRLF--boundary`` delimiter the parser uses. 0 when it is not multipart; the parser
-    then rejects or handles the body as before."""
-    match = _BOUNDARY.search(content_type or b"")
-    if match is None or b"multipart/" not in (content_type or b"").lower():
+    """Size of the largest part of a buffered multipart body, as Starlette will see it.
+
+    Uses the same steps as Starlette's form parsing (``Request._get_form`` and
+    ``MultiPartParser.parse``): ``parse_options_header`` on the Content-Type, only
+    ``multipart/form-data`` is parsed, the exact ``boundary`` option, and
+    ``python_multipart.MultipartParser`` for the part boundaries. 0 when Starlette would
+    not parse the body as multipart. If the parser fails part way, the parts measured up
+    to that point count, since Starlette would have written those too.
+    """
+    if content_type is None:
         return 0
+    ctype, options = parse_options_header(content_type.decode("latin-1"))
+    boundary = options.get(b"boundary")
+    if ctype != b"multipart/form-data" or not boundary:
+        return 0
+    current = 0
     largest = 0
-    for segment in (CRLF + body).split(CRLF + b"--" + match.group(1))[1:]:
-        if segment.startswith(b"--"):  # closing delimiter
-            break
-        header_end = segment.find(CRLF + CRLF)
-        if header_end != -1:
-            largest = max(largest, len(segment) - header_end - 4)
+
+    def on_part_begin() -> None:
+        nonlocal current
+        current = 0
+
+    def on_part_data(data: bytes, start: int, end: int) -> None:
+        nonlocal current, largest
+        current += end - start
+        largest = max(largest, current)
+
+    parser = MultipartParser(
+        boundary, {"on_part_begin": on_part_begin, "on_part_data": on_part_data}
+    )
+    # Malformed body: Starlette reports it itself; keep what was measured up to there.
+    with contextlib.suppress(FormParserError):
+        parser.write(body)
+        parser.finalize()
     return largest
 
 
