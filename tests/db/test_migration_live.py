@@ -10,8 +10,16 @@ import pytest
 pytestmark = pytest.mark.db
 
 EXPECTED = {
-    "capture_sessions", "conversations", "frames", "messages", "reference_state",
-    "room_references", "rooms", "schema_migrations", "searches", "sightings",
+    "capture_sessions",
+    "conversations",
+    "frames",
+    "messages",
+    "reference_state",
+    "room_references",
+    "rooms",
+    "schema_migrations",
+    "searches",
+    "sightings",
 }
 
 
