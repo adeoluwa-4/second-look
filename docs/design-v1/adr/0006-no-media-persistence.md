@@ -24,8 +24,9 @@ Only structured text sightings and room embeddings are stored. Frames and audio 
 ## Consequences
 Worker crashes after the phone deletes its copy are unrecoverable and recorded as `failed`. Debugging relies on structured logs and frame status rows.
 
-Images are not stored by Second Look (no DB, logs or disk). Modal may retain function inputs, including frame bytes sent with `.remote()`, for up to 7 days, encrypted, then deletes them ([security guide](https://modal.com/docs/guide/security)). The privacy rules and the conditions for sending frames to Modal are in MASTER_SPEC §10.
+Images are not stored by Second Look (no DB, logs or disk). Modal may retain function inputs, including frame bytes sent to the worker with `.spawn()` and upload bodies to our `asgi_app` Web Function, for up to 7 days, encrypted, then deletes them ([security guide](https://modal.com/docs/guide/security)). The privacy rules and the conditions for sending frames to Modal are in MASTER_SPEC §10.
 
 ## History
 - **2026-12-05:** accepted.
 - **2026-12-06 (#42, from the #38 terms check):** corrected the retention fact. The decision is unchanged: Second Look stores no images or audio. Modal keeps function inputs for up to 7 days, so "never stored" holds for our code only, not for Modal.
+- **2026-12-06 (#145):** checked Modal's docs: `@modal.asgi_app` is a Web Function, so upload request bodies are also kept up to 7 days, besides the `.spawn()` worker inputs. Decision unchanged; the zero-retention follow-up is in MASTER_SPEC §10.
