@@ -103,7 +103,7 @@ ALLOWED_VOLUMES = {"secondlook-models"}  # model weights only (§9, ADR-0001)
 class Finding:
     check: str  # "A. Database", ...
     item: str  # what was checked
-    status: str  # PASS, WARN, FAIL, SKIP
+    status: str  # PASS, WARN, FAIL, SKIP, UNVERIFIED
     detail: str = ""
 
 
@@ -759,13 +759,13 @@ def _count(summary: str, word: str) -> int:
 
 
 def spool_status(returncode: int, summary: str) -> str:
-    """PASS only when the no-spool tests actually ran and passed. A zero exit with
-    every test skipped (or some skipped) is not verification, so it is WARN."""
+    """Require real passing coverage for every selected no-spool test."""
     if returncode not in (0, 5):
         return "FAIL"
-    if returncode == 0 and _count(summary, "passed") > 0 and _count(summary, "skipped") == 0:
+    incomplete = any(_count(summary, outcome) for outcome in ("skipped", "xfailed", "xpassed"))
+    if returncode == 0 and _count(summary, "passed") > 0 and not incomplete:
         return "PASS"
-    return "WARN"
+    return "UNVERIFIED"
 
 
 # ---------------------------------------------------------------------------- D. git
@@ -862,7 +862,7 @@ def main(argv: list[str] | None = None) -> int:
         findings.append(run_spool_tests())
     else:
         findings.append(
-            Finding("C. Server disk", SPOOL_VERIFIED, "WARN", "not run: pass --run-tests")
+            Finding("C. Server disk", SPOOL_VERIFIED, "UNVERIFIED", "not run: pass --run-tests")
         )
     if args.live:
         findings.extend(run_live(args.schema))
@@ -872,7 +872,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.markdown:
         args.markdown.write_text(table, encoding="utf-8")
     failed = [f for f in findings if f.status == "FAIL"]
-    counts = {s: sum(f.status == s for f in findings) for s in ("PASS", "WARN", "FAIL", "SKIP")}
+    counts = {s: sum(f.status == s for f in findings) for s in ("PASS", "WARN", "FAIL", "SKIP", "UNVERIFIED")}
     print("summary: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     return 1 if failed else 0
 

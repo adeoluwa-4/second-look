@@ -379,16 +379,16 @@ def test_guard_is_only_verified_by_running_the_no_spool_tests(capsys) -> None:
     """Without --run-tests the static checks never give the guard a PASS."""
     pa.main([])
     out = capsys.readouterr().out
-    assert f"| {pa.SPOOL_VERIFIED} | **WARN** | not run: pass --run-tests |" in out
+    assert f"| {pa.SPOOL_VERIFIED} | **UNVERIFIED** | not run: pass --run-tests |" in out
 
 
 @pytest.mark.parametrize(
     ("code", "summary", "status"),
     [
         (0, "3 passed, 1490 deselected in 2.01s", "PASS"),
-        (0, "1 skipped, 1490 deselected in 0.5s", "WARN"),  # Yosief's all-skipped probe
-        (0, "2 passed, 1 skipped, 1490 deselected in 1.0s", "WARN"),
-        (5, "1493 deselected in 0.4s", "WARN"),
+        (0, "1 skipped, 1490 deselected in 0.5s", "UNVERIFIED"),  # Yosief's all-skipped probe
+        (0, "2 passed, 1 skipped, 1490 deselected in 1.0s", "UNVERIFIED"),
+        (5, "1493 deselected in 0.4s", "UNVERIFIED"),
         (1, "1 failed, 2 passed in 1.0s", "FAIL"),
     ],
 )
@@ -404,8 +404,23 @@ def test_all_skipped_no_spool_suite_is_not_verified(tmp_path: Path) -> None:
         "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_no_spool():\n    pass\n",
     )
     finding = pa.run_spool_tests(tmp_path)
-    assert finding.status == "WARN", finding.detail
+    assert finding.status == "UNVERIFIED", finding.detail
     assert "1 skipped" in finding.detail
+
+
+@pytest.mark.parametrize("xfail", [False, True])
+def test_no_spool_suite_needs_passing_coverage(tmp_path: Path, xfail: bool) -> None:
+    suite = "import pytest\n\ndef test_spool_first():\n    pass\n"
+    if xfail:
+        suite += "\n@pytest.mark.xfail(reason='known gap')\ndef test_spool_second():\n    assert False\n"
+    else:
+        suite += "\ndef test_spool_second():\n    pass\n"
+    write(tmp_path, "tests/api/test_upload.py", suite)
+
+    finding = pa.run_spool_tests(tmp_path)
+
+    assert finding.status == ("UNVERIFIED" if xfail else "PASS"), finding.detail
+    assert ("1 passed, 1 xfailed" if xfail else "2 passed") in finding.detail
 
 
 # ---------------------------------------------------------------- D. git
