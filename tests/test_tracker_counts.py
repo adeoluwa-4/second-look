@@ -75,8 +75,8 @@ def test_write_resolves_conflict_inside_progress_table(tmp_path: Path) -> None:
     conflict = (
         "<<<<<<< HEAD\n"
         + M0_ROW
-        + "\n=======\n| M0 Architecture | 1 | 1 | 1 | 1 | other |\n>>>>>>> main"
-    )
+        + "\n=======\n| M0 Architecture | 1 | 1 | 1 | 1 | C1 reached |\n>>>>>>> main"
+    )  # the sides differ only in the numbers
     path = tmp_path / "T.md"
     path.write_text(_tracker(conflict), encoding="utf-8")
     assert tc.main(["--check", "--path", str(path)]) == 2
@@ -104,3 +104,54 @@ def test_unknown_status_is_an_error() -> None:
 def test_missing_tasks_section_is_an_error() -> None:
     with pytest.raises(tc.TrackerError, match="heading"):
         tc.recompute(_tracker().replace("## 4. Tasks", "## Tasks"))
+
+
+def _hunk(ours: str, theirs: str, label: str = "origin/main") -> str:
+    return f"<<<<<<< HEAD\n{ours}\n=======\n{theirs}\n>>>>>>> {label}"
+
+
+def test_write_refuses_when_checkpoint_text_differs(tmp_path: Path, capsys) -> None:
+    conflict = _hunk(M0_ROW, "| M0 Architecture | 1 | 1 | 1 | 1 | C1 reached 2026-12-05 |")
+    path = tmp_path / "T.md"
+    original = _tracker(conflict)
+    path.write_text(original, encoding="utf-8")
+    assert tc.main(["--write", "--path", str(path)]) == 3
+    assert path.read_text(encoding="utf-8") == original  # nothing written
+    err = capsys.readouterr().err
+    assert (
+        "row 'M0 Architecture', Checkpoint: HEAD 'C1 reached' / origin/main 'C1 reached 2026-12-05'"
+        in err
+    )
+    assert "rerun --write" in err
+
+    # After picking the text by hand (any numbers), --write finishes the job.
+    path.write_text(
+        _tracker("| M0 Architecture | 0 | 0 | 0 | 0 | C1 reached 2026-12-05 |"), encoding="utf-8"
+    )
+    assert tc.main(["--write", "--path", str(path)]) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "| M0 Architecture | 3 | 1 | 1 | 0 | C1 reached 2026-12-05 |" in text
+
+
+def test_write_refuses_when_next_task_differs() -> None:
+    text = _tracker().replace(
+        "| Vision | 9 | 9 | keep this text |",
+        _hunk("| Vision | 9 | 9 | keep this text |", "| Vision | 2 | 1 | newer plan |"),
+    )
+    with pytest.raises(tc.TextConflict, match="row 'Vision', Next task: HEAD 'keep this text'"):
+        tc.recompute(text)
+
+
+def test_write_refuses_when_a_row_is_on_one_side_only() -> None:
+    conflict = _hunk(M0_ROW, "| M0 Renamed | 3 | 1 | 1 | 0 | C1 reached |")
+    with pytest.raises(tc.TextConflict) as info:
+        tc.recompute(_tracker(conflict))
+    assert "row 'M0 Architecture' is only on the HEAD side" in str(info.value)
+    assert "row 'M0 Renamed' is only on the origin/main side" in str(info.value)
+
+
+def test_numbers_only_conflict_in_workstream_table_resolves() -> None:
+    text = _tracker().replace(
+        "| Text | 9 | 9 | — |", _hunk("| Text | 9 | 9 | — |", "| Text | 4 | 2 | — |")
+    )
+    assert "| Text | 1 | 0 | — |" in tc.recompute(text)
