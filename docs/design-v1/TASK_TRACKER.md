@@ -17,7 +17,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 9 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 4 | 7 | 0 | — |
+| M2 Independent development | 20 | 4 | 8 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
