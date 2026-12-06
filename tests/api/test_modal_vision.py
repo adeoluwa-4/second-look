@@ -345,23 +345,24 @@ def test_a_retry_loop_that_checks_is_retriable_stays_inside_the_deadline() -> No
     # Scaled by 1/100 like Ade's reproduction: call timeout 0.5 s, worker deadline 0.6 s,
     # two attempts as in #102's worker. The never-answering worker is spawned once, and
     # the client returns (and cancels) before the deadline, so no call outlives its slot.
-    import time
-
+    # Fake clock (Ali on #159): ``get`` advances it by the timeout instead of sleeping,
+    # while the real client still translates the Modal timeout and cancels once.
+    clock = [0.0]
     spawned: list[float] = []
     cancelled: list[float] = []
-    start = time.monotonic()
+    errors: list[BaseException] = []
 
     class Hanging:
         def spawn(self, *args):
-            spawned.append(time.monotonic() - start)
+            spawned.append(clock[0])
             return self
 
         def get(self, timeout):
-            time.sleep(timeout)
+            clock[0] += timeout
             raise ModalTimeoutError("slow")
 
         def cancel(self):
-            cancelled.append(time.monotonic() - start)
+            cancelled.append(clock[0])
 
     client = providers.ModalVisionClient(
         timeout_s=0.5, worker=types.SimpleNamespace(analyze_frame=Hanging())
@@ -370,9 +371,11 @@ def test_a_retry_loop_that_checks_is_retriable_stays_inside_the_deadline() -> No
         try:
             client.analyze_frame(b"img", uuid4(), uuid4(), NOW, 1)
         except Exception as exc:  # noqa: BLE001 - the retry loop sees any worker error
+            errors.append(exc)
             if not providers.is_retriable(exc):
                 break
-    assert len(spawned) == 1 and len(cancelled) == 1
+    assert [type(e) for e in errors] == [providers.VisionCallTimeout]
+    assert spawned == [0.0] and cancelled == [0.5]
     assert cancelled[0] < 0.6
 
 
