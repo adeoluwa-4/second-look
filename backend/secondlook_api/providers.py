@@ -8,8 +8,8 @@ directly, not through a provider.
 Both sides are stand-ins for now and raise ``NotImplementedError`` naming the
 task that replaces them:
 
-- mock: the package mocks (``secondlook_vision.mock`` M1-VIS-01 #34, and
-  ``secondlook_text.mock``, already on main) replace the vision and text
+- mock: the package mocks (``secondlook_vision.mock`` from #70 and
+  ``secondlook_text.mock``, both on main) replace the vision and text
   stand-ins; #51 does the wiring. STT
   stays a stand-in while server speech is deferred (ADR-0004);
 - modal: the Modal clients call the deployed workers (M2-VIS-04, M2-TXT-02,
@@ -71,9 +71,9 @@ class SttProvider(Protocol):
 
 
 class _MockVisionStandIn:
-    """STAND-IN until ``secondlook_vision.mock`` lands (M1-VIS-01, #34)."""
+    """STAND-IN: ``secondlook_vision.mock`` is merged (#70) and awaits backend wiring in #51."""
 
-    _todo = "vision mock not implemented yet: M1-VIS-01 (#34)"
+    _todo = "vision mock merged (#70), awaiting backend wiring in #51"
 
     def analyze_frame(self, image, frame_id, session_id, captured_at, refs_version):
         raise NotImplementedError(self._todo)

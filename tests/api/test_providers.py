@@ -59,7 +59,7 @@ def test_modal_stubs_name_their_task(monkeypatch: pytest.MonkeyPatch, modal_secr
 
 def test_mock_stand_ins_name_their_issue() -> None:
     s = load_settings()
-    with pytest.raises(NotImplementedError, match="#34"):
+    with pytest.raises(NotImplementedError, match="#51"):
         providers.get_vision_provider(s).embed_images([b""])
     with pytest.raises(NotImplementedError, match="#51"):
         providers.get_text_provider(s).parse_question("where are my keys?", [])
