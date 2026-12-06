@@ -1,0 +1,20 @@
+{
+  "frame_id": "c1635f32-30e0-4e9a-9ffc-64d997df7d63",
+  "session_id": "3d9949bd-97b5-4765-bb23-36736d690ab9",
+  "captured_at": "2026-12-05T14:10:02-06:00",
+  "status": "completed",
+  "room_match_score": null,
+  "refs_version": 2,
+  "model": "mock",
+  "sightings": [
+    {
+      "item": "glasses",
+      "detail": "dark framed",
+      "room_id": null,
+      "room_tentative": false,
+      "location": "on the ledge beside the doorway",
+      "bbox": null
+    }
+  ],
+  "error": null
+}

@@ -4,7 +4,7 @@
 |---|---|
 | Decision ID | ADR-0006 |
 | Date | 2026-12-05 |
-| Status | Accepted |
+| Status | Accepted (amended 2026-12-06, #42) |
 | Affected components | Vision · Text · Integration |
 | Approvers | Team |
 
@@ -23,3 +23,9 @@ Only structured text sightings and room embeddings are stored. Frames and audio 
 
 ## Consequences
 Worker crashes after the phone deletes its copy are unrecoverable and recorded as `failed`. Debugging relies on structured logs and frame status rows.
+
+Images are not stored by Second Look (no DB, logs or disk). Modal may retain function inputs, including frame bytes sent with `.remote()`, for up to 7 days, encrypted, then deletes them ([security guide](https://modal.com/docs/guide/security)). The privacy rules and the conditions for sending frames to Modal are in MASTER_SPEC §10.
+
+## History
+- **2026-12-05:** accepted.
+- **2026-12-06 (#42, from the #38 terms check):** corrected the retention fact. The decision is unchanged: Second Look stores no images or audio. Modal keeps function inputs for up to 7 days, so "never stored" holds for our code only, not for Modal.

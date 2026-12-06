@@ -10,10 +10,11 @@ readme = "README.md"
 # Laptops may use 3.12 or 3.13; the Modal GPU image uses 3.12 (MASTER_SPEC §9).
 requires-python = ">=3.12,<3.14"
 # Contracts and settings (shared/secondlook_shared) need these in every workstream.
-# tzdata: zoneinfo has no system time zone database on Windows or slim images.
 dependencies = [
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
+    # zoneinfo has no system time zone database on Windows or slim images
+    # (household time zone in answers, M1-TXT-01).
     "tzdata==2026.6",
 ]
 
@@ -41,6 +42,10 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["shared", "vision", "text", "backend"]
 include = ["secondlook_*"]
+
+[tool.setuptools.package-data]
+secondlook_shared = ["fixtures/vision/*.json", "fixtures/vision/invalid/*.json"]
+secondlook_text = ["prompts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
