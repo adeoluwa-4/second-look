@@ -12,7 +12,7 @@ Names are a suggestion; Chipo confirms them at the rehearsal.
 | Role | Who | Does |
 |---|---|---|
 | **Narrator** | Chipo (Integration) | Speaks to the judges, keeps time, calls the fallbacks |
-| **Wearer** | Ali (Vision) | Holds the demo phone as the camera (chest height) and walks the room |
+| **Wearer** | Ali (Vision), confirmed | Holds the demo phone as the camera (chest height, within about 1 m of the counter when the keys go down) and walks the room |
 | **Asker** | Ade (Text), or the Narrator | Asks the questions on the Ask screen, by dictation or typing |
 
 One phone (Expo Go, the demo token from the tag's build) and one laptop showing this page.
@@ -24,9 +24,14 @@ The judges see the phone's screen (screen mirroring if available, otherwise they
   lines.
 - [ ] The database holds only the seed (runbook F6). **No capture runs before the judges'
   slot**: a stray sighting changes the answers below.
-- [ ] Props in place: **keys with a blue key ring** in the bag (they go on the Kitchen counter
+- [ ] Props in place: **keys with a blue tag** (§13.1, the proof-set prop) in the bag (they go on the Kitchen counter
   live), and the two remotes (black with a red power button, silver) visible in the Living
   room, matching the seed.
+- [ ] **Room references taken with the real vision provider** (Ali on #158): each room's
+  reference photos retaken with the backend on `VISION_PROVIDER=modal`, five per room. Photos
+  uploaded while the backend ran on mocks are mock vectors, and the worker would match against
+  them. If in doubt, clear each room's photos (**Clear photos**) and retake them, or reset and
+  retake.
 - [ ] Phone: brightness up, Do Not Disturb on, volume up (the answer is spoken), keyboard
   dictation on (Settings > General > Keyboard), app open on Home showing **Backend OK**.
 - [ ] Hotspot ready as a network backup. The backup video is downloaded on the laptop.
@@ -40,9 +45,9 @@ The time column is when each beat starts. Answers in *italics* are what the app 
 |---|---|---|---|
 | 0:00 | **Problem** | Narrator | "People with memory difficulties lose things every day. Trackers need a tag on every item. Second Look needs no tags: a phone camera notices belongings as you move around, and you just ask." |
 | 0:20 | **Setup** (shown, not done live) | Narrator, Wearer | Wearer opens **Rooms**: Kitchen, Living room, Bedroom. Narrator: "A caretaker names each room once and takes a few photos. We keep only a numeric fingerprint of each photo, never the photo." |
-| 0:40 | **Capture** | Wearer | Opens **Capture**, taps **Start capture**, walks into the Kitchen and puts the **keys** on the counter in clear view, holds still about 5 s, looks around the room, then taps **Stop capture** (about 20 s in all). |
+| 0:40 | **Capture** | Wearer | Opens **Capture**, taps **Start capture**, walks into the Kitchen and **looks around it for about 10 s first** (the room is confirmed only when 2 of the last 3 analysed views agree), then puts the **keys** on the counter and holds the phone **within about 1 m** of them, keys clearly in frame, for about 5 s, then taps **Stop capture** (about 25 s in all). |
 | 0:40 | (while walking) | Narrator | "The phone sends about one frame a second. The server skips blurry and repeated views and sends only clear, changed ones to a vision model on a GPU, which writes down each item, where it is and when. Text only: the frame is gone as soon as it is analysed." |
-| 1:10 | **Ask** | Asker | On **Ask**, dictates or types **"Where are my keys?"**, then Search. The app shows and speaks: *"I last saw the keys with a blue ring on the counter in the Kitchen {when}."* (The vision model's wording of detail and place may differ slightly.) |
+| 1:10 | **Ask** | Asker | On **Ask**, dictates or types **"Where are my keys?"**, then Search. The app shows and speaks: *"I last saw the keys with a blue tag on the counter in the Kitchen {when}."* (The vision model's wording of detail and place may differ slightly.) |
 | 1:25 | (point it out) | Narrator | "It says *last saw* and *when*. It never says the keys *are* there, and never whose they are: it can only report what the camera saw." |
 | 1:40 | **Look-alikes** | Asker | Asks **"Where is the remote?"** → *"I last saw the remote, black with red power button, on the couch in the Living room {when}."* |
 | 1:55 | **Reject** | Asker | Says **"Those aren't mine."** → the next distinct match: *"I last saw the silver remote on the TV stand in the Living room {when}."* |
@@ -77,6 +82,7 @@ The Narrator calls them; nobody debugs in front of the judges.
 |---|---|---|
 | Dictation fails or mishears | Type the question in the same field; the answer is the same either way (G3) | "Typing works the same way." |
 | The keys answer ends with *"I'm still processing some recent views."*, or gives the seeded silver-ring keys | Carry on: it is the honest answer from what is already analysed. Ask again after the remote beats if time allows | "It answers from what it has analysed so far, and says so." |
+| The keys answer says *"probably in the Kitchen"* | Fine: an acceptable answer. The room had fewer than 2 of 3 agreeing views, so the composer says the room is tentative (§6.1) | "It says *probably* when it isn't sure of the room." |
 | The live keys never show up (GPU worker slow or down) | Skip to the remote beats. They use seeded data and need no GPU: search and answers run on the CPU backend | "Here's the same thing with data we captured earlier." |
 | *"I couldn't check the last sighting right now."* (database unreachable) | Ask once more. If it repeats, switch to the backup video | "That's the honest error when storage is down. Let me show you the recording." |
 | Home shows **Backend unavailable**, or no network | Switch to the hotspot, tap **Check again**. If still down within 20 s, play the backup video | — |
