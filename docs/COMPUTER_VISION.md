@@ -1,5 +1,7 @@
 # SecondLook computer vision design and implementation guide
 
+Decisions in `docs/design-v1/` take precedence over this document.
+
 **Owner:** Ali Jebril · **Scope:** one home · **Status:** v1 design agreed on December 5, 2026. Implementation and performance are unverified.
 
 SecondLook helps a person with memory difficulties recall where they last saw a belonging. A phone camera and microphone simulate smart glasses. A caretaker walks through the home once and names the rooms. During everyday use, the wearer looks around naturally. The software discovers visible items, describes their surroundings, and records when it saw them. When asked, the app gives the same answer aloud and in chat.
@@ -8,7 +10,7 @@ SecondLook helps a person with memory difficulties recall where they last saw a 
 
 **A sighting is evidence from a particular view at a particular time.** It does not prove ownership, that the wearer put the item down, or that it is still there. Room, item identity, and placement can be uncertain independently.
 
-The **Resolution** and **Message to the Option B owner** in the updated review govern v1. They supersede conflicting proposals earlier in that review and in the original project handoff. This guide separates agreed behavior from implementation choices that remain open. Examples illustrate the contract and are not model results.
+Examples illustrate the merged contract and are not model results.
 
 ## Contents
 
@@ -31,7 +33,7 @@ The **Resolution** and **Message to the Option B owner** in the updated review g
 |---|---|
 | Home setup | Caretaker names rooms only. The app learns reference views. No one catalogs belongings, names furniture or marks locations. |
 | Room recognition | DINOv2 Small (ViT-S/14) produces visual features. Application code matches them to references for the home. |
-| Capture | Expo Camera samples one candidate per second during an active session. Upload each candidate for server-side screening and delete the temporary phone cache file immediately after upload. |
+| Capture | Expo Camera samples one candidate per second during an active session. Upload each candidate for server-side screening and delete the temporary phone cache file per §8. |
 | Selection | A fixed anchor every 10 seconds plus clear, changed views between anchors. Extra views never restart the timer. |
 | Compute | Bounded queue. Start at **10 Qwen calls/minute**. Prefer a clear new view over a duplicate anchor under load. Compare with 5 and 3 calls/minute before choosing the operating cap. |
 | Scene analysis | Qwen3-VL-4B-Instruct inspects selected views directly. One request can yield zero, one or many item sightings. |
@@ -44,8 +46,8 @@ The **Resolution** and **Message to the Option B owner** in the updated review g
 |---|---|
 | **Ali · Vision / Spatial** | Define the frame inputs with integration. Implement server-side screening, room reference generation and matching, Qwen scene analysis, and normalization into the shared JSON format. Specify repeat and uncertainty rules with the backend owner. Provide runnable vision modules or worker, example inputs and outputs, dependencies, failure behavior, and findings from the agreed checks. |
 | **Frontend / integration** | Connect Expo capture, upload and cache cleanup to the backend. Coordinate session and frame IDs, worker requests and shared contracts. Connect room setup, memory search, voice and chat. |
-| **Storage / hosting** | Manage the database, worker deployment, approved data handling and cost limits. Apply the agreed sighting write rules. Verify that the selected models can run within the free-only constraint. |
-| **Audio / AI** | Handle microphone input, speech-to-text, intent, follow-up questions and speech output. Use retrieved sightings for the answer. |
+| **Storage / hosting** | Manage the database, worker deployment, approved data handling and cost limits. Apply the agreed sighting write rules. Verify the runtime and spending limits before live use. |
+| **Text** | Own the phone voice adapter, speech-to-text, query parsing, follow-up wording and answer composition. The phone speaks the backend’s answer. |
 
 These are responsibility boundaries. One teammate may cover multiple roles. Vision supplies structured evidence to the backend. The frontend and voice assistant do not need to call a specific model or understand its raw output.
 
@@ -55,26 +57,25 @@ The microphone and camera are the only live sensor inputs. Object memory runs as
 
 ```mermaid
 flowchart TD
-    A["Phone camera · 1 candidate per second"] --> B["Server screens views and selects anchors"]
-    B --> C["Selected views with capture times"]
-    C --> D["DINOv2 room matching"]
-    R["Caretaker room references"] --> D
-    C --> E["Bounded queue and Qwen analysis"]
-    D --> F["Validate and combine results by frame"]
-    E --> F
-    F --> G["Backend saves sightings"]
-    H["Microphone and speech recognition"] --> I["Interpret request and search sightings"]
+    A["Phone camera · 1 candidate per second"] --> B["Backend frame intake and internal screening · fixed 10 s anchors"]
+    B --> C["Bounded queue · clear new view beats duplicate anchor"]
+    C --> D["Internal analyze_frame · DINOv2 and Qwen"]
+    R["Walkthrough reference upload"] --> S["Backend calls embed_images and stores embeddings"]
+    S --> D
+    D --> F["Backend validates FrameAnalysis by frame and capture time"]
+    F --> G["Backend writes terminal status and eligible sightings"]
+    H["Phone input · native speech, Whisper audio fallback, or typed"] --> I["Backend query · transcribe audio if needed, parse, search and compose"]
     G --> I
-    I --> J["One answer in chat and speech"]
+    I --> J["Show the answer in chat · play with expo-speech after the mic stops"]
 ```
 
-The branches describe responsibilities. They do not prescribe separate services or a fixed DINOv2 call rate. **Join the results using the frame and its capture time.** A kitchen view analyzed after the wearer enters the bedroom still belongs to the earlier observation.
+Join room and item evidence using the frame and its capture time. A kitchen view analyzed after the wearer enters the bedroom still belongs to the earlier observation.
 
 ## 3. Room setup and recognition
 
 ### Caretaker walkthrough
 
-1. Start a scan for one room. The caretaker supplies the name, including a personal name if useful, such as “Guest bedroom.” The app assigns a permanent UUID as the `room_id`.
+1. Start a scan for one room. The caretaker supplies the name, including a personal name if useful, such as “Guest bedroom.” The backend assigns a stable UUID as the `room_id`.
 2. Collect views from different positions and directions, including the doorway, inside the room and looking back toward the entrance. The caretaker does not have to describe what is in view.
 3. Generate a DINOv2 Small embedding for each selected reference view. An embedding is a numerical description of visual features. The Small model supports a 384-number whole-view representation.
 4. Associate several embeddings with the same room ID. End the scan before moving to the next room. Discard the source frames under the v1 capture policy.
@@ -97,7 +98,7 @@ The database owner decides how to represent these logical structures. For one ho
 3. Look for a strong match, a clear lead, and agreement across recent views. Update the current room estimate when the evidence supports a change. An extra view can reveal a transition before the next anchor.
 4. Return unknown when the view is too weak or ambiguous. A close-up of a tabletop, similar bedrooms, or a room missing from setup should not force a match. Weak-match rejection cannot guarantee that every unscanned room will be recognized as unfamiliar.
 
-The room match describes the scene in view. An object beyond a doorway may be in a different room from the wearer. Assign the room to each sighting only when supported. A `room_match_score` measures similarity and is not a probability or an item-confidence score.
+The room match describes the scene in view. An object beyond a doorway may be in a different room from the wearer. Assign the room to each sighting only when supported. The nullable `room_match_score` on the frame measures similarity. Each sighting carries its own room evidence.
 
 ### Keeping rooms recognizable
 
@@ -125,7 +126,7 @@ An anchor is a regularly scheduled opportunity to inspect a scene even when the 
 4. If work accumulates, discard near-duplicates first. A scheduled anchor that repeats the previous scene can yield to a clear new view. Keep the next anchor on schedule.
 5. Process selected views asynchronously. Release frames after processing, rejection, or expiry. Only validated results go to the database.
 
-**Capture and inference are separate.** The fixed timer does not guarantee an inference for every anchor. A queue absorbs bursts but cannot sustain more incoming work than the worker can finish. Queue length, expiry, screening thresholds and the exact overload policy for distinct views remain open.
+**Capture and inference are separate.** The fixed timer does not guarantee an inference for every anchor. A queue absorbs bursts but cannot sustain more incoming work than the worker can finish. Queue depth, expiry and screening thresholds remain open under O5.
 
 A short delay can be acceptable because the wearer may ask minutes or hours later. A skipped glimpse cannot be recovered. Keys visible for two seconds may appear in sampled frames and still be missed because of blur, screening, queue pressure, or Qwen overlooking them.
 
@@ -137,15 +138,18 @@ For each clearly visible portable item, ask Qwen for the item type, distinguishi
 
 | Evidence | What to record |
 |---|---|
-| Item, room, surface and landmark are clear | Include the room and a short placement description. |
-| Item and room are clear, placement is uncertain | Keep the room. Use `null` for location. |
-| Item and surface are clear, room is uncertain | Keep the supported description. Use `null` for the item’s room. |
-| Item is visible against a surface or in someone’s hand | Do not infer contact or that it was left there. Omit unsupported placement. No ongoing held, moved or discarded state is required. |
-| Item cannot be identified reliably | Omit the unsupported identification. An empty sightings list is valid. |
+| Item, room and placement are clear | Include the room and a short supported location description. |
+| Item and placement are clear, and the room is plausible but uncertain | Include the supported location and room ID with `room_tentative: true`. |
+| Item and placement are clear, but no room is supported | Keep the supported surface or landmark in `location` and set `room_id: null`. |
+| Item and room are clear, but no useful location clue is visible | Omit the item. A known room alone does not satisfy the required `location` field. |
+| Item is visible against a surface or in someone’s hand | Omit the item if the view lacks a supported location clue. Avoid inferring contact or that someone left it there. |
+| Item cannot be identified reliably | Omit the identification. |
+
+If no item qualifies, return `status: "completed"` with `sightings: []`. Reserve `status: "failed"` for analysis failures.
 
 The application can use agreement across nearby views when available. Repeated descriptions can still be wrong. A bounding box locates something within an image and does not establish depth, contact, or a permanent position in the home.
 
-**Clutter is a known limitation.** One request can list five objects on a counter. The backend can save five independent sightings together. If Qwen misses a sixth object behind a bowl, a later view can add it. An omission provides no evidence that a previously seen object disappeared.
+**Clutter is a known limitation.** One request can describe five objects on a counter. The backend can save all five eligible sightings in one transaction. If Qwen misses a sixth object behind a bowl, a later view can add it. An omission provides no evidence that a previously seen object disappeared.
 
 ### Why this model combination
 
@@ -157,98 +161,124 @@ Option B therefore uses Qwen directly and leaves additional detectors and tracki
 
 ### Shared observation format
 
-The vision service produces **one JSON message for an analyzed frame**. The backend can write one row per sighting. JSON is the exchange format. No image file, snapshot URL, or separate JSON file on disk is needed.
+The internal vision worker returns one `FrameAnalysis` per analyzed frame. Each eligible item is a `VisionSighting`. See [MASTER_SPEC §7.3](design-v1/MASTER_SPEC.md#73-shared-models).
 
 | Field | Scope | Meaning |
 |---|---|---|
-| `frame_id` | Frame | Unique frame identifier. Reuse it when retrying the same submission. |
-| `captured_at` | Frame | Time the camera captured the view, with a time zone. This determines ordering even if processing finishes later. |
-| `sightings` | Frame | A list of zero or more item observations. |
-| `item` | Sighting | Item type, such as keys, glasses or mug. |
-| `detail` | Sighting | Visible distinguishing features. Leave unclear details blank. |
-| `room_id` | Sighting | UUID of the supported room, or `null`. |
-| `location` | Sighting | Brief surface or landmark description, or `null`. |
-| `bbox` | Sighting, optional | Image coordinates in the discussed order `[x1, y1, x2, y2]`. Coordinate units were not finalized. |
-| `room_match_score` | Room match | Numerical similarity. The name and meaning are agreed. Its nesting and handling when a match is unavailable were not specified. |
+| `frame_id` | Frame | Client-generated UUID v4. Reuse it when retrying the same submission. |
+| `session_id` | Frame | Server-generated capture session UUID v4. |
+| `captured_at` | Frame | Capture time in ISO 8601 with an offset. |
+| `status` | Frame | `completed` or `failed`. |
+| `room_match_score` | Frame | Nullable scene similarity. It does not measure probability or item confidence. |
+| `refs_version` | Frame | Integer version of the room references used. |
+| `model` | Frame | Name of the analysis model. |
+| `sightings` | Frame | List of eligible item observations. An empty list is valid on completion. |
+| `error` | Frame | Optional error text with no media data. Defaults to `null`. |
+| `item` | Sighting | Lowercase, trimmed item type of 1–40 characters. |
+| `detail` | Sighting | Visible distinguishing details up to 80 characters, or `null`. |
+| `room_id` | Sighting | Supported room UUID, or `null` if no room is supported. |
+| `room_tentative` | Sighting | Defaults to `false`. Use `true` for a plausible but uncertain room. |
+| `location` | Sighting | Required, nonempty supported surface or landmark description of 1–120 characters. |
+| `bbox` | Sighting | Optional `[x1, y1, x2, y2]` image coordinates, each normalized to 0–1. Defaults to `null`. |
 
 ### Illustrative JSON
 
-In this example the UUID resolves to “Kitchen.” The score is shown at frame level for illustration. It describes the view and does not override a missing room ID on an individual item. The glasses are visible beyond a doorway.
+In this illustration, the kitchen UUID is supported for the keys and tentative for a remote visibly resting on a shelf beside the doorway. The glasses are visible beyond a doorway, where a dresser is visible but the room is unknown. The mug has no supported location clue and is omitted.
 
 ```json
 {
   "frame_id": "69741413-a4b1-4904-80ef-c7dd118825c7",
+  "session_id": "2016a2e3-8e39-4efc-b9a8-07f8347ed8d7",
   "captured_at": "2026-12-05T14:10:00-06:00",
+  "status": "completed",
   "room_match_score": 0.91,
+  "refs_version": 2,
+  "model": "Qwen3-VL-4B-Instruct",
   "sightings": [
     {
       "item": "keys",
       "detail": "blue key ring",
       "room_id": "7791a36c-43d5-43bc-96fc-4e9791510dbc",
-      "location": "on the counter beside the fruit bowl"
+      "room_tentative": false,
+      "location": "on the counter beside the fruit bowl",
+      "bbox": [0.21, 0.54, 0.32, 0.67]
     },
     {
-      "item": "mug",
-      "detail": "red",
+      "item": "remote",
+      "detail": "black",
       "room_id": "7791a36c-43d5-43bc-96fc-4e9791510dbc",
-      "location": null
+      "room_tentative": true,
+      "location": "on the shelf beside the doorway"
     },
     {
       "item": "glasses",
       "detail": "black frames",
       "room_id": null,
-      "location": "on a dresser"
+      "location": "on the dresser"
     }
-  ]
+  ],
+  "error": null
 }
 ```
 
-### What application code does
+If the mug were the only visible item, the frame would still complete with no sightings.
 
-- Join the room result and Qwen descriptions for the same captured view. The application supplies IDs and timestamps. Qwen does not issue database writes or choose permanent IDs.
-- Validate the response against the agreed JSON structure before saving. Schema-constrained generation was discussed as an aid. Reject malformed responses and log errors without frame bytes. A failed request is different from a valid empty list.
-- Keep room similarity separate from certainty about the item or its surface. Do not invent a numerical Qwen confidence score. Valid JSON can still contain a false observation.
-- Give each saved sighting its own identity. A permanent physical `object_id` can remain unset. Keep repeated frame submissions from duplicating the entire batch. Coalescing observations from *different* frames is a separate decision described in Section 7.
-- Keep model-specific responses internal. Return the shared observation structure to integration. Exact database column definitions and which component generates each ID are integration details.
+```json
+{
+  "frame_id": "5dc64580-8eab-424a-aae5-50dd05bb5852",
+  "session_id": "2016a2e3-8e39-4efc-b9a8-07f8347ed8d7",
+  "captured_at": "2026-12-05T14:10:10-06:00",
+  "status": "completed",
+  "room_match_score": 0.91,
+  "refs_version": 2,
+  "model": "Qwen3-VL-4B-Instruct",
+  "sightings": []
+}
+```
 
-### Connection to the earlier API handoff
+### Validation and writes
 
-These are the logical interfaces already discussed. The integration owner controls the final routes, request envelopes and worker wiring. Internal operations can be ordinary calls within the worker.
+- The worker uses schema-forced JSON for Qwen, joins room and item evidence from the same view, and normalizes it to `FrameAnalysis`. The frame ID, session ID and timestamp come from the request.
+- The backend revalidates the result and checks that the frame and session IDs match. Invalid results are failures. Valid JSON still needs accurate visual evidence.
+- The backend claims each frame ID atomically and writes eligible sightings and terminal frame status in one transaction. Only the backend writes to the database.
 
-| Proposed interface | How Option B uses it |
+### Public API and internal calls
+
+[ADR-0003](design-v1/adr/0003-internal-model-calls.md) supersedes the earlier public identify, describe and observation-write routes. [MASTER_SPEC §7.2](design-v1/MASTER_SPEC.md#72-public-http-api) lists the public routes under `/api/v1`.
+
+| Interface | Role |
 |---|---|
-| `POST /api/v1/rooms` and `PATCH /api/v1/rooms/{room_id}` | Create or rename a caretaker-named room. |
-| `POST /api/v1/rooms/{room_id}/reference-frames` | Process walkthrough views transiently and keep embeddings. The earlier proposal to store or list room photos does not apply. |
-| `/api/v1/vision/sessions` and `POST /api/v1/vision/frames` | Manage active capture and submit frame bytes with session and capture metadata. No stored-image URL. |
-| `POST /api/v1/vision/rooms/identify` and `POST /api/v1/vision/describe` | Match the room and describe visible items. |
-| `POST /api/v1/observations` and `GET /api/v1/observations` | Save and search sightings. Retrieval must work without a permanent object ID. |
+| `POST /rooms` and `PATCH /rooms/{room_id}` | Create or rename a caretaker-named room. |
+| `POST /rooms/{room_id}/reference-frames` | Upload walkthrough views for transient processing and embedding storage. |
+| `POST /vision/sessions` and `POST /vision/frames` | Start capture and submit each candidate once, with the same frame ID on retry. A 202 is an intake result. |
+| `GET /observations` and `GET /observations/{sighting_id}` | Read saved sightings. |
+| Earlier `POST /vision/rooms/identify` and `POST /vision/describe` | Superseded. The backend calls `analyze_frame` for room matching and item description. |
+| Earlier `POST /observations` | Superseded. The backend saves validated sightings internally. |
 
-Use the updated `sightings` format above in place of the earlier example with a frame-wide room, an object ID on each entry and a generic confidence score. FastAPI and Supabase are the team’s preferred backend and database. Vision depends on the shared interface, so mock responses can support parallel work.
+The backend calls `screen` in-process and `analyze_frame` and `embed_images` via Modal `.remote()` with the live provider. Mock providers use the same interfaces. [MASTER_SPEC §7.4](design-v1/MASTER_SPEC.md#74-internal-function-signatures-python-agreed)
 
 ## 7. Sighting history and spoken recall
 
 ### Write rules
 
-**Merge only a clear repeat** of the same item in the same room with the same location text during one continuous glance of up to roughly 60 seconds. The time limit alone cannot establish continuity. Neither can two missing locations. The earlier two-minute, same-room rule is superseded.
+Save the first clear sighting of an item in a glance and skip obvious repeats. A glance ends after about 10 seconds without seeing that item, on a room change, or when the session stops. Update `last_seen_at` once at the end using the latest matching capture time. An out-of-order result cannot move it backward, and `first_seen_at` stays fixed.
+
+The strict merge requires the same session and item, the same non-null room and normalized location, matching visible detail, consecutive analyzed frames, and an earlier `last_seen_at` within 60 seconds. Two sightings from one frame cannot merge with one another or update the same earlier row. See [MASTER_SPEC §7.6](design-v1/MASTER_SPEC.md#76-write-semantics-agreed-from-review-a1a3-x2-x4-feedback-and-c1).
 
 | Situation | Database behavior |
 |---|---|
-| Same glance, same item and same spot | Refresh `last_seen_at` using the latest capture time. A late result must not move the time backward. |
-| Remote moves from couch to shelf 30 seconds later | Add a sighting for the shelf. Keep the couch sighting. |
-| Similar items, ambiguous identity, or a later separate glance | Preserve separate sightings. Two items in one frame can have the same label. |
-| Item leaves view, the counter looks empty, or the model misses it | Leave history alone. No automatic deletion or removal inference. |
-| Someone throws away a plate while the wearer is elsewhere | The app has no new evidence. It can only recall the earlier sighting and time. |
-
-Different wording for the same spot can leave extra records. That is preferable to merging away a meaningful location change. The queue orders pending computation. Searchable history remains available after processing.
+| Obvious repeat in the same glance | Skip repeat writes and update the saved sighting once at glance end. |
+| Remote moves from couch to shelf | Preserve the couch sighting and add a shelf sighting. |
+| Similar items, ambiguous identity or a later separate glance | Preserve separate sightings. Two items in one frame can share a label. |
+| Item leaves view, or the model misses it | End the glance after the timeout if the item stays out of view. Preserve sighting history. |
 
 ### Read rules and audio handoff
 
-1. The audio component transcribes the question. The team discussed Faster-Whisper for speech recognition. The assistant interprets the requested item and any details.
-2. The backend searches completed sightings, prioritizing the requested attributes and then capture time. An older sighting of red glasses can be a better answer than a newer sighting of black glasses.
-3. Return one plausible match. Resolve the stored room ID to its name, omit unsupported details, and describe when it was last seen. The chat shows the question and answer. The speech component reads the same answer aloud. Piper was proposed for speech output.
-4. For “Those aren’t mine,” offer the next distinct match. Say when no further match is available. If recent views are still processing, the assistant can mention the delay.
-
-The wearer can ask “Where did I leave my glasses?” without the system claiming to have observed the act of setting them down. If only the room is known, an appropriate answer is “I last saw black glasses in the office at 2:10.” No ownership or current location is inferred.
+1. Use native recognition (`expo-speech-recognition` in a development build) as the planned primary, subject to the demo-phone test. The fallback records with `expo-audio`, discloses the upload and uses server-side faster-whisper. Typed input is always available. All three use `POST /api/v1/assistant/query`. [ADR-0004](design-v1/adr/0004-voice-input-paths.md)
+2. Parse the question with the validated LLM-first parser and rules fallback, then rank completed sightings by requested attributes and recency. If the item is unclear, ask a neutral clarification such as “Do you mean the keys?”
+3. The backend composes one answer using the sighting’s latest seen time in the household timezone. With a tentative room, say “I last saw the black remote on the shelf beside the doorway, probably in the kitchen, at 2:10 p.m.” With an unknown room, say “I last saw black glasses on the dresser at 2:10 p.m.”
+4. The phone displays the answer and plays the same sentence with `expo-speech` after the mic stops.
+5. For “Those aren’t mine,” continue the current search, skipping entries that would repeat the same spoken answer. Say when there is no further match. The response can mention queued or running frames.
 
 ## 8. Privacy and hosting dependencies
 
@@ -256,12 +286,12 @@ The wearer can ask “Where did I leave my glasses?” without the system claimi
 
 | Stage | Agreed handling |
 |---|---|
-| Phone | Expo Camera creates a temporary cache file in v1. Upload the candidate and delete the file immediately after upload. No gallery, retained snapshot or thumbnail. |
+| Phone | Expo Camera creates a temporary cache file in v1. Delete the cache file after a 202 or 4xx, or after the final failed retry. Clean up on interruption and app restart. Apply the same cleanup to reference uploads. No gallery, retained snapshot or thumbnail. |
 | Server screening | Every sampled candidate leaves the phone. Screen in memory and promptly release rejected views. |
 | Queue and model worker | Pending and selected frames stay in memory. Discard them after processing or expiry. No image bytes in logs or disk-backed retries. |
 | Database and chat | Keep numerical room references and sighting metadata. Neither Supabase nor chat receives a saved image or image URL. |
 
-**What “no saved images” means in v1.** The resolution calls for no image retention and also selects an Expo method that briefly writes to the phone’s cache. The selected path cannot promise that bytes never touch disk. Cleanup when an upload fails or the app is interrupted remains to be verified. A truly memory-only phone path is deferred.
+**What “no saved images” means in v1.** Expo Camera briefly writes to the phone cache. Server-side processing keeps frames in memory. The cleanup rule is specified in [MASTER_SPEC §11](design-v1/MASTER_SPEC.md#11-error-handling-and-fallback-behavior) and needs device verification. A truly memory-only phone path is deferred.
 
 Server-side screening uses bandwidth even for views that never reach Qwen. The review estimated roughly 0.5 Mbit/s or 200 MB/hour at one candidate per second. Actual usage, phone heat, battery life and uninterrupted capture are unmeasured. The demo assumes an active camera session. Background capture is not an established capability.
 
@@ -274,13 +304,9 @@ Server-side screening uses bandwidth even for views that never reach Qwen. The r
 | OpenCV | Server-side screening and preprocessing. Item identification is Qwen’s responsibility. |
 | Modal | Deployment target in the updated review. The teammate-reported vLLM 0.10.1.1 setup ran Qwen2.5-VL. Re-pin the runtime and retest Qwen3-VL-4B-Instruct. |
 
-**Three open hosting questions** belong to the hosting owner.
+Integration verifies the pinned runtime and checks whether Modal permits processing household frames before live use. The configured limits are $35 for usage and $5 for spend, with notification to Chipo. [ADR-0001](design-v1/adr/0001-modal-compute.md)
 
-1. Does the updated runtime load both selected models and sustain the selected processing rate?
-2. Does the host permit these household frames, including identifiable people who enter view? Discarding an image after inference still means the host processed it.
-3. Can the team enforce a hard spending limit within available free credits? Free model weights do not establish that continued cloud use is free.
-
-Beocat was discussed earlier for inference. Its policy says it is unequipped to process or store personally identifiable information. Do not assume it is an approved fallback for household video. No fallback provider or paid service is part of the agreed vision design.
+If the Qwen3-VL runtime fails, the agreed contingency is Qwen2.5-VL-7B-AWQ on the same host, with Vision approval and the same contract and proof test. [ADR-0002](design-v1/adr/0002-vision-option-b.md)
 
 ## 9. Implementation sequence and checks
 
@@ -290,10 +316,10 @@ The sequence below organizes the work already discussed. It describes intended d
 
 | Step | Vision work | Handoff or check |
 |---|---|---|
-| 1. Share the contract | Provide the frame and sighting examples, including empty and uncertain results. | Integration can use mock responses while the worker is being built. Align the ID responsibilities, field nesting and error handling. |
+| 1. Share the contract | Provide the frame and sighting examples, including empty and uncertain results. | Integration can use mock responses while the worker is being built. Validate fixtures against the shared contracts once M1-INT-01 lands. |
 | 2. Support setup | Generate and associate embeddings with a named room, then compare later views to the references. | Backend provides room IDs and reference storage. Check a return visit from a different angle and a weak or ambiguous match. |
 | 3. Select views | Implement OpenCV screening, the fixed anchor schedule and a bounded Qwen queue. | Frontend supplies timestamped candidates. Hosting provides the worker. Check that an extra view does not move the next anchor. |
-| 4. Produce sightings | Run Qwen on selected views. Validate and combine results with room evidence from capture time. | Return multiple sightings from a single frame and omit unsupported room or surface claims. |
+| 4. Produce sightings | Run Qwen on selected views. Validate and combine results with room evidence from capture time. | Return multiple eligible sightings from a single frame. Leave unsupported rooms unset and exclude items without a supported location. |
 | 5. Connect memory and answers | Check duplicate submissions, continuous-glance repeats and clearly different sightings with the backend owner. | Follow one item from the live feed to a spoken question, a retrieved sighting, and matching chat and voice answers. |
 | 6. Compare call limits | Evaluate missed items and queue delay on the same walkthrough at the agreed caps. | Share recall, delay and resource measurements with integration and hosting before choosing a lower cap. |
 
@@ -308,9 +334,9 @@ Keep capture at 1 fps and the anchor timer at 10 seconds. Compare **10, 5 and 3 
 | GPU time and Modal cost per hour of wearing | What compute or cost is saved at each lower cap? |
 | Upload bandwidth and phone battery | Does resource use stay similar as expected when capture and upload remain at 1 fps? |
 
-**Agreed selection rule:** choose the lowest cap that keeps recall within approximately 5% of the 10/minute result. The review does not specify whether this means a relative difference or percentage points. The comparison alone cannot establish that the 10/minute baseline finds enough items.
+**Agreed selection rule:** choose the lowest cap that keeps recall within five percentage points of the 10/minute result. The comparison alone cannot establish that the 10/minute baseline finds enough items.
 
-**Capacity constraint:** six anchors are scheduled each minute. Caps of five and three cannot analyze every scheduled anchor, even with zero extra views. The duplicate-anchor rule covers some cases. Priority among distinct anchors when the limit is reached remains unresolved. The reviewed estimates of 0.02–0.05 seconds for screening and 2–4 seconds for Qwen are unverified.
+**Capacity constraint:** six anchors are scheduled each minute. Caps of five and three cannot analyze every scheduled anchor, even with zero extra views. Under load, a clear new view beats a duplicate anchor. Extra views leave the next scheduled anchor fixed. The reviewed estimates of 0.02–0.05 seconds for screening and 2–4 seconds for Qwen are unverified.
 
 ### Representative cases from planning
 
@@ -330,16 +356,16 @@ Finding a mobile phone as the only demonstration item would demonstrate integrat
 ### Outside the agreed v1 vision path
 
 - **Automatic room naming and discovery without a walkthrough** are later possibilities. Caretaker setup remains required.
-- **Live geolocation, directional guidance, XYZ coordinates, SLAM and 3D mapping** are outside the last-seen feature. The v1 location is a room and a supported description.
+- **Live geolocation, directional guidance, XYZ coordinates, SLAM and 3D mapping** are outside the last-seen feature. The v1 location is a supported surface or landmark description, with a room when evidence supports one.
 - **YOLOE** is a possible v2 trigger for priority items. It would supplement Qwen without blocking discovery of unlisted items. A second detector would not prove placement. The reviewed Ultralytics implementation would introduce an AGPL-3.0 license consideration. YOLO and ByteTrack are not required for v1.
 - **On-phone screening and truly memory-only capture** using a native frame processor such as `react-native-vision-camera` in a development build are deferred to v2.
 - **Facial recognition and “Who is this?”** are a separate project feature. No face model or implementation is selected in this guide.
 - **Persistent object identity, removal detection and object-state tracking** are outside the required workflow.
-- **A 30-day cleanup policy and “It’s not here” feedback** were discussed as optional. Neither is required. The storage owner retains responsibility for retention decisions. Thumbnails are excluded from v1.
+- **A 30-day retention job** is deferred. Public feedback, hide and delete routes and thumbnails are superseded proposals.
 
 ### Source notes
 
-The team materials are the updated *Option B review* (especially the final resolution and cap comparison), the *Second Look API Contract Specification* and *Project Handoff Document*, and the computer vision planning discussion. Earlier suggestions of a 20-second anchor, a two-minute merge rule, thumbnails, and a detector-first pipeline have been superseded.
+The [master spec](design-v1/MASTER_SPEC.md), [C1 decisions](design-v1/signoff/DECISIONS.md) and [accepted ADRs](design-v1/adr/) govern this guide. The implementation sequence is in the [roadmap](design-v1/IMPLEMENTATION_ROADMAP.md).
 
 Technical references support model and platform details. They do not establish SecondLook’s performance.
 
@@ -347,4 +373,4 @@ Technical references support model and platform details. They do not establish S
 - [AnyLoc visual place recognition](https://github.com/AnyLoc/AnyLoc) uses an additional feature aggregation step. Its results do not validate the simpler room matcher proposed here.
 - [Qwen3-VL-4B-Instruct model card and license](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) · [Qwen3-VL deployment requirements](https://github.com/QwenLM/Qwen3-VL)
 - [Standard COCO labels](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml) · [ByteTrack](https://github.com/FoundationVision/ByteTrack) · [Ultralytics licensing](https://github.com/ultralytics/ultralytics)
-- [Expo Camera cache behavior](https://docs.expo.dev/versions/latest/sdk/camera/) · [Modal pricing and free credits](https://modal.com/pricing) · [Beocat data policy](https://support.beocat.ksu.edu/Docs/Policy)
+- [Expo Camera cache behavior](https://docs.expo.dev/versions/latest/sdk/camera/) · [Modal pricing and free credits](https://modal.com/pricing)
