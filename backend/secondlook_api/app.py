@@ -1,0 +1,109 @@
+"""FastAPI app factory (MASTER_SPEC §5.1, §6.3, §7.1).
+
+Run locally: ``uvicorn --factory secondlook_api.app:create_app``.
+On Modal: ``infra/modal_app.py``.
+"""
+
+import logging
+import time
+import traceback
+from collections.abc import Awaitable, Callable
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, Request, Response
+from secondlook_shared.config import Settings, SettingsError, get_settings
+from secondlook_shared.contracts import CONTRACT_VERSION
+
+from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
+from .health import router as health_router
+from .logs import configure_logging, request_id_var
+
+API_PREFIX = "/api/v1"
+
+# The local default in .env.example; never valid on a deployed backend.
+DEV_DEMO_TOKEN = "dev-only"
+
+
+def check_deploy_settings(settings: Settings) -> None:
+    """Startup guards on top of ``Settings`` validation.
+
+    TODO(config): move into ``secondlook_shared.config`` (Settings validator).
+    """
+    token = settings.demo_token
+    if settings.any_modal and token is not None and token.get_secret_value() == DEV_DEMO_TOKEN:
+        raise SettingsError(
+            "Invalid configuration:\n  DEMO_TOKEN: the local dev value cannot be used "
+            "when a provider is modal; set a real token in the Modal secret second-look-demo"
+        )
+
+
+def _request_id(header: str | None) -> str:
+    """Reuse the caller's X-Request-ID if it is a UUID, else make a new one."""
+    if header:
+        try:
+            return str(UUID(header))
+        except ValueError:
+            pass
+    return str(uuid4())
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the app. Reads settings once here, so bad config fails at startup."""
+    settings = settings if settings is not None else get_settings()
+    check_deploy_settings(settings)
+    logger = configure_logging()
+
+    app = FastAPI(
+        title="SecondLook API",
+        version=CONTRACT_VERSION,
+        openapi_url=f"{API_PREFIX}/openapi.json",
+        docs_url=f"{API_PREFIX}/docs",
+        redoc_url=None,
+    )
+    app.state.settings = settings
+    install_error_handlers(app)
+
+    @app.middleware("http")
+    async def request_context(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        request_id = _request_id(request.headers.get(REQUEST_ID_HEADER))
+        request.state.request_id = request_id
+        token = request_id_var.set(request_id)
+        start = time.perf_counter()
+        try:
+            try:
+                response = await call_next(request)
+            except Exception as exc:  # noqa: BLE001 -- last resort: anything not handled becomes INTERNAL
+                _log_unexpected(logger, exc)
+                response = error_response(request_id, "INTERNAL", "internal error")
+            response.headers[REQUEST_ID_HEADER] = request_id
+            # Method, path and status only: never bodies, query values or headers.
+            logger.info(
+                "request",
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_ms": round((time.perf_counter() - start) * 1000, 1),
+                },
+            )
+            return response
+        finally:
+            request_id_var.reset(token)
+
+    app.include_router(health_router, prefix=API_PREFIX)
+    # Every other route module builds its router with auth.protected_router() and is
+    # included here as it lands (M2), e.g. app.include_router(rooms.router, prefix=API_PREFIX).
+    return app
+
+
+def _log_unexpected(logger: logging.Logger, exc: Exception) -> None:
+    # Type and stack only: the exception message can carry input values.
+    logger.error(
+        "unhandled error",
+        extra={
+            "error_type": type(exc).__name__,
+            "traceback": "".join(traceback.format_tb(exc.__traceback__)),
+        },
+    )
