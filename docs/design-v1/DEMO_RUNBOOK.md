@@ -10,15 +10,15 @@ checklist, for example in the M5-INT-02 issue. Each step says who runs it.
   line, outside the repo). Every command below reads it from that file.
 - **Windows.** Set `PYTHONUTF8=1` before any `python -m modal ...` command (`infra/README.md`).
 - `<api>` stands for the backend's base URL,
-  `https://<workspace>--second-look-api.modal.run`.
+  `https://<workspace>--second-look-api.us-east.modal.run`.
 
 **Scripts used.** Each is merged, or still open as a PR. Use the version on the tag.
 
 | Script | PR | Used in |
 |---|---|---|
-| `scripts/release_check.py` | #134 | F1: the full offline regression, run twice on one commit |
+| `scripts/release_check.py` | merged (#134) | F1: the full offline regression, run twice on one commit |
 | `scripts/demo_check.py` | merged (#127) | F7: health, the C3 typed-recall script, `min_containers` in the repo, spend reminder |
-| `scripts/latency_under_load.py` | #133 | F0, optional: M4-INT-01 latency evidence. It writes rows and spends GPU, so run it before the reset, never after |
+| `scripts/latency_under_load.py` | merged (#133) | F0, optional: M4-INT-01 latency evidence. It writes rows and spends GPU, so run it before the reset, never after |
 | `scripts/smoke_deployed.py` | merged | Called by `demo_check.py`; on its own for a quick check |
 | `scripts/reset.py`, `scripts/seed.py` | merged | F6: database reset and seed |
 
@@ -49,18 +49,18 @@ Acceptance (tracker): tag pushed; health all warm; spend limit verified.
 - [ ] If anything fails, stop: fix it, merge, and run F1 again on the new commit.
 
 **F2. Warm containers in the repo.** Who: Chipo, through a normal PR, reviewed.
-Today every app sets `min_containers=0`, so the first request after an idle spell waits for
-a cold start: about 90-100 s for the vision GPU worker (#44).
-- [ ] Open one PR that sets `min_containers=1` in:
+With `min_containers=0`, the first request after an idle spell waits for a cold start: about
+90-100 s for the vision GPU worker (#44).
+- [x] Done by #156 (merged 13:49 UTC on 2026-12-06), which sets `min_containers=1` in:
   - `infra/modal_vision.py` (`VisionWorker`, L4 GPU; merged with #111/#119);
-  - `infra/modal_app.py` (the `api` function, CPU);
-  - `infra/modal_text.py` (`TextWorker` in the app `second-look-text`, L4 GPU), **only if #139
-    is merged** and the LLM parser is part of the demo. It is a second L4, so the warm cost
-    doubles: include it in F0's spend limit. If #139 is not merged, or the demo runs on the
-    rules parser, leave this file out and do not deploy it. `ModalTextClient.parse_question`
-    then answers with the in-process rules parser (§11), and there is nothing to warm.
-- [ ] Change nothing else in that PR. Once it is merged, run F1 again on the merge commit:
-  that commit is the release candidate.
+  - `infra/modal_app.py` (the `api` function, CPU).
+  - `infra/modal_text.py` (`TextWorker` in the app `second-look-text`, L4 GPU) stays at
+    `min_containers=0`. #139 is merged, but the demo runs on the rules parser and the Text app
+    is not deployed (`/health` reports `text_state: not_deployed`, #157).
+    `ModalTextClient.parse_question` answers with the in-process rules parser (§11), so there
+    is nothing to warm. Warming it would be a second L4 and double the warm cost.
+- [x] Besides those two files, #156 changed only `infra/README.md` and tests. It was deployed at about 14:01 UTC from `3cdf486` (#157).
+  F1 still runs on the commit that will be tagged, which is later than `3cdf486`.
 - One warm L4 bills all the time, even while idle. That is why the spend limit is checked
   in F0, the spend is recorded in F8, and the post-demo section exists.
 
@@ -81,9 +81,13 @@ a cold start: about 90-100 s for the vision GPU worker (#44).
   It needs the secret `second-look-vision-db` (the read-only role; #126).
 - [ ] Deploy the backend: `python -m modal deploy infra/modal_app.py`.
   It needs the secrets `second-look-supabase` and `second-look-demo`.
-- [ ] **If #139 is merged and F2 warmed it**, deploy the text worker:
+- [ ] **Only if Integration and Text decide to demo the LLM parser** (#139 is merged, but F2 did
+  not warm it and it is not deployed today), deploy the text worker:
   `python -m modal deploy infra/modal_text.py`. It needs no secret. Deploy it before the
   backend, or redeploy the backend afterwards, so the backend finds `second-look-text`.
+- [ ] The tag includes #223 (a merge clears `room_tentative` when the new frame confirms the
+  room), which the 14:01 UTC deploy of `3cdf486` (#157) does not. Deploying from the tag picks
+  it up.
 - [ ] `python -m modal container list` shows one running container per app above. A listed
   container only means it started, not that its models loaded, so the probe below is the check.
 - [ ] **Vision readiness probe.** Who: Chipo with the phone. It is bounded and stops the freeze
@@ -180,7 +184,8 @@ Acceptance (tracker): no warm containers; old token rejected. Do it the same day
 containers bill until P3.
 
 **P1. Scale back to zero in the repo.** Who: Chipo, through a normal PR.
-- [ ] Revert F2: set `min_containers=0` in the same files.
+- [ ] Revert F2: set `min_containers=0` in `infra/modal_vision.py` and `infra/modal_app.py`, the
+  files #156 changed. PR #197 (open, for #185) adds a script for this section.
 - [ ] Run `release_check.py` on the PR's head.
 - [ ] Merge it.
 

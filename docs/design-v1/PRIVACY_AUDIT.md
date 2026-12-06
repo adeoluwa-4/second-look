@@ -46,7 +46,9 @@ Run with `--run-tests` (offline checks plus the no-spool tests) on `main` at `bb
 
 ### WARN items
 
-- **Uncapped text columns** (`schema_migrations.version` and the `attributes` arrays): metadata only, with array length limited to 3. They hold no media. A cap on each `attributes` element is optional.
+- **Uncapped text columns** (`schema_migrations.version` and the `attributes` arrays): metadata only, with array length limited to 3. They hold no media. Migration `0003_length_caps` (#144, #167) now caps them with CHECK constraints (each attribute 1-40 characters, the version 1-100), applied to `test` and `public` on 2026-12-06 (#157). The offline check reads column types, not CHECK constraints, so it still reports this row as WARN.
+
+**Re-run on `main` at `d893877`** (`--run-tests`, offline): PASS 15, WARN 1 (the row above), FAIL 0, UNVERIFIED 0; 83 columns checked, 24 log and print calls scanned (including the per-frame `frame` line from #219), no-spool tests 3 passed.
 
 ### Fixed since the first run
 
