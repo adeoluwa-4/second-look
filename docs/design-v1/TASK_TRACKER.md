@@ -19,7 +19,7 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
-| M2 Independent development | 20 | 12 | 2 | 0 | — |
+| M2 Independent development | 20 | 12 | 3 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
