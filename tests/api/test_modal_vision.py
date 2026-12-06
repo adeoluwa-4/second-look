@@ -203,6 +203,9 @@ def test_worker_class_scales_to_zero_on_a_gpu() -> None:
     ]
     kwargs = {k.arg: k.value for k in decorator.keywords}
     assert ast.literal_eval(kwargs["min_containers"]) == 0
+    # Startup is bounded on its own, long enough for a 90-100 s cold start (Ade on #111).
+    assert ast.unparse(kwargs["startup_timeout"]) == "STARTUP_TIMEOUT_S"
+    assert _constant(tree, "STARTUP_TIMEOUT_S") >= 300
     assert ast.literal_eval(kwargs["gpu"])
     # Modal's own limit backs up the client's; it must be at least the client's default.
     assert _constant(tree, "CALL_TIMEOUT_S") >= load_settings().vision_call_timeout_s
@@ -298,3 +301,48 @@ def test_client_round_trip_through_the_stub(scaffold) -> None:
     out = client.analyze_frame(b"mock:multiple_items", frame_id, session_id, NOW, 1)
     assert out.frame_id == frame_id and out.sightings
     assert len(client.embed_images([b"a"])[0]) == 384
+
+
+# --- retry budget (Ade on #111, Important 1) -----------------------------------------------
+
+
+def test_timeout_is_not_retriable_other_errors_are() -> None:
+    assert not providers.is_retriable(providers.VisionCallTimeout("slow"))
+    assert not providers.is_retriable(TimeoutError("slow"))
+    assert providers.is_retriable(RuntimeError("container crashed"))
+    assert providers.is_retriable(ValidationError.from_exception_data("FrameAnalysis", []))
+
+
+def test_a_retry_loop_that_checks_is_retriable_stays_inside_the_deadline() -> None:
+    # Scaled by 1/100 like Ade's reproduction: call timeout 0.5 s, worker deadline 0.6 s,
+    # two attempts as in #102's worker. The never-answering worker is spawned once, and
+    # the client returns (and cancels) before the deadline, so no call outlives its slot.
+    import time
+
+    spawned: list[float] = []
+    cancelled: list[float] = []
+    start = time.monotonic()
+
+    class Hanging:
+        def spawn(self, *args):
+            spawned.append(time.monotonic() - start)
+            return self
+
+        def get(self, timeout):
+            time.sleep(timeout)
+            raise ModalTimeoutError("slow")
+
+        def cancel(self):
+            cancelled.append(time.monotonic() - start)
+
+    client = providers.ModalVisionClient(
+        timeout_s=0.5, worker=types.SimpleNamespace(analyze_frame=Hanging())
+    )
+    for _attempt in range(2):
+        try:
+            client.analyze_frame(b"img", uuid4(), uuid4(), NOW, 1)
+        except Exception as exc:  # noqa: BLE001 - the retry loop sees any worker error
+            if not providers.is_retriable(exc):
+                break
+    assert len(spawned) == 1 and len(cancelled) == 1
+    assert cancelled[0] < 0.6

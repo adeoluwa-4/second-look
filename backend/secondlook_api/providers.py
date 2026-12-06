@@ -198,7 +198,26 @@ VISION_CLASS = "VisionWorker"
 
 
 class VisionCallTimeout(TimeoutError):
-    """The Modal vision call did not answer within ``VISION_CALL_TIMEOUT_S``."""
+    """The Modal vision call did not answer within ``VISION_CALL_TIMEOUT_S``.
+
+    **Not retriable** (Ade on #111): a retry would start after the first attempt's
+    50 s, so it would outlive the ``WORKER_TIMEOUT_S`` deadline and its queue slot (the
+    thread in ``run_in_threadpool`` keeps waiting after the handler is cancelled), and
+    it could not succeed in the 10 s left anyway. A timeout means the worker is slow or
+    cold: the frame fails once, and the next frame tries again. A worker retry loop must
+    check :func:`is_retriable` before retrying.
+    """
+
+    retriable = False
+
+
+def is_retriable(exc: BaseException) -> bool:
+    """Whether a worker call that raised ``exc`` may be retried within the same deadline.
+
+    False for :class:`VisionCallTimeout` (any ``TimeoutError``), or any exception whose
+    ``retriable`` attribute is False; true otherwise.
+    """
+    return getattr(exc, "retriable", True) and not isinstance(exc, TimeoutError)
 
 
 def _is_timeout(exc: BaseException) -> bool:

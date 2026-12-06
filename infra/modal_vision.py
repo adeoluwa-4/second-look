@@ -20,6 +20,10 @@ Do not deploy until the real functions are in (spend). When they are:
 
     python -m modal deploy infra/modal_vision.py
 
+Before demoing, warm the worker: send one frame (or call ``embed_images``) and wait for
+the first answer. While a container boots (about 90-100 s, #44), each frame fails at
+``VISION_CALL_TIMEOUT_S`` and is not retried; those frames are disposable.
+
 Tests never import this module (it imports ``modal``); they read it with ``ast``.
 """
 
@@ -42,6 +46,11 @@ CLASS_NAME = "VisionWorker"
 # Worker-side limit for one call. The backend gives up first (VISION_CALL_TIMEOUT_S, 50 s by
 # default) and cancels; this only stops a call that somehow outlives that.
 CALL_TIMEOUT_S = 60
+# Container start (``@modal.enter``: Qwen and DINOv2 load). Set explicitly: without it,
+# ``timeout`` (60 s) also bounds startup and would kill a 90-100 s cold start (Ade on
+# #111; Modal docs, "Timeouts", startup_timeout since modal 1.1.4). Same order as the
+# smoke apps in infra/gpu_smoke.py.
+STARTUP_TIMEOUT_S = 600
 # Keep a warm container this long after the last call, then scale to zero (cold start is
 # about 90-100 s, #44). Short, so an idle demo costs nothing.
 SCALEDOWN_S = 300
@@ -72,6 +81,7 @@ app = modal.App(APP_NAME)
     max_containers=1,  # one GPU at most; QUEUE_MAX_IN_FLIGHT calls share it
     scaledown_window=SCALEDOWN_S,
     timeout=CALL_TIMEOUT_S,
+    startup_timeout=STARTUP_TIMEOUT_S,
 )
 class VisionWorker:
     @modal.enter()
