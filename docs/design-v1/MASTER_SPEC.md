@@ -8,7 +8,7 @@ This is the authoritative blueprint. It lives in `docs/design-v1/` with the road
 ### C1 outcome (2026-12-05)
 All three owners approved this spec at checkpoint C1 (PR #6; decisions in `signoff/`). Items labeled PROPOSED in v0.1 are now AGREED. The changes made at C1:
 - **Vision (Ali):** a sighting is saved only with a useful location clue; per-sighting `room_tentative`; first clear sighting saved per glance, repeats skipped, `last_seen_at` updated once when the glance ends; the anchor stays fixed and under load a clear new view beats a duplicate anchor.
-- **Text (Ade):** a clarifying follow-up ("Do you mean the keys?") when the item is unclear or only described; native phone speech is the planned primary input, with the demo phone confirmed in M0 (M0-TXT-02).
+- **Text (Ade):** a clarifying follow-up ("Do you mean the keys?") when the item is unclear or only described; native phone speech is the planned primary input, with the demo phone confirmed in M0 (M0-TXT-02). **Revised 2026-12-06 (PR #21, ADR-0004):** the demo uses Expo Go with iPhone keyboard dictation and typing on Ade's iPhone 16 (iOS 26.2); no development build or Whisper.
 - **Integration (Chipo):** no single owner for shared files; Modal usage limit $35 and spend limit $5 with notification; parser runs on Qwen3-VL-4B; test schema in the same Supabase project; squash merges and branch protection dropped for now.
 - **Defaults set at C1** (stand unless the owner objects in their M0 issue): a glance ends after ~10 s without seeing the item or on a room change; "within ~5%" means 5 percentage points of recall; the wording "probably in the living room" and "Do you mean the keys?"; a short yes/no answers the pending clarification.
 
@@ -75,7 +75,7 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 | FR-5 | The server screens every candidate, schedules a fixed 10 s anchor plus clear changed views, and queues selected frames under a Qwen call cap (start 10/min) | AGREED | Vision (logic), Integration (queue) |
 | FR-6 | Each selected frame yields 0..n validated sightings (item, detail, room, location, optional bbox) joined to the frame's capture time | AGREED | Vision |
 | FR-7 | Sightings are stored as text only; repeats merge only under the strict same-glance rule (§7.6) | AGREED | Integration (writes), Vision (rule) |
-| FR-8 | The demo user submits keyboard-dictated or typed text from Expo Go to one endpoint | Proposed revision, #12 | Text (phone + parse), Integration (endpoint) |
+| FR-8 | The demo user submits keyboard-dictated or typed text from Expo Go to one endpoint | AGREED (revised 2026-12-06, PR #21) | Text (phone + parse), Integration (endpoint) |
 | FR-9 | The backend parses the question into strict `{intent, item, attributes}` | AGREED (LLM-first) | Text |
 | FR-10 | Search ranks attribute match first, then latest capture time; returns one match | AGREED | Integration (query), Text (composition) |
 | FR-11 | The answer is one server-composed, ownership-neutral sentence in the household timezone; the phone shows and speaks it unchanged after the mic stops. A tentative room is said as "probably in the <room>"; an unclear item gets "Do you mean the <item>?" | AGREED (C1) | Text |
@@ -105,7 +105,7 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 ```
 ┌──────────────────────────── Phone: Expo / React Native ────────────────────────────┐
 │ Integration: app shell, API client, room setup, capture session, frame upload      │
-│ Text:        voice adapter (native speech / Whisper upload / typed), Ask screen, TTS│
+│ Text:        Ask screen: keyboard dictation or typing, explicit submit, TTS         │
 └───────────────┬────────────────────────────────────────────────────────────────────┘
                 │ HTTPS /api/v1, bearer demo token
                 ▼
@@ -119,7 +119,7 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 ┌──── GPU workers on Modal ─────────────────────┐        ┌──── Supabase Postgres ─────┐
 │ vision.analyze_frame  DINOv2-S + Qwen3-VL-4B  │        │ rooms, room_references,    │
 │ vision.embed_images   DINOv2-S                │        │ capture_sessions, frames,  │
-│ text.transcribe       faster-whisper large-v3 │        │ sightings, searches,       │
+│ text.transcribe       deferred (not in demo)  │        │ sightings, searches,       │
 │ text.parse_question   LLM (vLLM)              │        │ conversations, messages    │
 │ Modal Volume: weights + caches                │        │ NO images or audio         │
 └───────────────────────────────────────────────┘        └────────────────────────────┘
@@ -228,7 +228,7 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 | **Testing** | Unit: parser table tests (≥ 30 utterances incl. the voice-doc examples) for both LLM and rules paths; composer golden tests for every null combination and day boundary. Device: voice decision test (§12.4). |
 | **Definition of Done** | Parser and composer pass table/golden tests; Expo Go keyboard dictation and typed submission reach the backend and play its answer on the demo iPhone; camera concurrency is tested |
 
-**Voice revision proposed for #12:** Ade selected Expo Go with keyboard dictation and typing on his iPhone 16, iOS 26.2. This replaces the native-primary/Whisper-fallback demo choice on merge. No custom build is required. Physical testing remains outstanding. Parser and answer decisions remain as agreed at C1. Existing audio contracts elsewhere in this spec are retained for compatibility and are outside the chosen demo path.
+**Agreed vs open (Text), revised 2026-12-06 (PR #21, ADR-0004):** demo input is Expo Go with iPhone keyboard dictation and typing on Ade's iPhone 16 (iOS 26.2), submitted explicitly as `input_mode: typed`. No development build, native recognizer or Whisper in the demo. Parser, clarification and answer decisions stand as agreed at C1. The audio contracts (`transcribe`, `whisper_audio`) stay defined but unused (DEFERRED). Physical phone test in M4 (M4-TXT-01). Wake word, person recognition: DEFERRED.
 
 ### 6.3 Integration (architecture, backend, storage, hosting, app shell)
 
@@ -502,12 +502,12 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 | Serving | vLLM server mode, `--enforce-eager`; weights on Modal Volume | AGREED | Measured: cold 46 s, warm 0.6 s (text+STT, L40S) |
 | Runtime | Python 3.12 in the Modal image (3.12 or 3.13 locally), CUDA 12.8 base, **vLLM ≥ 0.11** | REQUIRED for Qwen3-VL | Re-pin and retest; reference pins (vLLM 0.10.1.1, transformers <4.57, faster-whisper 1.1.1, av<14, build-essential) do not serve Qwen3-VL |
 | Vision models | DINOv2 ViT-S/14; Qwen3-VL-4B-Instruct | AGREED | Contingency Qwen2.5-VL-7B-AWQ only with Vision approval |
-| STT | iPhone keyboard dictation in Expo Go; typing available | Proposed revision, ADR-0004 / #12 | Ade’s iPhone 16, iOS 26.2; explicitly submit text; device test in M4 |
+| STT | iPhone keyboard dictation in Expo Go; typing available | AGREED (revised 2026-12-06, PR #21) | Ade’s iPhone 16, iOS 26.2; explicitly submit text; device test in M4 |
 | Parser LLM | Qwen3-VL-4B-Instruct (shared with vision) | AGREED (C1) | Split to a separate text model only if answers exceed 2 s under vision load |
 | TTS | `expo-speech` on phone | AGREED | Piper not used |
 | Backend | FastAPI, Pydantic v2 | AGREED | |
 | DB | Supabase Postgres (free tier), project `aobiysdymkjzjsjjeyqo`; SQL migrations in repo | AGREED (project exists, empty) | Integration-only access |
-| Mobile | Expo (React Native), Expo Go for the demo | Proposed revision, #12 | `ios/`, `android/` not committed |
+| Mobile | Expo (React Native), Expo Go for the demo | AGREED (revised 2026-12-06, PR #21) | `ios/`, `android/` not committed |
 | Screening | OpenCV | AGREED | |
 | Tests | pytest, jest (app logic), schemathesis optional | AGREED | |
 
@@ -517,7 +517,7 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 |---|---|
 | Images | Server memory only; released after skip, expiry, completion or failure; never in logs, DB, disk retries |
 | Phone cache | Delete after any 202 or 4xx, and after the final failed upload retry; clean up on interruption and app restart; same for reference uploads |
-| Audio | Native path: on-device when supported, never persisted. Whisper path: disclosed to user, memory only server-side, phone temp file deleted after the attempt |
+| Audio | The app records no audio. Questions arrive as text from iPhone keyboard dictation or typing; iOS controls dictation and may process speech on Apple's servers depending on device settings. If a server speech path is ever re-enabled: disclosed to the user, memory only server-side, phone temp file deleted after the attempt |
 | Secrets | Supabase secret key only in Modal secrets/local `.env`; never in app, repo or chat |
 | Demo token | Treated as **public**. Restricted to this API, rate limited, rotated after the event, used only with staged demo data from consenting team members |
 | Hosting permission | Confirm Modal terms for transient household imagery and incidental people before live use [OPEN] |
@@ -534,8 +534,7 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 | Worker crash | Retry once if bytes in memory, else `failed`; never "empty" |
 | Invalid VLM JSON | `failed` with logged reason (no bytes) |
 | Parser LLM down or invalid | Rules parser; `parser: "rules"` |
-| Whisper unavailable | `MODEL_UNAVAILABLE`; phone offers record again or typing |
-| Native speech fails / permission denied | Offer record again or type; denied → typing directly |
+| Keyboard dictation off or unavailable | The person types the question; the same field and Search button work either way |
 | DB unreachable on question | `outcome: storage_unavailable`, "I couldn't check the last sighting right now."; phone keeps the question for retry |
 | No match | "I haven't seen {item} yet." |
 | Recent frames pending | Answer from completed sightings; append "I'm still processing some recent views." |
@@ -572,10 +571,10 @@ Fixtures are synthetic or from consenting participants; no real household images
 ### 12.4 Experiments
 | Experiment | Owner | Decision it drives |
 |---|---|---|
-| Runtime re-pin (vLLM ≥ 0.11) with Qwen3-VL + DINOv2 + Whisper + parser LLM; memory, load time, latency under vision load | Integration | One vs two containers; parser model |
+| Runtime re-pin (vLLM ≥ 0.11) with Qwen3-VL + DINOv2 + parser LLM (Whisper deferred); memory, load time, latency under vision load | Integration | One vs two containers; parser model |
 | Vision proof test (15–20 labeled photos) | Vision | Prompt/threshold tuning; contingency model |
 | Cap test 10 / 5 / 3 per min | Vision + Integration | Operating cap (lowest within ~5% recall of 10/min; define relative vs points first) |
-| Voice decision test (12–15 utterances, offline, camera open) | Text | Native vs Whisper as primary |
+| Keyboard-flow phone test (12–15 utterances, camera open) | Text | Dictation reliability and delay on the demo iPhone; typed fallback |
 
 ## 13. Acceptance criteria (system)
 
@@ -610,11 +609,11 @@ The system is accepted for the demo when:
 | O6 | Priority under load; "within ~5%" | Vision | Cap test (M4) | **Closed** (default): clear new view beats a duplicate anchor; 5 percentage points of recall |
 | O7 | Modal hosting permission; spending limits | Integration | Live household frames (M3) | Limits set; terms check open (M1-INT-08) |
 | O8 | Contingency model switch criteria | Vision | Only if runtime fails | **Closed**: Vision approval + same proof test + same contract |
-| O9 | Demo phone; native speech go/no-go | Text | M0 / M4 | Ade’s iPhone 16, iOS 26.2; input revision in #12; keyboard-flow test in M4 |
+| O9 | Demo phone and voice input | Text | M0 | **Closed**: iPhone 16, iOS 26.2; Expo Go keyboard dictation and typing (PR #21) |
 | O10 | Test DB approach | Integration | M1 | **Closed**: separate `test` schema, same Supabase project |
 
 ### 14.3 Superseded proposals (do not build)
 20 s anchor; 2-minute merge; thumbnails; Option A detector-first pipeline; ByteTrack; public identify/describe/observation-write routes; feedback/hide/delete sighting routes; `/frames` and `/references` route names; Piper TTS; free-form LLM answers; "last minute" wording; Beocat inference; Groq/OpenRouter as primary.
 
 ### 14.4 Deferred
-YOLOE trigger; on-phone screening / memory-only capture (`react-native-vision-camera`); person recognition; personal memories; accounts and multi-device push; wake word; persistent object identity; automatic room discovery; ARKit/SLAM/navigation; 30-day retention job.
+Native speech recognizer and development build; server Whisper transcription (PR #21); YOLOE trigger; on-phone screening / memory-only capture (`react-native-vision-camera`); person recognition; personal memories; accounts and multi-device push; wake word; persistent object identity; automatic room discovery; ARKit/SLAM/navigation; 30-day retention job.

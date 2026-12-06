@@ -4,9 +4,9 @@
 |---|---|
 | Decision ID | ADR-0004 |
 | Date | 2026-12-05 |
-| Status | Proposed revision to the accepted C1 decision; Text owner confirmed |
+| Status | Accepted (revised 2026-12-06, PR #21) |
 | Affected components | Text · Integration |
-| Approvers | Text (owner); Integration review pending |
+| Approvers | Text (owner); Integration (review on PR #21) |
 
 ## Context
 
@@ -27,3 +27,7 @@ Test dictation, typed submission, and playback on the physical phone alongside t
 ## Integration follow-up
 
 Retain existing shared contracts until Integration decides whether to remove unused audio routes and worker interfaces. Those interfaces are outside the selected demo voice path. Any code cleanup should use a separate implementation PR.
+
+## History
+- **2026-12-05 (C1):** native phone speech through a development build as the planned primary, server Whisper as fallback, typing always available.
+- **2026-12-06 (PR #21):** replaced by Expo Go with iPhone keyboard dictation and typing. No development build and no Whisper in the demo. The ADR was revised in place instead of superseded, to keep one voice ADR.
