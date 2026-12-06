@@ -162,7 +162,7 @@ POST /vision/sessions/{id}/stop → queued work still finishes
 
 **C. Question**
 ```
-text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
+text (keyboard dictation or typing; audio → text.transcribe is deferred, not in demo) → text.parse_question → ParsedQuestion
   find_item     → search (attributes, then last_seen_at, fixed tie-break) → new active search
   reject_match  → next unoffered, non-repeat entry of the active search
   identify_person / unknown → unsupported / clarification
