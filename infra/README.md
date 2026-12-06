@@ -10,7 +10,7 @@ Modal app, GPU image and version pins (`images.py`, M1-INT-07), worker entry poi
 
 ## Backend on Modal (`modal_app.py`, M1-INT-04)
 
-CPU only, `min_containers=0` (scales to zero). Deployed providers are `modal` (§5.6).
+CPU only. `min_containers=1` during the demo freeze (#154); otherwise 0 (scales to zero), restored after the demo (runbook P1). Deployed providers are `modal` (§5.6).
 
 One-time secrets (values never go in the repo or chat):
 

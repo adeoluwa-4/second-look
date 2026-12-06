@@ -59,7 +59,7 @@ def _run(token_file, script, fake, *extra) -> int:
     return dc.main(argv, send=fake)
 
 
-def test_all_steps_pass_and_warn_about_cold_containers(token_file, script, capsys) -> None:
+def test_all_steps_pass_with_warm_containers(token_file, script, capsys) -> None:
     fake = FakeTransport(
         {
             ("GET", "/api/v1/health"): (200, HEALTH),
@@ -70,11 +70,11 @@ def test_all_steps_pass_and_warn_about_cold_containers(token_file, script, capsy
     out = capsys.readouterr().out
     assert out.startswith(f"PASS health: status ok, contract_version {VERSION}")
     assert "PASS script who: 1 step(s)" in out
-    # The repo's backend scales to zero today: a warning, never a failure.
-    assert "WARN warm backend: infra/modal_app.py sets min_containers=0" in out
-    assert "WARN warm vision worker" in out
+    # Demo freeze (#154): both apps keep one warm container, so no warning.
+    assert "PASS warm backend: infra/modal_app.py sets min_containers=1" in out
+    assert "PASS warm vision worker: infra/modal_vision.py sets min_containers=1" in out
     assert "NOTE spend: check the Modal workspace spend limit" in out
-    assert "PASS demo check with" in out
+    assert "PASS demo check" in out
     assert TOKEN not in out
 
 

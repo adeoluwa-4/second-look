@@ -85,7 +85,9 @@ app = modal.App(APP_NAME)
     gpu="L4",
     volumes={MODELS_DIR: model_volume},
     secrets=[modal.Secret.from_name("second-look-vision-db")],  # VISION_DB_URL, read-only role
-    min_containers=0,  # scale to zero
+    # Demo freeze (#154, runbook F2): one warm GPU container, so the demo never waits for a
+    # 90-100 s cold start. It bills while idle. Back to 0 after the demo (runbook P1).
+    min_containers=1,
     max_containers=1,  # one GPU at most; QUEUE_MAX_IN_FLIGHT calls share it
     scaledown_window=SCALEDOWN_S,
     timeout=CALL_TIMEOUT_S,
