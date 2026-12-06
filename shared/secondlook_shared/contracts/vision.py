@@ -1,9 +1,8 @@
 """Vision contracts: frame intake, screening and frame analysis (MASTER_SPEC §7.3, §7.4)."""
 
 from typing import Annotated, Literal
-from uuid import UUID
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import UUID4, AwareDatetime, Field, model_validator
 
 from ._base import (
     DETAIL_MAX_LENGTH,
@@ -33,7 +32,7 @@ Coordinate = Annotated[float, Field(ge=0.0, le=1.0)]
 class FrameAccepted(ContractModel):
     """202 body of ``POST /vision/frames``. Intake outcome only; 202 never promises analysis."""
 
-    frame_id: UUID
+    frame_id: UUID4
     status: FrameStatus
     is_anchor: bool
 
@@ -49,7 +48,7 @@ class ScreeningDecision(ContractModel):
 class VisionSighting(ContractModel):
     item: ItemName  # lowercase type, e.g. "keys"
     detail: str | None = Field(default=None, min_length=1, max_length=DETAIL_MAX_LENGTH)
-    room_id: UUID | None  # null when unsupported (doorway); required, no default
+    room_id: UUID4 | None  # null when unsupported (doorway); required, no default
     room_tentative: bool = False  # plausible but uncertain room → "probably in"
     # Required: no useful location clue → not saved.
     location: str = Field(min_length=1, max_length=LOCATION_MAX_LENGTH)
@@ -68,11 +67,13 @@ class VisionSighting(ContractModel):
 class FrameAnalysis(ContractModel):
     """``vision.analyze_frame`` → backend. ``failed`` is not the same as an empty result."""
 
-    frame_id: UUID
-    session_id: UUID
+    frame_id: UUID4
+    session_id: UUID4
     captured_at: AwareDatetime
     status: Literal["completed", "failed"]
     # Frame-level similarity, not a probability; stays on the frame. Required, may be null.
+    # Vision maps the raw DINOv2 cosine c (-1 to 1) to (c + 1) / 2, so a negative cosine stays
+    # valid; null when no score was computed. Matching thresholds use the raw cosine (PR #41).
     room_match_score: float | None = Field(ge=0.0, le=1.0)
     refs_version: int = Field(ge=0)
     model: str = Field(min_length=1, max_length=MODEL_NAME_MAX_LENGTH)

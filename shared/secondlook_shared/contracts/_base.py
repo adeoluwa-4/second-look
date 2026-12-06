@@ -21,7 +21,7 @@ ATTRIBUTE_MAX_LENGTH = 40  # one attribute word or short phrase, same as an item
 MODEL_NAME_MAX_LENGTH = 200  # e.g. "Qwen/Qwen3-VL-4B-Instruct"
 ERROR_MESSAGE_MAX_LENGTH = 500  # worker error text and API error message
 TRANSCRIPT_MAX_LENGTH = 2000  # up to 60 s of speech (§7.1), more than one typed question
-ANSWER_MAX_LENGTH = 300  # one spoken sentence
+ANSWER_MAX_LENGTH = 500  # one spoken sentence; fits the longest composable answer (PR #41)
 
 
 class ContractModel(BaseModel):
