@@ -14,6 +14,7 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
+    # zoneinfo needs it on Windows (household time zone in answers, M1-TXT-01).
     "tzdata==2026.6",
 ]
 

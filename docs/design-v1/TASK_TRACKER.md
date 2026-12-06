@@ -16,8 +16,8 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 10 | 2 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 11 | 3 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 0 | 0 | 0 | — |
+| M1 Shared foundations | 11 | 3 | 3 | 0 | C2 not reached |
+| M2 Independent development | 20 | 0 | 2 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -26,7 +26,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 1 | M0-VIS-02 datasets and test photos (#7) |
-| Text | 11 | 3 | M2-TXT-01 rules parser and M2-TXT-03 answer composer (unblocked) |
+| Text | 11 | 3 | M1-TXT-01, M2-TXT-01, M2-TXT-03 in review (#45); then M2-TXT-02 LLM parser (needs M1-INT-07) and M2-TXT-05 Ask screen |
 | Integration | 30 | 5 | M1-INT-01 contracts package |
 | Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
@@ -87,7 +87,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | NOT_STARTED | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | | |
 | M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | IN_REVIEW | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33 |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | | O4 closed at C1 |
-| M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for |
+| M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | IN_REVIEW | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | #35 | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for. Branch text/fixtures: 33 questions (37 with text/rules-compose), 6 clarification sequences, 24 answer cases (29 with text/rules-compose); depends on #41 |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | NOT_STARTED | CI fails on any contract drift; O4 decided | tests/contracts/ | | Checkpoint C2 |
 | M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | NOT_STARTED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py | | Blocker B2; long pole; run in parallel from now |
 | M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | COMPLETED | Limits set and notification on; credits recorded; Modal terms checked | — | #43 | Issue #38. Usage limit $35, spend limit $5, $29 credit left (2026-12-05) |
@@ -107,9 +107,9 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Text
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | NOT_STARTED | Passes utterance table; never invents items | text/secondlook_text/rules.py | | Also the fallback; Aliases per MASTER_SPEC §13.1 (#39) |
+| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | IN_REVIEW | Passes utterance table; never invents items | text/secondlook_text/rules.py | #45 | Also the fallback; aliases per MASTER_SPEC §13.1 (#39). From text/rules-compose (#48), merged into #45; the mock uses it |
 | M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | NOT_STARTED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | | Can develop against a stand-in model |
-| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | NOT_STARTED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | |
+| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | IN_REVIEW | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
 | M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Revised by PR #21 |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |

@@ -1,0 +1,472 @@
+{
+  "description": "SightingView -> answer sentence (FR-11, MASTER_SPEC §11). now and seen_at are ISO 8601; tz is the household time zone.",
+  "cases": [
+    {
+      "id": "full",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": "brown leather",
+        "room_name": "living room",
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the brown leather wallet on the couch in the living room at 3:10 PM."
+    },
+    {
+      "id": "with-detail",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "remote",
+        "detail": "with a red button",
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the side table",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the remote with a red button on the side table at 3:10 PM."
+    },
+    {
+      "id": "detail-capitalised",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "glasses",
+        "detail": "Dark-framed",
+        "room_name": "bedroom",
+        "room_tentative": false,
+        "location": "on the nightstand",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the dark-framed glasses on the nightstand in the bedroom at 3:10 PM.",
+      "note": "Vision may capitalise the first letter"
+    },
+    {
+      "id": "detail-contains-with",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "mug",
+        "detail": "Red with a curved handle",
+        "room_name": "kitchen",
+        "room_tentative": false,
+        "location": "on the table",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the mug, red with a curved handle, on the table in the kitchen at 3:10 PM.",
+      "note": "real Qwen detail from the #44 smoke test"
+    },
+    {
+      "id": "detail-contains-with-tentative",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "remote",
+        "detail": "black with red button",
+        "room_name": "living room",
+        "room_tentative": true,
+        "location": "on the coffee table",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the remote, black with red button, on the coffee table, probably in the living room, at 3:10 PM."
+    },
+    {
+      "id": "detail-three-words",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "remote",
+        "detail": "pale navigation ring",
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the side table",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the remote with pale navigation ring on the side table at 3:10 PM."
+    },
+    {
+      "id": "detail-acronym-kept",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "charger",
+        "detail": "USB-C",
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the desk",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the USB-C charger on the desk at 3:10 PM."
+    },
+    {
+      "id": "one-word-detail",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": "brown",
+        "room_name": "living room",
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the brown wallet on the couch in the living room at 3:10 PM."
+    },
+    {
+      "id": "no-detail",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": "living room",
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch in the living room at 3:10 PM."
+    },
+    {
+      "id": "no-room",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": "brown",
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the brown wallet on the couch at 3:10 PM."
+    },
+    {
+      "id": "no-detail-no-room",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch at 3:10 PM."
+    },
+    {
+      "id": "tentative-room",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": "living room",
+        "room_tentative": true,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch, probably in the living room, at 3:10 PM."
+    },
+    {
+      "id": "tentative-room-with-detail",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "glasses",
+        "detail": "red",
+        "room_name": "kitchen",
+        "room_tentative": true,
+        "location": "on the counter",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the red glasses on the counter, probably in the kitchen, at 3:10 PM."
+    },
+    {
+      "id": "tentative-flag-no-room",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": true,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch at 3:10 PM.",
+      "note": "no room name: tentative flag has nothing to qualify"
+    },
+    {
+      "id": "morning",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T09:05:00-06:00",
+        "seen_at": "2026-12-05T09:05:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch at 9:05 AM."
+    },
+    {
+      "id": "utc-input-local-output",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T21:10:00+00:00",
+        "seen_at": "2026-12-05T21:10:00+00:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch at 3:10 PM.",
+      "note": "stored in UTC, spoken in household time"
+    },
+    {
+      "id": "yesterday",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-04T20:45:00-06:00",
+        "seen_at": "2026-12-04T20:45:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch yesterday at 8:45 PM."
+    },
+    {
+      "id": "day-boundary-utc",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T04:30:00+00:00",
+        "seen_at": "2026-12-05T04:30:00+00:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch yesterday at 10:30 PM.",
+      "note": "Dec 5 in UTC is still Dec 4 in Chicago"
+    },
+    {
+      "id": "just-after-midnight",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T00:15:00-06:00",
+        "seen_at": "2026-12-05T00:15:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T00:30:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch at 12:15 AM."
+    },
+    {
+      "id": "weekday",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-02T12:00:00-06:00",
+        "seen_at": "2026-12-02T12:00:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch on Wednesday at 12:00 PM."
+    },
+    {
+      "id": "older-date",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-11-20T08:00:00-06:00",
+        "seen_at": "2026-11-20T08:00:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the wallet on the couch on November 20 at 8:00 AM."
+    },
+    {
+      "id": "still-processing",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": null,
+        "room_name": "living room",
+        "room_tentative": false,
+        "location": "on the couch",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": true,
+      "expected": "I last saw the wallet on the couch in the living room at 3:10 PM. I'm still processing some recent views."
+    },
+    {
+      "id": "no-match",
+      "view": null,
+      "outcome": "no_match",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I haven't seen the wallet yet.",
+      "item": "wallet"
+    },
+    {
+      "id": "no-match-processing",
+      "view": null,
+      "outcome": "no_match",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": true,
+      "expected": "I haven't seen the wallet yet. I'm still processing some recent views.",
+      "item": "wallet"
+    },
+    {
+      "id": "no-match-no-item",
+      "view": null,
+      "outcome": "no_match",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I haven't seen that yet."
+    },
+    {
+      "id": "clarify-suggestion",
+      "view": null,
+      "outcome": "needs_clarification",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "Do you mean the keys?",
+      "item": "keys"
+    },
+    {
+      "id": "clarify-which",
+      "view": null,
+      "outcome": "needs_clarification",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "Which item are you looking for?"
+    },
+    {
+      "id": "storage-down",
+      "view": null,
+      "outcome": "storage_unavailable",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I couldn't check the last sighting right now."
+    },
+    {
+      "id": "unsupported",
+      "view": null,
+      "outcome": "unsupported",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "Sorry, I can't recognize people yet."
+    }
+  ]
+}
