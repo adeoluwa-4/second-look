@@ -93,7 +93,9 @@ def plan(new, existing, *, at=T0 + timedelta(seconds=2), prev=PREV):
 
 def test_same_glance_in_consecutive_frames_merges() -> None:
     row = old()
-    assert plan([vs(location="On  the Couch")], [row]) == [Merge(row.sighting_id)]
+    assert plan([vs(location="On  the Couch")], [row]) == [
+        Merge(row.sighting_id, confirms_room=True)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -134,7 +136,9 @@ def test_glance_gap_splits_a_return_after_25_seconds() -> None:
 
 def test_still_item_seen_at_each_10_second_anchor_stays_one_row() -> None:
     row = old()
-    assert plan([vs()], [row], at=T0 + timedelta(seconds=10)) == [Merge(row.sighting_id)]
+    assert plan([vs()], [row], at=T0 + timedelta(seconds=10)) == [
+        Merge(row.sighting_id, confirms_room=True)
+    ]
 
 
 def test_location_norm() -> None:
@@ -176,6 +180,35 @@ def test_consecutive_frames_merge_and_first_seen_never_changes() -> None:
     assert (row.first_seen_at, row.last_seen_at) == (a.captured_at, b.captured_at)
     assert row.frame_id == a.frame_id and row.last_frame_id == b.frame_id
     assert s.sessions.get_frame(b.frame_id).status == "completed"
+
+
+@pytest.mark.parametrize(
+    ("room", "tentative", "initial_tentative", "expected", "count"),
+    [
+        (LIVING, False, True, False, 1),
+        (LIVING, True, True, True, 1),
+        (KITCHEN, False, True, True, 2),
+        (LIVING, True, False, False, 1),
+    ],
+)
+def test_memory_merge_preserves_or_confirms_room(
+    room, tentative, initial_tentative, expected, count
+):
+    scene = Scene()
+    first, later = scene.frame(0), scene.frame(2)
+    initial = vs().model_copy(update={"room_tentative": initial_tentative})
+    new = VisionSighting(
+        item="keys", location=initial.location, room_id=room, room_tentative=tentative
+    )
+
+    assert scene.writes.record_analysis(analysis(first, initial), 5)
+    assert scene.writes.record_analysis(analysis(later, new), 5)
+
+    rows = scene.rows()
+    assert len(rows) == count
+    assert rows[0].frame_id == first.frame_id
+    assert rows[0].room_id == LIVING
+    assert rows[0].room_tentative is expected
 
 
 def test_case3_retry_of_the_same_frame_adds_no_rows() -> None:

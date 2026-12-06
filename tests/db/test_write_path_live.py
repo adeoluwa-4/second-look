@@ -97,6 +97,37 @@ def test_cases_2_to_5_and_9(stores) -> None:
     assert sessions.get_frame(e.frame_id).status == "failed"
 
 
+@pytest.mark.parametrize(
+    ("same_room", "tentative", "expected", "count"),
+    [(True, False, False, 1), (True, True, True, 1), (False, False, True, 2)],
+)
+def test_pg_merge_confirms_only_a_matching_room(stores, same_room, tentative, expected, count):
+    pg, sessions, writes, sid, room = stores
+    later_room = room
+    if not same_room:
+        with pg.connection() as conn:
+            later_room = conn.execute(
+                "INSERT INTO rooms (name) VALUES ('Kitchen') RETURNING room_id"
+            ).fetchone()[0]
+    first, later = frame(sessions, sid, 0), frame(sessions, sid, 2)
+    initial = VisionSighting(
+        item="keys", location="on the couch", room_id=room, room_tentative=True
+    )
+    new = VisionSighting(
+        item="keys", location="on the couch", room_id=later_room, room_tentative=tentative
+    )
+
+    assert writes.record_analysis(done(first, initial), 5)
+    assert writes.record_analysis(done(later, new), 5)
+    with pg.connection() as conn:
+        entries = conn.execute(
+            "SELECT frame_id, room_id, room_tentative FROM sightings ORDER BY first_seen_at"
+        ).fetchall()
+
+    assert len(entries) == count
+    assert entries[0] == (first.frame_id, room, expected)
+
+
 def test_room_deleted_during_analysis_keeps_the_frame(stores) -> None:
     """Yosief on #129: a result naming a room deleted after analysis started still
     completes; that sighting's room is unset and other sightings are kept."""
