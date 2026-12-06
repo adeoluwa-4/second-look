@@ -15,7 +15,7 @@ Last updated: 2026-12-05 (C1 reached; codebase empty)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 10 | 3 | 0 | 0 | C1 reached 2026-12-05 |
+| M0 Architecture & setup | 10 | 6 | 2 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 10 | 0 | 1 | 0 | C2 not reached |
 | M2 Independent development | 20 | 0 | 0 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
@@ -25,9 +25,9 @@ Last updated: 2026-12-05 (C1 reached; codebase empty)
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
-| Vision | 11 | 0 | M0-VIS-02 datasets and test photos (#7) |
+| Vision | 11 | 1 | M0-VIS-02 datasets and test photos (#7) |
 | Text | 10 | 0 | M0-TXT-02 demo phone (#12) |
-| Integration | 28 | 1 | M0-INT-01 scaffold (#9) |
+| Integration | 28 | 3 | M1-INT-01 contracts package |
 | Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
 ### Checkpoint approvals
@@ -69,11 +69,11 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 |---|---|---|---|---|---|---|---|---|---|
 | M0-ALL-01 | Review and approve MASTER_SPEC, contracts v0.1, directory structure | ALL | P0 | — | COMPLETED | Each owner ticks C1 in §1 or files change requests in a PR | docs/design-v1/MASTER_SPEC.md, signoff/ | #6 | C1 reached 2026-12-05 |
 | M0-ALL-02 | Set ADR statuses: accept or revise ADR-0005, ADR-0007 | ALL | P0 | M0-ALL-01 | COMPLETED | Both ADRs Accepted or superseded | docs/design-v1/adr/ | #6 | Also ADR-0002 clause accepted |
-| M0-INT-01 | Repository scaffold per MASTER_SPEC §8 | INT | P0 | M0-ALL-01 | IN_REVIEW | Tree exists with placeholder READMEs; `pip install -e .[dev]` and `pytest` pass on clean clones (Windows + macOS, Python 3.12 or 3.13) | pyproject.toml, .env.example, .gitignore, README.md, AGENTS.md, */README.md | #9 | Branch integration/scaffold; Windows and macOS runs pending |
-| M0-INT-02 | PR template (git skill update and branch protection deferred, C1 D-I7) | INT | P2 | — | IN_REVIEW | Template in `.github/` | .github/pull_request_template.md | #11 | Branch integration/pr-template |
-| M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | NOT_STARTED | CI green on an empty PR | .github/workflows/ci.yml | #10 | |
+| M0-INT-01 | Repository scaffold per MASTER_SPEC §8 | INT | P0 | M0-ALL-01 | COMPLETED | Tree exists with placeholder READMEs; `pip install -e .[dev]` and `pytest` pass on clean clones (Windows + macOS, Python 3.12 or 3.13) | pyproject.toml, .env.example, .gitignore, README.md, AGENTS.md, */README.md | #16 | Issue #9. Windows (Python 3.13) and macOS (Python 3.12, via #19) pass |
+| M0-INT-02 | PR template (git skill update and branch protection deferred, C1 D-I7) | INT | P2 | — | COMPLETED | Template in `.github/` | .github/pull_request_template.md | #15 | Issue #11 |
+| M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | IN_REVIEW | CI green on an empty PR | .github/workflows/ci.yml | #10 | First merged into integration/scaffold by mistake (#18); this PR brings it to main |
 | M0-INT-04 | Resolve PR #2 (integration design rev 2 + review response) | INT | P1 | — | COMPLETED | PR merged or closed with a note pointing to MASTER_SPEC | docs/ | #2 | Closed; superseded by design-v1 |
-| M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | IN_REVIEW | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | #17 | Issue #14 · `vision/doc-sync` |
+| M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | #17 | Issue #14 · `vision/doc-sync` |
 | M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | NOT_STARTED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #7 | Feeds M2-VIS-05 |
 | M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | NOT_STARTED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #13 | Decision part done at C1 |
 | M0-TXT-02 | Name the demo phone and build machine; confirm native speech as planned primary; answer C1 defaults if objecting | TXT | P0 | — | NOT_STARTED | Phone and build machine recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #12 | Blocker B5 |
