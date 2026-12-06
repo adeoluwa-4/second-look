@@ -41,70 +41,45 @@ def _local_packages() -> dict[str, str]:
     raise AssertionError("LOCAL_PACKAGES not found in infra/modal_app.py")
 
 
-def _module_file(packages: dict[str, str], module: str) -> Path | None:
-    """The source file of a local ``secondlook_*`` module, or None if it is not one."""
-    top, *rest = module.split(".")
-    if top not in packages:
-        return None
-    base = ROOT / packages[top]
-    path = base.joinpath(*rest)
-    for candidate in (path.with_suffix(".py"), path / "__init__.py"):
-        if candidate.is_file():
-            return candidate
-    return None
+def _import_time_nodes(node: ast.AST):
+    """Nodes that run when the module is imported: function bodies are skipped, so a lazy
+    import inside a function (GPU-only code such as ``secondlook_vision.rooms``) does not count.
+    """
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        yield child
+        yield from _import_time_nodes(child)
 
 
-def _imports(path: Path, module: str) -> set[str]:
-    """Absolute names of every module ``path`` imports (top level or inside functions)."""
-    package = module if path.name == "__init__.py" else module.rpartition(".")[0]
+def _imports(path: Path) -> set[str]:
     names: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for node in _import_time_nodes(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
-            names.update(a.name for a in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                parts = package.split(".")
-                base = ".".join(parts[: len(parts) - node.level + 1])
-                mod = f"{base}.{node.module}" if node.module else base
-            else:
-                mod = node.module or ""
-            names.add(mod)
-            # ``from pkg import name`` may import a submodule.
-            names.update(f"{mod}.{a.name}" for a in node.names)
+            names.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.add(node.module.split(".")[0])
     return names
 
 
-def test_every_imported_local_module_is_in_the_image() -> None:
-    """Walk module by module from the backend: every local module it reaches is copied
-    into the image and every third-party import those modules make is installed there.
-    Modules the backend never reaches (for example Vision's GPU-side room embedding)
-    are not required."""
+def test_every_imported_local_package_is_in_the_image() -> None:
     packages = _local_packages()
     for name, rel in packages.items():
         assert (ROOT / rel / "__init__.py").is_file(), f"{name}: {rel} is not a package"
-    api = ROOT / packages["secondlook_api"]
-    todo = [
-        "secondlook_api" + ("" if p.stem == "__init__" else "." + p.stem) for p in api.glob("*.py")
-    ]
-    seen: set[str] = set()
-    third_party: set[str] = set()
+    # Walk from the backend through every local package it reaches.
+    todo, seen, third_party = ["secondlook_api"], set(), set()
     while todo:
-        module = todo.pop()
-        if module in seen:
+        name = todo.pop()
+        if name in seen:
             continue
-        seen.add(module)
-        path = _module_file(packages, module)
-        if path is None:
-            continue
-        parts = module.split(".")
-        todo.extend(".".join(parts[:i]) for i in range(1, len(parts)))  # parent __init__s
-        for imported in _imports(path, module):
-            top = imported.split(".")[0]
-            if top.startswith("secondlook_"):
-                assert top in packages, f"{top} is imported but not copied into the image"
-                todo.append(imported)
-            elif top and top not in sys.stdlib_module_names:
-                third_party.add(top)
+        seen.add(name)
+        assert name in packages, f"{name} is imported but not copied into the image"
+        for py in (ROOT / packages[name]).rglob("*.py"):
+            for mod in _imports(py):
+                if mod.startswith("secondlook_"):
+                    todo.append(mod)
+                elif mod not in sys.stdlib_module_names:
+                    third_party.add(mod)
     assert {"secondlook_text", "secondlook_vision"} <= set(packages)
     assert third_party <= IMAGE_THIRD_PARTY, (
         f"not installed in the image: {third_party - IMAGE_THIRD_PARTY}"
@@ -112,6 +87,7 @@ def test_every_imported_local_module_is_in_the_image() -> None:
 
 
 def test_image_layout_imports_app_and_both_mocks(tmp_path: Path) -> None:
+    pytest.importorskip("fastapi")  # the app needs the api extra; CI installs it
     for name, rel in _local_packages().items():
         shutil.copytree(
             ROOT / rel, tmp_path / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
