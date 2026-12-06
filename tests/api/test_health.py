@@ -6,6 +6,8 @@ No database, no Modal: the probes get fake databases and a fake ``lookup``.
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -186,6 +188,52 @@ def test_database_ping_without_url_is_storage_unavailable() -> None:
     db = Database(load_settings())
     with pytest.raises(StorageUnavailable):
         db.ping(0.5)
+
+
+def test_database_ping_cancellation_cannot_reach_assistant_transaction(monkeypatch) -> None:
+    cancel_started = threading.Event()
+    finish_cancel = threading.Event()
+    connections = []
+
+    class Connection:
+        closed = broken = False
+
+        def execute(self, query):
+            assert query == "SELECT 1"
+            assert cancel_started.wait(2)
+            return SimpleNamespace(fetchone=lambda: (1,))
+
+        def cancel_safe(self, *, timeout):
+            cancel_started.set()
+            finish_cancel.wait(5)
+
+        def transaction(self):
+            return nullcontext()
+
+        def close(self):
+            self.closed = True
+
+    def connect(*args, **kwargs):
+        conn = Connection()
+        connections.append(conn)
+        return conn
+
+    monkeypatch.setattr("secondlook_api.store.db.psycopg.connect", connect)
+    db = Database(load_settings(database_url=FAKE_DB_URL))
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        ping = executor.submit(db.ping, 0.01)
+        try:
+            assert cancel_started.wait(2)
+            with db.stores():
+                assert len(connections) == 2
+                assert db._conn is connections[1]
+        finally:
+            finish_cancel.set()
+        ping.result(timeout=2)
+
+    assert connections[0].closed
+    assert not connections[1].closed
+    db.close()
 
 
 def test_default_lookup_uses_a_method_of_the_class_never_a_call(monkeypatch) -> None:

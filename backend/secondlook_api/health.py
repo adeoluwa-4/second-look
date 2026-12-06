@@ -2,7 +2,7 @@
 
 Besides the configured providers, it reports live state for M5-INT-02 "health all warm" (#142):
 
-- ``db_ping``: a ``SELECT 1`` on the backend's query connection, bounded by ``PING_TIMEOUT_S``
+- ``db_ping``: a ``SELECT 1`` on a dedicated database connection, bounded by ``PING_TIMEOUT_S``
   (1 s): ``ok``, ``timeout``, ``unreachable`` or ``not_configured``, plus ``db_ping_ms``.
 - ``workers.vision_state`` / ``workers.text_state``: ``warm`` when the deployed Modal worker has at
   least one running container, ``cold`` when it has none, ``not_deployed`` when Modal has no
