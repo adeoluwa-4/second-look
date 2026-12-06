@@ -18,6 +18,8 @@ pytest
 ruff check .
 ```
 
+**After pulling, re-run `pip install -e ".[dev]"` whenever `pyproject.toml` changed** (for example after #41, which made pydantic a required dependency). The editable install links your code but not new dependencies, so without it tests fail with `ModuleNotFoundError: No module named 'pydantic'`. To check: `git diff HEAD@{1} --stat -- pyproject.toml`.
+
 Everything runs against mocks by default, so no GPU, database or secrets are needed. To change settings, copy `.env.example` to `.env`.
 
 ## Layout
