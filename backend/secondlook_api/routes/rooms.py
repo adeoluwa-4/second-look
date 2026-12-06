@@ -9,13 +9,20 @@
 - ``DELETE /rooms/{id}/reference-frames``: removes the room's vectors, bumps
   ``refs_version``.
 
+Room names reach spoken answers ("...in the {room}"), so a name is trimmed, inner
+whitespace is collapsed to single spaces, control characters (line breaks, tabs) are
+rejected, and a name that matches another room ignoring case is rejected (400
+``INVALID_INPUT``; §7.1 has no general conflict code).
+
 ``RoomStore`` is the storage interface. ``MemoryRoomStore`` keeps everything in
 process memory; the Postgres store (``rooms``, ``room_references``,
 ``reference_state`` in db/migrations/0001_init.sql, where ``ON DELETE SET NULL``
-nulls sightings) replaces it without changing the routes.
+nulls sightings) replaces it without changing the routes; it enforces the
+case-insensitive name rule with a unique index on ``lower(name)``.
 """
 
 import threading
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Protocol
@@ -47,7 +54,18 @@ class RoomRecord:
         return Room(room_id=self.room_id, name=self.name, reference_count=len(self.references))
 
 
+class RoomNameTaken(Exception):
+    """Another room already has this name, ignoring case."""
+
+
+def _same_name(a: str, b: str) -> bool:
+    return a.casefold() == b.casefold()
+
+
 class RoomStore(Protocol):
+    """``create_room`` and ``rename_room`` raise ``RoomNameTaken`` when another room has
+    the same name ignoring case; the check and the write are atomic."""
+
     def list_rooms(self) -> list[RoomRecord]: ...
     def get_room(self, room_id: UUID) -> RoomRecord | None: ...
     def create_room(self, name: str) -> RoomRecord: ...
@@ -89,9 +107,16 @@ class MemoryRoomStore:
         with self._lock:
             return list(self._order)
 
+    def _check_free(self, name: str, room_id: UUID | None = None) -> None:
+        """Caller holds the lock."""
+        for other in self._rooms.values():
+            if other.room_id != room_id and _same_name(other.name, name):
+                raise RoomNameTaken(name)
+
     def create_room(self, name: str) -> RoomRecord:
         record = RoomRecord(room_id=uuid4(), name=name)
         with self._lock:
+            self._check_free(name)
             self._rooms[record.room_id] = record
             self._order.append(record.room_id)
         return record
@@ -100,6 +125,7 @@ class MemoryRoomStore:
         with self._lock:
             record = self._rooms.get(room_id)
             if record is not None:
+                self._check_free(name, room_id)
                 record.name = name
             return record
 
@@ -147,8 +173,12 @@ class RoomName(BaseModel):
 
     @field_validator("name", mode="before")
     @classmethod
-    def _trim(cls, value: object) -> object:
-        return value.strip() if isinstance(value, str) else value
+    def _clean(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        if any(unicodedata.category(ch) == "Cc" for ch in value):
+            raise ValueError("must not contain line breaks, tabs or other control characters")
+        return " ".join(value.split())  # trim and collapse inner whitespace
 
 
 class ReferenceFramesAdded(BaseModel):
@@ -175,9 +205,16 @@ def _not_found() -> ApiError:
     return ApiError("NOT_FOUND", "unknown room")
 
 
+def _name_taken() -> ApiError:
+    return ApiError("INVALID_INPUT", "name: another room already has this name")
+
+
 @router.post("/rooms", response_model=Room)
 def create_room(body: RoomName, request: Request) -> Room:
-    return rooms_of(request).create_room(body.name).to_contract()
+    try:
+        return rooms_of(request).create_room(body.name).to_contract()
+    except RoomNameTaken:
+        raise _name_taken() from None
 
 
 @router.get("/rooms", response_model=list[Room])
@@ -187,7 +224,10 @@ def list_rooms(request: Request) -> list[Room]:
 
 @router.patch("/rooms/{room_id}", response_model=Room)
 def rename_room(room_id: UUID, body: RoomName, request: Request) -> Room:
-    record = rooms_of(request).rename_room(room_id, body.name)
+    try:
+        record = rooms_of(request).rename_room(room_id, body.name)
+    except RoomNameTaken:
+        raise _name_taken() from None
     if record is None:
         raise _not_found()
     return record.to_contract()

@@ -67,6 +67,33 @@ def test_bad_names_are_400(client: TestClient, name: str) -> None:
     assert r.status_code == 400 and code(r) == "INVALID_INPUT"
 
 
+@pytest.mark.parametrize("name", ["Kitchen\nSay my PIN", "Kitchen\tTwo", "Kitchen\x00"])
+def test_control_characters_are_400(client: TestClient, name: str) -> None:
+    # Room names are spoken in answers (Ade on #83): no line breaks or tabs.
+    r = client.post(url("/rooms"), json={"name": name}, headers=AUTH)
+    assert r.status_code == 400 and code(r) == "INVALID_INPUT"
+    assert client.get(url("/rooms"), headers=AUTH).json() == []
+
+
+def test_inner_whitespace_is_collapsed(client: TestClient) -> None:
+    assert create(client, "  Living   room ")["name"] == "Living room"
+
+
+def test_names_equal_ignoring_case_are_400(client: TestClient) -> None:
+    kitchen = create(client, "Kitchen")
+    hall = create(client, "Hall")
+    for name in ("kitchen", " KITCHEN "):
+        r = client.post(url("/rooms"), json={"name": name}, headers=AUTH)
+        assert r.status_code == 400 and code(r) == "INVALID_INPUT", name
+    r = client.patch(url(f"/rooms/{hall['room_id']}"), json={"name": "kitchen"}, headers=AUTH)
+    assert r.status_code == 400 and code(r) == "INVALID_INPUT"
+    # A room may change the case of its own name.
+    r = client.patch(url(f"/rooms/{kitchen['room_id']}"), json={"name": "KITCHEN"}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["name"] == "KITCHEN"
+    names = [x["name"] for x in client.get(url("/rooms"), headers=AUTH).json()]
+    assert names == ["KITCHEN", "Hall"]
+
+
 def test_unknown_fields_rejected(client: TestClient) -> None:
     r = client.post(url("/rooms"), json={"name": "Kitchen", "floor": 2}, headers=AUTH)
     assert r.status_code == 400
