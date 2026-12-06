@@ -14,6 +14,7 @@ import { MAX_REFERENCE_BATCH, uploadThenDiscard, uuidV4 } from '../camera/upload
 import { formatPhotoCount } from '../voice/announce';
 import { announceChange } from '../voice/announceNative';
 import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
+import { colors } from '../theme';
 
 function describeError(e: unknown): string {
   if (e instanceof ApiError) return `${e.code}: ${e.message}`;
@@ -303,10 +304,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 16,
     fontSize: 20,
-    color: '#1a1a1a',
+    color: colors.ink,
   },
-  card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: '#f2f4f7' },
-  count: { fontSize: 20, lineHeight: 28, color: '#1a1a1a' },
-  roomName: { fontSize: 24, fontWeight: '700', color: '#1a1a1a' },
-  preview: { height: 320, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' },
+  card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  count: { fontSize: 20, lineHeight: 28, color: colors.ink },
+  roomName: { fontSize: 24, fontWeight: '700', color: colors.ink },
+  preview: { height: 320, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000' },
 });
