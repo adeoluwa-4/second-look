@@ -135,7 +135,7 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 | P4 | Contract-first, mock-first: every component boundary has a Pydantic/TypeScript contract, fixtures and a mock | AGREED (ADR-0007) |
 | P5 | Vision observes, storage remembers, Text interprets and words the answer | AGREED |
 | P6 | Providers are selected by configuration (`*_PROVIDER=mock|modal`) | AGREED |
-| P7 | No images or audio persisted | AGREED (ADR-0006) |
+| P7 | No images or audio persisted by Second Look | AGREED (ADR-0006) |
 | P8 | Avoid premature abstraction: one backend service, one Python project, no message broker | AGREED |
 
 ### 5.3 Data flows
@@ -519,6 +519,7 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 | Images | Not stored by Second Look: server memory only; released after skip, expiry, completion or failure; never in our logs, DB or disk retries. Modal may retain function inputs (frame bytes sent with `.remote()`) for up to 7 days, encrypted, then deletes them ([security guide](https://modal.com/docs/guide/security)) |
 | Phone cache | Delete after any 202 or 4xx, and after the final failed upload retry; clean up on interruption and app restart; same for reference uploads |
 | Audio | The app records no audio. Questions arrive as text from iPhone keyboard dictation or typing; iOS controls dictation and may process speech on Apple's servers depending on device settings. If a server speech path is ever re-enabled: disclosed to the user, not stored by Second Look server-side (Modal may retain function inputs up to 7 days, as for images), phone temp file deleted after the attempt |
+| Question text | Stored in Supabase for the demo (transcripts). Text sent to the parser LLM on Modal may also be retained as a function input for up to 7 days, encrypted; no media, so no change to the privacy position |
 | Secrets | Supabase secret key only in Modal secrets/local `.env`; never in app, repo or chat |
 | Demo token | Treated as **public**. Restricted to this API, rate limited, rotated after the event, used only with staged demo data from consenting team members |
 | Hosting permission | Modal [terms](https://modal.com/legal/terms) allow transient household frames, checked in #38. Conditions: staged rooms and consenting team members only; no health or patient data (no BAA); no face or person recognition or embeddings; never log image bytes or base64, including in tracebacks; no frames in Modal Dicts, Queues or Volumes; rotate the demo token after the event |

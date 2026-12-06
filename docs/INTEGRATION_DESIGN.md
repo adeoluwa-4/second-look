@@ -542,10 +542,11 @@ Storing every frame would be ~216 MB/hour and fill the free tier in under 5 hour
 |---|---|---|
 | Camera frames | Server memory only; phone cache file deleted after upload | Seconds in our code; Modal may retain function inputs up to 7 days, encrypted ([security guide](https://modal.com/docs/guide/security), #38) |
 | Room walkthrough images | Memory during embedding | Seconds in our code; only embeddings kept; Modal may retain function inputs up to 7 days, encrypted |
-| Native speech audio | Never leaves the phone (on-device mode), not persisted | None |
-| Whisper fallback audio | Uploaded, transcribed in memory | Seconds |
-| Transcripts, answers, sightings | Supabase | Demo duration |
+| Spoken questions | iPhone keyboard dictation; the app records and uploads no audio | None in our code; iOS may process dictation on Apple's servers (MASTER_SPEC §10) |
+| Transcripts, answers, sightings | Supabase | Demo duration; question text sent to the parser LLM may also be kept by Modal as a function input for up to 7 days, encrypted |
 | Secrets (Supabase key, demo token, HF token) | Modal secrets / local `.env` | Never in repo or app |
+
+A server speech path (deferred: ADR-0004, M2-TXT-04, M2-TXT-06) would, if re-enabled, carry the same Modal input retention as frames.
 
 Rules: no image bytes in logs, errors or retries; demo data only from consenting team members; repo `.gitignore` already blocks media, model weights and `.env`. `EXPO_PUBLIC_*` values are readable in the app bundle — never secrets.
 

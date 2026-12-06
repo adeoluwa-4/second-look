@@ -15,7 +15,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 12 | 10 | 1 | 0 | C1 reached 2026-12-05 |
+| M0 Architecture & setup | 12 | 10 | 2 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 1 | 1 | 0 | C2 not reached |
 | M2 Independent development | 20 | 0 | 0 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
