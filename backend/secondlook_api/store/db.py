@@ -45,19 +45,22 @@ class Database:
         self._lock = threading.Lock()
         self._conn: psycopg.Connection | None = None
 
-    def _connection(self) -> psycopg.Connection:
+    def _connect(self) -> psycopg.Connection:
         if self._url is None:
             raise StorageUnavailable("DATABASE_URL is not set")
+        try:
+            return psycopg.connect(
+                self._url.get_secret_value(),
+                autocommit=True,
+                prepare_threshold=None,
+                connect_timeout=CONNECT_TIMEOUT_S,
+            )
+        except (OSError, psycopg.Error) as exc:
+            raise StorageUnavailable(type(exc).__name__) from None
+
+    def _connection(self) -> psycopg.Connection:
         if self._conn is None or self._conn.closed or self._conn.broken:
-            try:
-                self._conn = psycopg.connect(
-                    self._url.get_secret_value(),
-                    autocommit=True,
-                    prepare_threshold=None,
-                    connect_timeout=CONNECT_TIMEOUT_S,
-                )
-            except (OSError, psycopg.Error) as exc:
-                raise StorageUnavailable(type(exc).__name__) from None
+            self._conn = self._connect()
             if self._schema is not None:
                 self._conn.execute(
                     psycopg.sql.SQL("SET search_path TO {}").format(
@@ -89,6 +92,25 @@ class Database:
                 watchdog.cancel()
         finally:
             self._lock.release()
+
+    def ping(self, timeout_s: float) -> None:
+        """Run ``SELECT 1`` on a dedicated connection for ``GET /health`` (#142).
+
+        The watchdog targets only this connection. The health route bounds how long
+        it waits for this probe, including connection setup and cancellation.
+        """
+        conn = self._connect()
+        watchdog = threading.Timer(timeout_s, self._cancel, args=(conn,))
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            conn.execute("SELECT 1").fetchone()
+        except (OSError, psycopg.Error) as exc:
+            raise StorageUnavailable(type(exc).__name__) from None
+        finally:
+            watchdog.cancel()
+            watchdog.join()
+            conn.close()
 
     def close(self) -> None:
         with self._lock:
