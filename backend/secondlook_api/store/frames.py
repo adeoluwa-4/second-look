@@ -31,9 +31,12 @@ VALUES (%(frame_id)s, %(session_id)s, %(captured_at)s, %(flagged)s,
 ON CONFLICT (frame_id) DO NOTHING
 RETURNING frame_id
 """
+# Never moves a frame back to 'queued' (#147): intake writes 'queued' after admitting the
+# frame, off the event loop, so the worker may already have marked it running or done.
 SET_FRAME_STATUS_SQL = """
 UPDATE frames
-SET status = %(status)s::frame_status,
+SET status = CASE WHEN %(status)s::frame_status = 'queued' THEN status
+                  ELSE %(status)s::frame_status END,
     is_anchor = coalesce(%(is_anchor)s, is_anchor),
     updated_at = now()
 WHERE frame_id = %(frame_id)s

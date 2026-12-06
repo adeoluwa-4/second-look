@@ -13,7 +13,14 @@ from functools import lru_cache
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic import (
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Provider = Literal["mock", "modal"]
@@ -28,6 +35,9 @@ _PROVIDER_FIELDS = ("vision_provider", "text_provider", "stt_provider")
 # from .env; on Modal from the secret ``second-look-supabase`` (DATABASE_URL)
 # and the demo-token secret.
 _REQUIRED_WHEN_MODAL = ("database_url", "demo_token")
+
+# The local default in .env.example; never valid on a deployed backend.
+DEV_DEMO_TOKEN = "dev-only"
 
 
 class SettingsError(ValueError):
@@ -104,6 +114,21 @@ class Settings(BaseSettings):
             ("postgresql://", "postgres://")
         ):
             raise ValueError("must be a postgresql:// URL (Supabase Connect -> Session pooler)")
+        return value
+
+    @field_validator("demo_token")
+    @classmethod
+    def _no_dev_token_on_modal(
+        cls, value: SecretStr | None, info: ValidationInfo
+    ) -> SecretStr | None:
+        # A field validator (not a model one) so the error is reported as DEMO_TOKEN.
+        # The provider fields are declared above demo_token, so info.data holds them.
+        on_modal = any(info.data.get(f) == "modal" for f in _PROVIDER_FIELDS)
+        if on_modal and value is not None and value.get_secret_value() == DEV_DEMO_TOKEN:
+            raise ValueError(
+                "the local dev value cannot be used when a provider is modal; "
+                "set a real token in the Modal secret second-look-demo"
+            )
         return value
 
     @model_validator(mode="after")
