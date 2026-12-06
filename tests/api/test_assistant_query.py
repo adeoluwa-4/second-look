@@ -453,6 +453,9 @@ class FakeConn:
         self.savepoints += 1
         return contextlib.nullcontext()
 
+    def pipeline(self):  # psycopg pipeline mode: same results, fewer round trips (#186)
+        return contextlib.nullcontext()
+
     def execute(self, query, params=None):
         if self.error:
             raise self.error

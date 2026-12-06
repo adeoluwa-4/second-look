@@ -190,6 +190,7 @@ class StorageUnavailable(Exception):
 class Connection(Protocol):
     def execute(self, query: Any, params: Any = ...) -> Any: ...
     def transaction(self) -> Any: ...
+    def pipeline(self) -> Any: ...
 
 
 # ---------------------------------------------------------------- SQL
@@ -304,24 +305,30 @@ class SearchStore:
     ) -> SearchResult:
         with self.conn.transaction():
             c = self.conn
-            c.execute(ENSURE_CONVERSATION_SQL, {"conversation_id": conversation_id})
-            c.execute(LOCK_CONVERSATION_SQL, {"conversation_id": conversation_id})
-            rows = c.execute(CANDIDATES_SQL, {"forms": list(item_forms(asked))}).fetchall()
+            # Pipelined: one network round trip for the three statements (#186). An
+            # error in any of them is raised when the block exits.
+            with c.pipeline():
+                c.execute(ENSURE_CONVERSATION_SQL, {"conversation_id": conversation_id})
+                c.execute(LOCK_CONVERSATION_SQL, {"conversation_id": conversation_id})
+                found = c.execute(CANDIDATES_SQL, {"forms": list(item_forms(asked))})
+            rows = found.fetchall()
             ranked = rank((_candidate(r) for r in rows), attributes)
             order = [x.view.sighting_id for x in ranked]
             views = {x.view.sighting_id: x.view for x in ranked}
             offer = next_offer(order, [], views)
-            c.execute(DEACTIVATE_SQL, {"conversation_id": conversation_id})
-            search_id = c.execute(
-                INSERT_SEARCH_SQL,
-                {
-                    "conversation_id": conversation_id,
-                    "item": asked,
-                    "attributes": list(attributes),
-                    "candidate_ids": order,
-                    "offered_ids": [offer.sighting_id] if offer.sighting_id else [],
-                },
-            ).fetchone()[0]
+            with c.pipeline():  # one round trip; a UniqueViolation is raised at exit
+                c.execute(DEACTIVATE_SQL, {"conversation_id": conversation_id})
+                inserted = c.execute(
+                    INSERT_SEARCH_SQL,
+                    {
+                        "conversation_id": conversation_id,
+                        "item": asked,
+                        "attributes": list(attributes),
+                        "candidate_ids": order,
+                        "offered_ids": [offer.sighting_id] if offer.sighting_id else [],
+                    },
+                )
+            search_id = inserted.fetchone()[0]
         if offer.sighting_id is None:
             return SearchResult("no_match", search_id=search_id, item=asked)
         return SearchResult("answered", views[offer.sighting_id], offer.has_more, search_id, asked)
@@ -332,8 +339,10 @@ class SearchStore:
             with self.conn.transaction():
                 c = self.conn
                 # Same lock as find_item, so a reject never interleaves with a replacement.
-                c.execute(LOCK_CONVERSATION_SQL, {"conversation_id": conversation_id})
-                row = c.execute(ACTIVE_SEARCH_SQL, {"conversation_id": conversation_id}).fetchone()
+                with c.pipeline():  # one round trip for both (#186)
+                    c.execute(LOCK_CONVERSATION_SQL, {"conversation_id": conversation_id})
+                    active = c.execute(ACTIVE_SEARCH_SQL, {"conversation_id": conversation_id})
+                row = active.fetchone()
                 if row is None:
                     return SearchResult("needs_item")
                 search_id, item, _attributes, candidate_ids, offered_ids = row

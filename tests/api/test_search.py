@@ -4,6 +4,7 @@ Offline: pure ranking/continuation logic, a scripted fake connection for the sto
 and the store's SQL parsed with pglast and checked against db/migrations. No database.
 """
 
+import contextlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -204,6 +205,9 @@ class FakeConn:
 
     def transaction(self) -> FakeTx:
         return FakeTx(self)
+
+    def pipeline(self):  # psycopg pipeline mode: same results, fewer round trips (#186)
+        return contextlib.nullcontext()
 
     def _row(self, c: S.Candidate) -> tuple:
         v = c.view
