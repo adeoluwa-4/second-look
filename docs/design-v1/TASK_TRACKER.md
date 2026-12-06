@@ -136,7 +136,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4 |
 | M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | NOT_STARTED | Each row of §11 has a passing test or a documented manual check | tests/integration/ | | |
-| M3-INT-04 | Privacy audit: no image/audio bytes in DB, logs or server disk | INT | P0 | M3-ALL-02 | IN_REVIEW | Audit script and result recorded | scripts/privacy_audit.py | | Issue #110. Script, offline result and .gitignore fix in docs/design-v1/PRIVACY_AUDIT.md; live run (--live, --run-tests) after M3-ALL-02 |
+| M3-INT-04 | Privacy audit: no image/audio bytes in DB, logs or server disk | INT | P0 | M3-ALL-02 | IN_REVIEW | Audit script and result recorded | scripts/privacy_audit.py | #118 | Issue #110. Script, offline result and .gitignore fix in docs/design-v1/PRIVACY_AUDIT.md; live run (--live, --run-tests) after M3-ALL-02 |
 
 ### M4 — Validation and refinement
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
