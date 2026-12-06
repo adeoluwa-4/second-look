@@ -27,7 +27,7 @@ Last updated: 2026-12-06 (docs consistency pass: Integration rows match merged P
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
-| Vision | 11 | 7 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
+| Vision | 11 | 7 | M2-VIS-04 GPU run (#58), then M2-VIS-05 real-model proof run (#59, #138) |
 | Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
 | Integration | 30 | 21 | M2-INT-02 intake (#79) and M2-INT-04 write path (#102) merged; M2-INT-07 app capture (#72 merged) awaits the phone check; then M3-INT-01 live vision swap |
 | Shared (ALL) | 8 | 2 | C3 typed recall E2E (M3-ALL-01) |
@@ -119,7 +119,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | COMPLETED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | #83 | Merged c4f26d6 (#83); issue #63 closed. Issue #63. Branch integration/rooms-routes; in-memory store until the Postgres store; multipart field `images`; mock embeds once #75 merges |
+| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | COMPLETED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | #83 | Merged c4f26d6 (#83); issue #63 closed. Issue #63. Branch integration/rooms-routes; multipart field `images`; mock embeds once #75 merges. Postgres room store (vectors and `refs_version` in one transaction): #125, PR #129 |
 | M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | COMPLETED | Duplicate → `already_received`; closed session → 409; future time rejected | backend/secondlook_api/sessions.py, intake.py | #79 | Merged (#79). Issue #64. Branch integration/intake (targets main; #78 merged); in-memory session store until M2-INT-04; screening stand-in until #73 |
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | COMPLETED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | #78 | Issue #65. Branch integration/queue, stacked on #76. In-flight cap 2 and worker deadline 60 s (Ade, #65). Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | COMPLETED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/secondlook_api/store/, worker.py | #102 | Merged (#102). Issue #66. Branch integration/write-path (base main since #79 merged); Postgres stores when DATABASE_URL is set; live test tests/db/test_write_path_live.py |

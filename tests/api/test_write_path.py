@@ -528,3 +528,95 @@ def test_storage_down_on_intake_is_503() -> None:
     app.state.session_store = Down()
     r = TestClient(app).post(f"{API_PREFIX}/vision/sessions", headers=AUTH)
     assert r.status_code == 503 and r.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
+
+
+# ------------------------------------------- room deleted during analysis (Yosief, #129)
+
+
+def test_clear_missing_rooms_keeps_live_and_unknown_rooms() -> None:
+    gone = uuid4()
+    tentative = VisionSighting(item="ring", room_id=gone, room_tentative=True, location="sink")
+    out = writes_sql.clear_missing_rooms(
+        [vs(room=LIVING), vs(item="wallet", room=None), vs(item="mug", room=gone), tentative],
+        {LIVING},
+    )
+    assert [(s.item, s.room_id, s.room_tentative) for s in out] == [
+        ("keys", LIVING, False),
+        ("wallet", None, False),
+        ("mug", None, False),
+        ("ring", None, False),
+    ]
+
+
+def test_memory_store_keeps_sightings_of_a_room_deleted_mid_analysis() -> None:
+    live = {LIVING}
+    s = Scene()
+    s.writes = MemoryWriteStore(s.sessions, room_ids=lambda: live)
+    f = s.frame(0)
+    # KITCHEN was deleted after the worker matched against it.
+    assert s.writes.record_analysis(
+        analysis(f, vs(room=KITCHEN), vs(item="wallet", room=None), vs(item="mug")), 5
+    )
+    assert s.sessions.get_frame(f.frame_id).status == "completed"
+    got = {r.item: (r.room_id, r.room_tentative) for r in s.writes.sightings.values()}
+    assert got == {"keys": (None, False), "wallet": (None, False), "mug": (LIVING, False)}
+
+
+class ScriptedConn:
+    """Answers the write transaction's reads: frame running, only ``live`` rooms exist."""
+
+    def __init__(self, live) -> None:
+        self.live, self.calls, self._rows = set(live), [], []
+
+    def transaction(self):
+        import contextlib
+
+        return contextlib.nullcontext()
+
+    def execute(self, query, params=None):
+        self.calls.append((query, params))
+        if query == writes_sql.LOCK_FRAME_SQL:
+            self._rows = [("running",)]
+        elif query == writes_sql.LOCK_ROOMS_SQL:
+            self._rows = [(r,) for r in params["room_ids"] if r in self.live]
+        else:
+            self._rows = []
+        return self
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+def test_pg_store_locks_named_rooms_and_nulls_a_deleted_one() -> None:
+    conn = ScriptedConn(live={LIVING})
+    f = Scene().frame(0)
+    a = analysis(f, vs(room=KITCHEN), vs(item="wallet", room=None), vs(item="mug"))
+    assert PgWriteStore(FakePg(conn)).record_analysis(a, 5) is True
+    queries = [q for q, _ in conn.calls]
+    lock = queries.index(writes_sql.LOCK_ROOMS_SQL)
+    assert queries[0] == writes_sql.LOCK_FRAME_SQL and lock < queries.index(
+        writes_sql.INSERT_SIGHTING_SQL
+    )
+    assert sorted(conn.calls[lock][1]["room_ids"], key=str) == sorted([KITCHEN, LIVING], key=str)
+    inserted = {
+        p["item"]: (p["room_id"], p["room_tentative"])
+        for q, p in conn.calls
+        if q == writes_sql.INSERT_SIGHTING_SQL
+    }
+    assert inserted == {"keys": (None, False), "wallet": (None, False), "mug": (LIVING, False)}
+    assert queries[-1] == writes_sql.COMPLETE_FRAME_SQL
+
+
+def test_pg_store_skips_the_room_lock_when_no_room_is_named() -> None:
+    conn = ScriptedConn(live=set())
+    f = Scene().frame(0)
+    assert PgWriteStore(FakePg(conn)).record_analysis(analysis(f, vs(room=None)), 5)
+    assert writes_sql.LOCK_ROOMS_SQL not in [q for q, _ in conn.calls]
+
+
+def test_app_memory_write_store_checks_the_room_store() -> None:
+    app = create_app(load_settings(demo_token=TOKEN))
+    assert app.state.write_store.room_ids == app.state.room_store.room_ids
