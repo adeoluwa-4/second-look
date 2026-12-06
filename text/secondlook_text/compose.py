@@ -14,6 +14,13 @@ STILL_PROCESSING = "I'm still processing some recent views."
 STORAGE_UNAVAILABLE = "I couldn't check the last sighting right now."
 UNSUPPORTED = "Sorry, I can't recognize people yet."
 ASK_WHICH_ITEM = "Which item are you looking for?"
+NO_MORE_MATCHES = "I don't have another match."
+
+
+def _the(name: str) -> str:
+    """Put "the" before a name, unless it already starts with it ("the kitchen" stays as is)."""
+    name = name.strip()
+    return name if name.lower().startswith("the ") else f"the {name}"
 
 
 def _clock(dt: datetime) -> str:
@@ -70,27 +77,36 @@ def compose_answer(
     still_processing: bool,
     *,
     item: str | None = None,
+    exhausted: bool = False,
 ) -> str:
     """One sentence for the phone to show and speak unchanged (FR-11, §11).
 
     ``item`` (keyword only, not yet in §7.4) names the item for ``no_match`` and the
     suggested item for ``needs_clarification``; without it the sentence stays generic.
+
+    ``exhausted`` (keyword only) is for ``no_match`` after "Those aren't mine" when the active
+    search has no further distinct match (§7.7): the answer is ``NO_MORE_MATCHES``. It is an
+    error with any other outcome.
     """
+    if exhausted and outcome != "no_match":
+        raise ValueError("exhausted applies to a no_match outcome only")
     suffix = f" {STILL_PROCESSING}" if still_processing else ""
     if outcome == "answered":
         if view is None:
             raise ValueError("an answered outcome needs a SightingView")
         where = view.location
         if view.room_name and view.room_tentative:
-            where += f", probably in the {view.room_name},"
+            where += f", probably in {_the(view.room_name)},"
         elif view.room_name:
-            where += f" in the {view.room_name}"
+            where += f" in {_the(view.room_name)}"
         return f"I last saw the {_thing(view)} {where} {_when(view.seen_at, tz, now)}.{suffix}"
     if outcome == "no_match":
-        named = f"the {item}" if item else "that"
+        if exhausted:
+            return f"{NO_MORE_MATCHES}{suffix}"
+        named = _the(item) if item else "that"
         return f"I haven't seen {named} yet.{suffix}"
     if outcome == "needs_clarification":
-        return f"Do you mean the {item}?" if item else ASK_WHICH_ITEM
+        return f"Do you mean {_the(item)}?" if item else ASK_WHICH_ITEM
     if outcome == "storage_unavailable":
         return STORAGE_UNAVAILABLE
     return UNSUPPORTED
