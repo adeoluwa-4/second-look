@@ -17,7 +17,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 9 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 4 | 6 | 0 | — |
+| M2 Independent development | 20 | 4 | 8 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -99,7 +99,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 |---|---|---|---|---|---|---|---|---|---|
 | M2-VIS-01 | Screening: sharpness, whole + regional change, near-duplicate grouping, fixed 10 s anchor | VIS | P0 | C1 | IN_REVIEW | Unit tests: extra views never move the anchor; duplicates dropped; regional change detected | vision/secondlook_vision/screening.py, tests/vision/ | | Issue #55. Threshold tuning in M2-VIS-06 |
 | M2-VIS-02 | Room embedding + matcher (cosine, margin over next different room, smoothing, unknown) | VIS | P0 | C1 | IN_REVIEW | Tests on stored vectors: return visit matches; ambiguous → unknown | vision/secondlook_vision/rooms.py | | Issue #56. Stored-vector tests pass. Calibration in #60. |
-| M2-VIS-03 | Qwen3-VL description: prompt, guided JSON, normalization → FrameAnalysis | VIS | P0 | C2 | NOT_STARTED | Output validates; failure ≠ empty; unsupported room/location → null | vision/secondlook_vision/describe.py, normalize.py, prompts/ | | |
+| M2-VIS-03 | Qwen3-VL description: prompt, guided JSON, normalization → FrameAnalysis | VIS | P0 | C2 | IN_REVIEW | Output validates; failure ≠ empty; unsupported room/location → null | vision/secondlook_vision/describe.py, normalize.py, prompts/ | | Issue #57. Mocked guided JSON and normalization. Worker wiring in #58. |
 | M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | NOT_STARTED | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | | Blocked by B2 |
 | M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | NOT_STARTED | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | | Photos stay local; Images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
 | M2-VIS-06 | Decide O5: thresholds, reference counts, refresh limits, queue depth/expiry | VIS | P0 | M2-VIS-02 | IN_REVIEW | Values recorded in MASTER_SPEC | docs/design-v1/MASTER_SPEC.md | | Issue #60. Starting settings in MASTER_SPEC §6.1, including M2-INT-03 queue policy. Phone, DINOv2, and cap calibration pending. |

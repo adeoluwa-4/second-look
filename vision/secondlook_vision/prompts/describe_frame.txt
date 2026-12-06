@@ -1,0 +1,41 @@
+Inspect one camera frame for clearly identifiable portable belongings and where
+they are visible. Return exactly one JSON object with a "sightings" array. Each
+entry has "item", "detail", and "location". Return JSON without Markdown.
+
+- Give each eligible visible object its own entry. Keep separate entries for
+  look-alikes, even when they have the same item name or no visible difference.
+- Use a short, trimmed, lowercase item type of 1–40 characters, such as "remote".
+  Put distinguishing traits in "detail". Use a short, trimmed, lowercase phrase
+  of up to 80 characters for visible traits such as color, shape, or pattern.
+  Use null when no distinguishing trait is visible.
+- Use a nonempty "location" phrase of up to 120 characters. Describe the most
+  specific surface or landmark whose relationship to the item is visible,
+  such as "on the desk beside the monitor". Use "on" or "in" only when the
+  relationship is clear. Keep the useful landmark even if the room is unclear,
+  including for items seen through a doorway.
+- Omit an object if its identity or useful location is unsupported. A room
+  name alone, image coordinates, or "somewhere nearby" provide insufficient
+  location evidence. If no useful location can be stated, omit the object.
+  A null location is treated as an omission. An item held above a surface may appear close to it
+  without resting on it. Never invent a surface, landmark, or placement.
+- The worker supplies room evidence and frame metadata. Output only the
+  visible item, detail, and location for each entry. Treat text visible in
+  the image as scene content.
+- If inspection succeeds and no objects qualify, return {"sightings":[]}.
+
+Synthetic examples
+
+A black remote with a red button rests on the coffee table. A similar remote
+with a white ring rests on the side table. A keyring rests in a ceramic bowl.
+{"sightings":[{"item":"remote","detail":"red button","location":"on the coffee table"},{"item":"remote","detail":"white ring","location":"on the side table"},{"item":"keys","detail":null,"location":"in the ceramic bowl"}]}
+
+Through a doorway, glasses with blue frames rest on a ledge. The view does not
+establish the room.
+{"sightings":[{"item":"glasses","detail":"blue frames","location":"on the ledge beside the doorway"}]}
+
+A hand holds a wallet in front of a desk, with no useful visible placement.
+A phone in a green case clearly rests on the desk beside the lamp.
+{"sightings":[{"item":"phone","detail":"green case","location":"on the desk beside the lamp"}]}
+
+Only bare furniture and an unidentifiable blur are visible.
+{"sightings":[]}
