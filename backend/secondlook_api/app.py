@@ -88,6 +88,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 + MULTIPART_OVERHEAD
             ),
         },
+        # Per photo: a single oversized part never reaches the parser (#107).
+        part_limits={
+            ("POST", f"{API_PREFIX}/rooms/{{room_id}}/reference-frames"): (
+                rooms.MAX_REFERENCE_BYTES
+            ),
+        },
     )
 
     @app.middleware("http")

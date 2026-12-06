@@ -15,7 +15,7 @@ else:
 import starlette.formparsers as starlette_formparsers
 from fastapi.testclient import TestClient
 from secondlook_api.app import API_PREFIX, create_app
-from secondlook_api.body_limit import BodyLimit
+from secondlook_api.body_limit import BodyLimit, _largest_part
 from secondlook_api.routes.rooms import MAX_REFERENCE_BATCH, MAX_REFERENCE_BYTES
 from secondlook_shared.config import load_settings
 from secondlook_shared.contracts import Room
@@ -325,3 +325,44 @@ def test_body_cap_applies_only_to_upload_routes() -> None:
     assert limit._limit_for("POST", "/api/v1/rooms/a/b/reference-frames") is None
     assert limit._limit_for("POST", "/api/v1/rooms/abc/reference-frames/x") is None
     assert limit._limit_for("POST", "/api/v1/rooms") is None
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_one_oversized_photo_under_the_total_cap_is_413_without_spooling(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, chunked: bool
+) -> None:
+    # Yosief on #107: a 2 MB part inside a body under the total cap rolled over to disk.
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    small = JPEG + b"a"
+    big = JPEG[:4] + b"x" * (2 * 1024 * 1024)
+    body, headers = _multipart([small, big, small])
+    step = 256 * 1024
+    content = (body[i : i + step] for i in range(0, len(body), step)) if chunked else body
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=content, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert spy.created == 0 and spy.rolled == 0
+    assert client.get(url("/rooms"), headers=AUTH).json()[0]["reference_count"] == 0
+
+
+def test_photo_one_byte_over_300kb_is_413_before_parsing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    body, headers = _multipart([JPEG[:4] + b"x" * (MAX_REFERENCE_BYTES - 3)])
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=body, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert spy.created == 0
+
+
+def test_largest_part_measures_each_part() -> None:
+    body, headers = _multipart([b"a" * 10, b"b" * 25, b"c"])
+    ctype = headers["Content-Type"].encode()
+    assert _largest_part(body, ctype) == 25
+    assert _largest_part(body, b"application/json") == 0
+    assert _largest_part(b"", ctype) == 0

@@ -11,9 +11,9 @@ body of a limited route into memory, up to its limit, before the app sees it:
 - a body within the limit is replayed to the app. A frame body is smaller than
   Starlette's 1 MB spool size, so it is never written to disk. A reference batch
   (20 photos of at most 300 KB) can be larger in total, but Starlette spools per
-  part, so a valid photo (at most 300 KB) also stays in memory; only a single part
-  over 1 MB inside an otherwise allowed batch could still roll over before the
-  route rejects it with 413.
+  part, so the route also gets a per-part cap: the buffered body is split on its
+  boundary and any part over the cap is rejected with 413 before parsing. No part
+  that reaches the parser can pass 1 MB.
 
 The route's own check (300 KB for the image part) still applies.
 """
@@ -46,27 +46,44 @@ def _path_pattern(template: str) -> re.Pattern[str]:
 
 class BodyLimit:
     """Caps the request body of the given (method, path template) pairs, in bytes. A
-    template may hold ``{param}`` segments, as in the route paths."""
+    template may hold ``{param}`` segments, as in the route paths.
 
-    def __init__(self, app: ASGIApp, limits: dict[tuple[str, str], int]) -> None:
+    ``part_limits`` (same keys) also caps each multipart part of a buffered body, so a
+    route whose total cap is above Starlette's 1 MB spool size still never has a part
+    written to disk.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        limits: dict[tuple[str, str], int],
+        part_limits: dict[tuple[str, str], int] | None = None,
+    ) -> None:
         self.app = app
+        parts = part_limits or {}
         self.limits = [
-            (method, _path_pattern(template), limit) for (method, template), limit in limits.items()
+            (method, _path_pattern(template), limit, parts.get((method, template)))
+            for (method, template), limit in limits.items()
         ]
 
-    def _limit_for(self, method: str, path: str) -> int | None:
-        for m, pattern, limit in self.limits:
+    def _limits_for(self, method: str, path: str) -> tuple[int, int | None] | None:
+        for m, pattern, limit, part_limit in self.limits:
             if m == method and pattern.match(path):
-                return limit
+                return limit, part_limit
         return None
 
+    def _limit_for(self, method: str, path: str) -> int | None:
+        found = self._limits_for(method, path)
+        return found[0] if found else None
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        limit = None
+        found = None
         if scope["type"] == "http":
-            limit = self._limit_for(scope["method"], scope["path"])
-        if limit is None:
+            found = self._limits_for(scope["method"], scope["path"])
+        if found is None:
             await self.app(scope, receive, send)
             return
+        limit, part_limit = found
 
         declared = _content_length(scope)
         if declared is not None and declared > limit:
@@ -90,6 +107,12 @@ class BodyLimit:
                 break
         body = b"".join(chunks)
         chunks.clear()
+        if (
+            part_limit is not None
+            and _largest_part(body, _header(scope, b"content-type")) > part_limit
+        ):
+            await self._reject(scope, receive, send)
+            return
         await self.app(scope, _replay([{"type": "http.request", "body": body}], receive), send)
 
     @staticmethod
@@ -100,14 +123,42 @@ class BodyLimit:
         await response(scope, receive, send)
 
 
-def _content_length(scope: Scope) -> int | None:
+def _header(scope: Scope, wanted: bytes) -> bytes | None:
     for name, value in scope.get("headers", []):
-        if name == b"content-length":
-            try:
-                return int(value)
-            except ValueError:
-                return None
+        if name == wanted:
+            return value
     return None
+
+
+def _content_length(scope: Scope) -> int | None:
+    value = _header(scope, b"content-length")
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
+CRLF = b"\r\n"
+_BOUNDARY = re.compile(rb'boundary="?([^";]+)"?', re.IGNORECASE)
+
+
+def _largest_part(body: bytes, content_type: bytes | None) -> int:
+    """Size of the largest part of a buffered multipart body, split on the same
+    ``CRLF--boundary`` delimiter the parser uses. 0 when it is not multipart; the parser
+    then rejects or handles the body as before."""
+    match = _BOUNDARY.search(content_type or b"")
+    if match is None or b"multipart/" not in (content_type or b"").lower():
+        return 0
+    largest = 0
+    for segment in (CRLF + body).split(CRLF + b"--" + match.group(1))[1:]:
+        if segment.startswith(b"--"):  # closing delimiter
+            break
+        header_end = segment.find(CRLF + CRLF)
+        if header_end != -1:
+            largest = max(largest, len(segment) - header_end - 4)
+    return largest
 
 
 def _replay(messages: list[Message], upstream: Receive) -> Receive:
