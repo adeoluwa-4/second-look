@@ -363,8 +363,7 @@ def test_queue_settings_defaults_and_validation(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("WORKER_TIMEOUT_S", "0")
     with pytest.raises(SettingsError, match="WORKER_TIMEOUT_S"):
         load_settings()
-    monkeypatch.delenv("QUEUE_MAX_IN_FLIGHT")
-    monkeypatch.delenv("WORKER_TIMEOUT_S")
+    monkeypatch.setenv("WORKER_TIMEOUT_S", "60")
 
     monkeypatch.setenv("QUEUE_FULL_POLICY", "drop_new")
     monkeypatch.setenv("QUEUE_MAX_DEPTH", "4")
