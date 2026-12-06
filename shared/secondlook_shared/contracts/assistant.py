@@ -1,9 +1,8 @@
 """Question request, answer response and sighting view (MASTER_SPEC §7.2, §7.3)."""
 
 from typing import Literal
-from uuid import UUID
 
-from pydantic import AwareDatetime, Field
+from pydantic import UUID4, AwareDatetime, Field
 
 from ._base import (
     ANSWER_MAX_LENGTH,
@@ -27,7 +26,7 @@ Outcome = Literal[
 class SightingView(ContractModel):
     """backend → ``text.compose_answer``, and ``GET /observations``."""
 
-    sighting_id: UUID
+    sighting_id: UUID4
     item: ItemName
     detail: str | None = Field(min_length=1, max_length=DETAIL_MAX_LENGTH)
     room_name: str | None = Field(min_length=1, max_length=ROOM_NAME_MAX_LENGTH)
@@ -42,18 +41,18 @@ class QueryText(ContractModel):
 
     text: str = Field(min_length=1, max_length=QUERY_TEXT_MAX_LENGTH)
     input_mode: Literal["native_text", "typed"]
-    conversation_id: UUID | None = None
+    conversation_id: UUID4 | None = None
 
 
 class Source(ContractModel):
     type: Literal["sighting"]
-    id: UUID
+    id: UUID4
     seen_at: AwareDatetime
 
 
 class AssistantResponse(ContractModel):
-    request_id: UUID
-    conversation_id: UUID
+    request_id: UUID4
+    conversation_id: UUID4
     transcript: str = Field(max_length=TRANSCRIPT_MAX_LENGTH)
     input_mode: Literal["native_text", "whisper_audio", "typed"]
     outcome: Outcome

@@ -1,7 +1,7 @@
 """Text contracts: transcription and question parsing (MASTER_SPEC §7.3, §7.5, §7.7)."""
 
 from collections.abc import Iterable
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
@@ -39,12 +39,15 @@ class ParsedQuestion(ContractModel):
     suggested_item: ItemName | None = None  # never searched until reply = "yes"
     parser: Literal["llm", "rules"]
 
-    @model_validator(mode="after")
-    def _drop_suggestion_when_item_named(self) -> "ParsedQuestion":
-        # §7.5: kept only when item is null, else dropped (not an error).
-        if self.item is not None and self.suggested_item is not None:
-            self.suggested_item = None
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_suggestion_when_item_named(cls, data: Any) -> Any:
+        # §7.5: kept only when item is null, else dropped (not an error). Dropped before field
+        # validation, so a blank or over-long suggestion next to a named item cannot reject an
+        # otherwise valid parse (PR #41 review, Vision).
+        if isinstance(data, dict) and data.get("item") is not None and "suggested_item" in data:
+            data = {k: v for k, v in data.items() if k != "suggested_item"}
+        return data
 
 
 def apply_known_items(parsed: ParsedQuestion, known_items: Iterable[str]) -> ParsedQuestion:
