@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     queue_max_depth: int = Field(default=10, ge=1)  # about one minute of work at 10 calls/min
     queue_expiry_s: float = Field(default=90.0, gt=0)  # seconds a frame may wait in the queue
     queue_full_policy: QueueFullPolicy = "drop_oldest"
+    # Worker calls running at once; checked before a token is taken, so a stuck worker
+    # cannot pile up tasks and image bytes.
+    queue_max_in_flight: int = Field(default=2, ge=1)
+    # Deadline for one worker call; a call that runs longer is cancelled and recorded as
+    # failed. Warm calls take about 3.4 s (#44); a cold start (90-100 s) fails its first
+    # frames, which are disposable. Also the shutdown grace period.
+    worker_timeout_s: float = Field(default=60.0, gt=0)
 
     @field_validator(*_PROVIDER_FIELDS, mode="before")
     @classmethod
