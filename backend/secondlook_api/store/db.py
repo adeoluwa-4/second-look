@@ -9,6 +9,11 @@ One connection behind a lock is enough for one household and one phone (§6.3); 
 can replace it without changing callers. ``prepare_threshold=None`` keeps it working
 behind a transaction pooler (Supabase port 6543).
 
+Each ``stores()`` block is **one transaction**: the search, the pending item and the
+``messages`` row of one exchange commit together or not at all (the stores' own
+transactions become savepoints inside it). A failure rolls everything back, so a retry
+starts from the same state.
+
 Bounded under the phone's 15 s timeout (Ade on #95): a request waits at most
 ``LOCK_WAIT_S`` for the connection, and a watchdog cancels its queries after
 ``QUERY_BUDGET_S`` (a client-side cancel request, which also works through the pooler,
@@ -76,7 +81,10 @@ class Database:
             watchdog.daemon = True
             watchdog.start()
             try:
-                yield SearchStore(conn), PgConversationStore(conn)
+                with conn.transaction():
+                    yield SearchStore(conn), PgConversationStore(conn)
+            except (OSError, psycopg.Error) as exc:  # BEGIN, COMMIT or ROLLBACK failed
+                raise StorageUnavailable(type(exc).__name__) from exc
             finally:
                 watchdog.cancel()
         finally:
