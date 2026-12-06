@@ -79,6 +79,16 @@ def test_unknown_room_keeps_supported_landmark():
         "[0.4, 0.5]",
         "Kitchen",
         "in the living room",
+        "living-room",
+        "in the dining-room",
+        "in hand",
+        "in a person's left hand",
+        "in someone’s hand",
+        "held in hand",
+        "held in a hand",
+        "being held",
+        "held by someone",
+        "carried",
         "In the Kitchen.",
         "the bedroom",
         "in hallway",
@@ -110,12 +120,14 @@ def test_mixed_reply_keeps_only_the_useful_placement():
     assert [(s.item, s.location) for s in result.sightings] == [("mug", "on the desk")]
 
 
-def test_placement_naming_a_room_is_kept():
-    result = analyze(
-        response({"item": "mug", "detail": None, "location": "on the kitchen counter"})
-    )
+@pytest.mark.parametrize(
+    "location",
+    ["on the kitchen counter", "on the hand towel", "beside the hand soap", "on the counter"],
+)
+def test_useful_placement_is_kept(location):
+    result = analyze(response({"item": "mug", "detail": None, "location": location}))
 
-    assert [s.location for s in result.sightings] == ["on the kitchen counter"]
+    assert [s.location for s in result.sightings] == [location]
 
 
 @pytest.mark.parametrize(
@@ -245,9 +257,10 @@ def test_every_entry_malformed_is_a_failure(raw):
     assert result.error == "invalid vision model output"
 
 
-def test_well_formed_entries_without_a_useful_location_still_complete_empty(caplog):
+@pytest.mark.parametrize("location", ["Kitchen", "held in hand"])
+def test_well_formed_entries_without_a_useful_location_still_complete_empty(caplog, location):
     with caplog.at_level(logging.INFO, logger="secondlook_vision.describe"):
-        result = analyze(response({**GOOD, "location": "Kitchen"}, {**GOOD, "location": None}))
+        result = analyze(response({**GOOD, "location": location}, {**GOOD, "location": None}))
 
     assert result.status == "completed"
     assert result.error is None
