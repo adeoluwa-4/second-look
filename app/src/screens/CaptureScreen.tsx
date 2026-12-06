@@ -17,6 +17,7 @@ import {
   uploadThenDiscard,
   uuidV4,
 } from '../camera/uploadPolicy';
+import type { ScreenProps } from '../navigation';
 import { Body, Button, Screen } from './ui';
 
 /** What happened to each frame on the phone: a 202 intake status, or a phone-side outcome. */
@@ -50,7 +51,7 @@ function describeError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export default function CaptureScreen() {
+export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
@@ -223,6 +224,9 @@ export default function CaptureScreen() {
 
       {phase === 'idle' && <Button label="Start capture" onPress={() => void start()} disabled={!ready} />}
       {phase === 'capturing' && <Button label="Stop capture" onPress={() => void stop()} />}
+      {/* Ask is pushed on top of Capture, so this screen stays mounted and the session keeps
+          running while the person asks (VOICE_AUDIO §2; checked on a phone in M4-ALL-01). */}
+      <Button label="Ask" onPress={() => navigation.navigate('Ask')} />
 
       {error && <Body>{error}</Body>}
 
