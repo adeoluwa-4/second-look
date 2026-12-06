@@ -291,6 +291,12 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr("secondlook_vision.rooms.DinoV2Embedder", FakeEmbedder)
     monkeypatch.setattr("secondlook_vision.qwen_client.QwenClient", FakeQwen)
+    # load() sets up container logging (#172); record the call instead of changing the
+    # test session's logging.
+    logging_setups: list[tuple] = []
+    monkeypatch.setattr(
+        "secondlook_vision.logs.configure_logging", lambda *a: logging_setups.append(a)
+    )
     refs = types.SimpleNamespace(version=4)
     monkeypatch.setattr(
         "secondlook_vision.references.PostgresReferenceSource",
@@ -303,6 +309,7 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
     worker = getattr(module, module.CLASS_NAME)()
     worker.load()
     worker.fake_refs = refs
+    worker.logging_setups = logging_setups
     return worker
 
 
@@ -316,6 +323,10 @@ def test_stub_returns_a_contract_valid_analysis(scaffold, image) -> None:
         NOW,
         4,
     )
+
+
+def test_load_sets_up_container_logging_once(scaffold) -> None:
+    assert scaffold.logging_setups == [()]
 
 
 def test_stub_never_rolls_back_refs_version(scaffold) -> None:
