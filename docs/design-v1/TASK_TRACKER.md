@@ -16,8 +16,8 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 11 | 7 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 3 | 1 | 0 | — |
+| M1 Shared foundations | 11 | 7 | 3 | 0 | C2 not reached |
+| M2 Independent development | 20 | 3 | 4 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -83,7 +83,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 |---|---|---|---|---|---|---|---|---|---|
 | M1-INT-01 | Contracts package v0.2.0 (MASTER_SPEC §7.3; 0.2.0 adds `ParsedQuestion.suggested_item`, #8) with valid/invalid unit tests | INT | P0 | M0-ALL-01, M0-INT-01 | COMPLETED | All models import; tests cover each field rule | shared/secondlook_shared/contracts/, tests/contracts/ | #41 | Issue #29 |
 | M1-INT-02 | Settings + provider selection (`*_PROVIDER=mock|modal`) | INT | P0 | M1-INT-01 | COMPLETED | Switching env var swaps implementation with no code change; tested | shared/secondlook_shared/config.py, backend/secondlook_api/providers.py | #53 | Issue #30 |
-| M1-INT-03 | DB migration v1 + test-DB approach (O10) | INT | P0 | M1-INT-01 | NOT_STARTED | Migration applies twice cleanly to a fresh test schema; tables mirror contracts; no image/audio columns | db/migrations/0001_init.sql, scripts/reset.py | | Supabase project `aobiysdymkjzjsjjeyqo` exists, empty |
+| M1-INT-03 | DB migration v1 + test-DB approach (O10) | INT | P0 | M1-INT-01 | IN_REVIEW | Migration applies twice cleanly to a fresh test schema; tables mirror contracts; no image/audio columns | db/migrations/0001_init.sql, scripts/db_migrate.py, scripts/reset.py, tests/db/ | #77 | Issue #31. `test` migrated twice; `public` pending |
 | M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | IN_REVIEW | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | #76 | Issue #32. Deploy pending the second-look-demo secret |
 | M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | IN_REVIEW | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33 |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | #70 | Issue #34. O4 closed at C1 |
@@ -97,8 +97,8 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Vision
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-VIS-01 | Screening: sharpness, whole + regional change, near-duplicate grouping, fixed 10 s anchor | VIS | P0 | C1 | NOT_STARTED | Unit tests: extra views never move the anchor; duplicates dropped; regional change detected | vision/secondlook_vision/screening.py, tests/vision/ | | |
-| M2-VIS-02 | Room embedding + matcher (cosine, margin over next different room, smoothing, unknown) | VIS | P0 | C1 | NOT_STARTED | Tests on stored vectors: return visit matches; ambiguous → unknown | vision/secondlook_vision/rooms.py | | |
+| M2-VIS-01 | Screening: sharpness, whole + regional change, near-duplicate grouping, fixed 10 s anchor | VIS | P0 | C1 | IN_REVIEW | Unit tests: extra views never move the anchor; duplicates dropped; regional change detected | vision/secondlook_vision/screening.py, tests/vision/ | | Issue #55. Threshold tuning in M2-VIS-06 |
+| M2-VIS-02 | Room embedding + matcher (cosine, margin over next different room, smoothing, unknown) | VIS | P0 | C1 | IN_REVIEW | Tests on stored vectors: return visit matches; ambiguous → unknown | vision/secondlook_vision/rooms.py | | Issue #56. Stored-vector tests pass. Calibration in #60. |
 | M2-VIS-03 | Qwen3-VL description: prompt, guided JSON, normalization → FrameAnalysis | VIS | P0 | C2 | NOT_STARTED | Output validates; failure ≠ empty; unsupported room/location → null | vision/secondlook_vision/describe.py, normalize.py, prompts/ | | |
 | M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | NOT_STARTED | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | | Blocked by B2 |
 | M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | NOT_STARTED | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | | Photos stay local; Images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
@@ -111,7 +111,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | COMPLETED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | #71 | Issue #61. parse.py + prompts/parse_question.txt, tested against a stand-in model; the timeout comes from the backend's PARSER_TIMEOUT_S setting (#50, agreed on #53); real-model check now possible (#44 merged) |
 | M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | COMPLETED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
-| M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Revised by PR #21 |
+| M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | IN_PROGRESS | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Issue #62. Expo Go demo-phone check pending. |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |
 
 #### Integration
@@ -123,7 +123,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | NOT_STARTED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/.../store/ | | |
 | M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | NOT_STARTED | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/.../store/search.py | | Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
 | M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | NOT_STARTED | Typed and audio paths return identical `answer`; each outcome tested | backend/.../routes/assistant.py | | |
-| M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | NOT_STARTED | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | | |
+| M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | IN_REVIEW | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | #72 | Issue #68. Branch integration/app-capture; fake API client; phone check pending |
 | M2-INT-08 | Seed and reset scripts | INT | P1 | M1-INT-03 | NOT_STARTED | Seed creates demo rooms and sightings; reset clears session data | scripts/seed.py, scripts/reset.py | | |
 
 ### M3 — Component integration
