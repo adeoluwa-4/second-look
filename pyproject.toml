@@ -24,6 +24,7 @@ api = [
     "fastapi==0.165.2",
     "uvicorn[standard]==0.55.0",
     "psycopg[binary]==3.3.9",
+    "python-multipart==0.0.34",  # multipart frame and reference uploads (§7.2 #6, #11)
 ]
 # Frame screening on CPU (Vision). GPU libraries (vllm, torch, faster-whisper)
 # live only in the Modal image, infra/images.py (M1-INT-07).
