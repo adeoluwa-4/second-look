@@ -21,13 +21,13 @@ from .intake import router as intake_router
 from .logs import configure_logging, request_id_var
 from .providers import get_vision_provider
 from .queue import FrameQueue
+from .routes import rooms
 from .sessions import MemorySessionStore
 from .sessions import router as sessions_router
 from .store.frames import PgSessionStore
 from .store.pg import Pg
 from .store.writes import MemoryWriteStore, PgWriteStore
 from .worker import worker_lifespan
-from .routes import rooms
 
 API_PREFIX = "/api/v1"
 
