@@ -6,7 +6,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-05 (C1 reached; codebase empty)
+Last updated: 2026-12-06 (voice revision, PR #21)
 
 ---
 
@@ -15,7 +15,7 @@ Last updated: 2026-12-05 (C1 reached; codebase empty)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 10 | 6 | 2 | 0 | C1 reached 2026-12-05 |
+| M0 Architecture & setup | 12 | 9 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 10 | 0 | 1 | 0 | C2 not reached |
 | M2 Independent development | 20 | 0 | 0 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
@@ -26,8 +26,8 @@ Last updated: 2026-12-05 (C1 reached; codebase empty)
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 1 | M0-VIS-02 datasets and test photos (#7) |
-| Text | 10 | 0 | M0-TXT-02 demo phone (#12) |
-| Integration | 28 | 3 | M1-INT-01 contracts package |
+| Text | 11 | 2 | M0-TXT-03 voice doc input paths (#22) |
+| Integration | 29 | 4 | M1-INT-01 contracts package |
 | Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
 ### Checkpoint approvals
@@ -44,9 +44,8 @@ Last updated: 2026-12-05 (C1 reached; codebase empty)
 ## 2. Current blockers
 | # | Blocker | Blocks | Owner | Resolution |
 |---|---|---|---|---|
-| B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M2-TXT-04, M3-INT-01 | INT | M1-INT-07 |
+| B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M3-INT-01 | INT | M1-INT-07 |
 | B4 | Modal terms for household images not yet checked (O7); spending limits are set | Any live household frames (M3) | INT | M1-INT-08 |
-| B5 | Demo phone not confirmed (O9) | M2-TXT-06, M4-TXT-01 | TXT | M0-TXT-02 (#12) |
 
 ## 3. Upcoming dependencies
 | When this completes | It unblocks |
@@ -54,7 +53,7 @@ Last updated: 2026-12-05 (C1 reached; codebase empty)
 | M0-ALL-01 (C1) | M1-INT-01, M1-VIS-01, M1-TXT-01, and all pure-logic M2 tasks |
 | M1-INT-01 contracts package | Fixtures validating, mocks, backend skeleton |
 | M1-INT-06 contract suite (C2) | Backend wiring, TS type generation for the app |
-| M1-INT-07 runtime image | Vision and Whisper workers on Modal |
+| M1-INT-07 runtime image | Vision worker on Modal |
 | M3-ALL-01 (C3) | Live vision swap |
 | M3-ALL-02 (C4) | All M4 experiments |
 
@@ -71,12 +70,14 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M0-ALL-02 | Set ADR statuses: accept or revise ADR-0005, ADR-0007 | ALL | P0 | M0-ALL-01 | COMPLETED | Both ADRs Accepted or superseded | docs/design-v1/adr/ | #6 | Also ADR-0002 clause accepted |
 | M0-INT-01 | Repository scaffold per MASTER_SPEC §8 | INT | P0 | M0-ALL-01 | COMPLETED | Tree exists with placeholder READMEs; `pip install -e .[dev]` and `pytest` pass on clean clones (Windows + macOS, Python 3.12 or 3.13) | pyproject.toml, .env.example, .gitignore, README.md, AGENTS.md, */README.md | #16 | Issue #9. Windows (Python 3.13) and macOS (Python 3.12, via #19) pass |
 | M0-INT-02 | PR template (git skill update and branch protection deferred, C1 D-I7) | INT | P2 | — | COMPLETED | Template in `.github/` | .github/pull_request_template.md | #15 | Issue #11 |
-| M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | IN_REVIEW | CI green on an empty PR | .github/workflows/ci.yml | #10 | First merged into integration/scaffold by mistake (#18); this PR brings it to main |
+| M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | COMPLETED | CI green on an empty PR | .github/workflows/ci.yml | #20 | Issue #10. First merged into integration/scaffold by mistake (#18) |
 | M0-INT-04 | Resolve PR #2 (integration design rev 2 + review response) | INT | P1 | — | COMPLETED | PR merged or closed with a note pointing to MASTER_SPEC | docs/ | #2 | Closed; superseded by design-v1 |
+| M0-INT-05 | Update Integration docs for the keyboard-dictation decision (diagram, privacy, errors, tests, roadmap, tracker) | INT | P1 | M0-TXT-02 | IN_REVIEW | No design-v1 doc lists Whisper or a development build in the demo path | docs/design-v1/ | #23 | Branch integration/voice-followup; also applies the open #21 review fixes |
 | M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | #17 | Issue #14 · `vision/doc-sync` |
 | M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | NOT_STARTED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #7 | Feeds M2-VIS-05 |
 | M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #19 | Decision part done at C1; voice guide submitted on text/doc-sync (#13); issue #12 tracks the remaining input decision |
-| M0-TXT-02 | Name the demo phone and build machine; confirm Expo Go keyboard dictation for the demo; answer C1 defaults if objecting | TXT | P0 | — | IN_REVIEW | Phone and build machine recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #12 | Blocker B5 Proposed revision: ADR-0004; iPhone 16 / iOS 26.2. |
+| M0-TXT-02 | Name the demo phone; choose the demo voice input | TXT | P0 | — | COMPLETED | Phone and input recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #21 | Issue #12. iPhone 16, iOS 26.2; Expo Go keyboard dictation and typing |
+| M0-TXT-03 | Update VOICE_AUDIO.md input paths to keyboard dictation | TXT | P1 | M0-TXT-02 | NOT_STARTED | VOICE_AUDIO.md matches MASTER_SPEC §6.2 / §9 | docs/VOICE_AUDIO.md | #22 | |
 
 ### M1 — Shared foundations
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
@@ -89,7 +90,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | | O4 closed at C1 |
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | | Include all VOICE_AUDIO.md §4 examples |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | NOT_STARTED | CI fails on any contract drift; O4 decided | tests/contracts/ | | Checkpoint C2 |
-| M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + faster-whisper + parser LLM | INT | P0 | — | NOT_STARTED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py | | Blocker B2; long pole; run in parallel from now |
+| M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | NOT_STARTED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py | | Blocker B2; long pole; run in parallel from now |
 | M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | IN_PROGRESS | Limits set and notification on; credits recorded; Modal terms checked | — | | Usage limit $35, spend limit $5, $29 credit left (2026-12-05); terms check remaining |
 
 ### M2 — Independent development
@@ -109,9 +110,9 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | NOT_STARTED | Passes utterance table; never invents items | text/secondlook_text/rules.py | | Also the fallback |
 | M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | NOT_STARTED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | | Can develop against a stand-in model |
 | M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | NOT_STARTED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | |
-| M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | NOT_STARTED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | |
-| M2-TXT-05 | App voice adapter (guarded native import, Whisper upload with disclosure, typed), Ask screen, TTS after mic stops | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go (Whisper + typed) without crashing; temp recordings deleted | app/src/voice/, app/src/screens/Ask* | | |
-| M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | NOT_STARTED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Blocker B5 |
+| M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
+| M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Revised by PR #21 |
+| M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |
 
 #### Integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
@@ -130,7 +131,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 |---|---|---|---|---|---|---|---|---|---|
 | M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | NOT_STARTED | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | | Checkpoint C3 |
 | M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
-| M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | NOT_STARTED | Spoken question from Expo Go answered | — | | |
+| M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4 |
 | M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | NOT_STARTED | Each row of §11 has a passing test or a documented manual check | tests/integration/ | | |
 | M3-INT-04 | Privacy audit: no image/audio bytes in DB, logs or server disk | INT | P0 | M3-ALL-02 | NOT_STARTED | Audit script and result recorded | scripts/privacy_audit.py | | |
@@ -139,9 +140,9 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M4-VIS-01 | Cap test 10 / 5 / 3 per min | VIS + INT | P1 | C4, O6 | NOT_STARTED | Recall, delay, GPU cost per cap recorded; cap chosen by agreed rule | tests/vision/cap/ | | Define "within ~5%" first |
-| M4-TXT-01 | Voice decision test on demo phone | TXT | P1 | M2-TXT-06 | NOT_STARTED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | | |
+| M4-TXT-01 | Keyboard-flow test on demo phone | TXT | P1 | M2-TXT-05 | NOT_STARTED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | | |
 | M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/ | | |
-| M4-ALL-01 | Camera + microphone concurrency on demo phone | TXT + INT | P0 | M2-TXT-06, M2-INT-07 | NOT_STARTED | Capture continues while listening, or the agreed fallback is documented | — | | Pausing capture needs Vision approval |
+| M4-ALL-01 | Camera + microphone concurrency on demo phone | TXT + INT | P0 | M2-TXT-05, M2-INT-07 | NOT_STARTED | Capture continues while listening, or the agreed fallback is documented | — | | Pausing capture needs Vision approval |
 | M4-ALL-02 | Defect triage and fixes | ALL | P0 | C4 | NOT_STARTED | No open P0 defects | — | | |
 | M4-VIS-02 | Contingency model evaluation (only if runtime fails) | VIS | P2 | B2 unresolved | DEFERRED | Same-contract proof test passes; Vision approves | — | | ADR-0002 clause |
 
