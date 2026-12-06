@@ -603,7 +603,7 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 7. Typed vs spoken same question → identical `answer`.
 8. Storage down → `storage_unavailable`; empty history → `no_match`.
 9. Worker crash → `failed`, not empty.
-10. Doorway item → `room_id` null, answer says room unknown.
+10. Doorway item → `room_id` null; the answer gives the landmark and omits the room (§8: missing room is left out with its connecting words).
 
 ### 12.3 Synthetic data only
 Fixtures are synthetic or from consenting participants; no real household images committed.
