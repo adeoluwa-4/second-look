@@ -85,6 +85,35 @@ def test_modal_with_secrets_loads(monkeypatch: pytest.MonkeyPatch, modal_secrets
     assert s.database_url.get_secret_value() == modal_secrets["DATABASE_URL"]
 
 
+DEV_TOKEN_ERROR = (
+    "Invalid configuration:\n  DEMO_TOKEN: the local dev value cannot be used "
+    "when a provider is modal; set a real token in the Modal secret second-look-demo"
+)
+
+
+@pytest.mark.parametrize("provider", ["VISION_PROVIDER", "TEXT_PROVIDER", "STT_PROVIDER"])
+def test_dev_token_refused_at_load_when_modal(
+    monkeypatch: pytest.MonkeyPatch, modal_secrets, provider: str
+) -> None:
+    monkeypatch.setenv(provider, "modal")
+    monkeypatch.setenv("DEMO_TOKEN", "dev-only")
+    with pytest.raises(SettingsError) as info:
+        get_settings()  # the startup call: fails before create_app (#143)
+    assert str(info.value) == DEV_TOKEN_ERROR
+
+
+def test_dev_token_refused_on_direct_construction(modal_secrets) -> None:
+    with pytest.raises(ValidationError) as info:
+        Settings(vision_provider="MODAL", demo_token="dev-only")
+    assert [e["loc"] for e in info.value.errors()] == [("demo_token",)]
+
+
+def test_dev_token_allowed_on_mocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEMO_TOKEN", "dev-only")
+    s = load_settings()
+    assert s.demo_token is not None and s.demo_token.get_secret_value() == "dev-only"
+
+
 def test_database_url_must_be_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "https://fake-db-password@example.invalid")
     with pytest.raises(SettingsError) as info:
