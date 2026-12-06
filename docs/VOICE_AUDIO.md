@@ -47,7 +47,7 @@ Vision can keep processing new views while the assistant answers from existing h
 
 ## 3. Voice input on the demo phone
 
-Ade has requested an Expo Go demo with a single microphone tap and live transcription, without a hosted speech service. That exact combination is unresolved in issue #12. The C1 input paths below remain the recorded architecture until a reviewed design change settles the request.
+Ade selected Expo Go keyboard dictation: the app button opens the keyboard, the user taps its microphone, speaks, and submits with Search. This revision is proposed in PR #21 for issue #12. The C1 input paths below remain the recorded architecture until a reviewed design change settles the request.
 
 | Path | What the user does | Readiness |
 |---|---|---|
@@ -95,7 +95,7 @@ Use `typed` for keyboard input, including keyboard dictation. The app cannot rel
 }
 ~~~
 
-Search for the requested object and visible attributes, then rank by capture time. Return one plausible match and resolve its stored room ID. Use only supported placement details. If the wearer says “Those aren’t mine,” offer the next distinct match in the active search. When exhausted, say “I don’t have another match.”
+Rank sightings by requested attribute match, then capture time. Return one plausible match and resolve its stored room ID. Use only supported placement details. If the wearer says “Those aren’t mine,” offer the next distinct match in the active search. When exhausted, say “I don’t have another match.”
 
 ## 6. Spoken recall and failure handling
 
@@ -111,7 +111,7 @@ Display the backend’s answer and read that same text using expo-speech. The se
 ## 7. Implementation sequence and checks
 
 1. Connect typed lookup to a seeded sighting. Verify the displayed and spoken answers use the same stored capture time.
-2. Exercise the chosen microphone path on the physical phone. Ade’s iPhone is the planned demo phone, with Ade’s Mac and Xcode available for a development build. The model and iOS version still need confirmation. The candidate iPhone 16 Pro on iOS 26.6.1 was unavailable when checked.
+2. Exercise the chosen microphone path on the physical phone. Ade’s iPhone is the planned demo phone, with Expo Go selected in the input revision proposed in PR #21. Ade confirmed an iPhone 16 running iOS 26.2. The development-build route is superseded by the Expo Go proposal in PR #21 if it is merged.
 3. Test quiet speech, background chatter, and a slow question with a pause. Save the actual final text and score the requested item. Include the keys/wallet example above. “Who is this person?” tests transcription only until a person-intent handler exists.
 4. Measure end of speech to final text and end of speech to first audible answer. The proposed native targets are roughly 90% correct requested items and median final-text delay of one second or less. Test offline recognition with local sample data and test again with camera preview active.
 5. Trace one real sighting from camera capture through storage to a spoken answer. Measure server Whisper warm and cold from the phone. The integration owner reported about 0.28 s warm transcription and a 46 s cold start on Modal; these are server measurements, not verified phone timings.
