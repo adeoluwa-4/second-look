@@ -401,7 +401,8 @@ def test_case5_item_moves_couch_to_shelf_two_sightings_history_kept(walk):
     assert "on the shelf in the Living room" in answer["answer"]
 
 
-def test_case6_those_arent_mine_gives_the_next_distinct_match_then_exhaustion(walk):
+@pytest.mark.parametrize("final_rejection", ["Those aren't mine", "Show me the next one"])
+def test_case6_those_arent_mine_gives_the_next_distinct_match_then_exhaustion(walk, final_rejection):
     walk.room("Kitchen", KITCHEN_REFS)
     walk.room("Living room", LIVING_REFS)
     sid = walk.session()
@@ -419,7 +420,7 @@ def test_case6_those_arent_mine_gives_the_next_distinct_match_then_exhaustion(wa
     assert second["outcome"] == "answered" and second["has_more_matches"] is False
     assert "on the counter beside the fruit bowl" in second["answer"]
     assert second["sources"][0]["id"] != first["sources"][0]["id"]
-    third = walk.ask("Those aren't mine", cid)
+    third = walk.ask(final_rejection, cid)
     assert third["outcome"] == "no_match" and third["answer"].startswith(NO_MORE_MATCHES)
 
 
