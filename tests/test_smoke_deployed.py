@@ -163,6 +163,11 @@ def test_good_urls_accepted(url) -> None:
     assert sd.validate_url(url) is None
 
 
+def _drain(handler) -> None:
+    """Read the request body first; replying with it unread can reset the socket on Windows."""
+    handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+
+
 def _server(handler_cls):
     server = http.server.HTTPServer(("127.0.0.1", 0), handler_cls)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -175,6 +180,7 @@ def test_real_transport_does_not_follow_redirects() -> None:
 
     class Target(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
+            _drain(self)
             seen.append(self.headers.get("Authorization"))
             self.send_response(200)
             self.send_header("Content-Length", "0")
@@ -189,6 +195,7 @@ def test_real_transport_does_not_follow_redirects() -> None:
 
     class Redirector(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
+            _drain(self)
             self.send_response(302)
             self.send_header("Location", f"http://127.0.0.1:{target.server_port}/steal")
             self.send_header("Content-Length", "0")
