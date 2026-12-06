@@ -4,7 +4,7 @@ Every row of the MASTER_SPEC §11 table is listed here with the test that covers
 
 - **Error-path tests:** `tests/api/test_error_paths.py` (one section per §11 row).
 - **Related tests** go deeper on the same row and live with their feature.
-- **Waiting on #79 / #102:** these tests need frame intake (#79) or the worker (#102). They skip with the missing module's name until that PR is merged, then run unchanged. They were run and passed on a local merge of main, #79 and #102.
+- **Waiting on #79 / #102:** these tests need frame intake (#79) or the worker (#102). They skip with the missing module's name until that PR is merged, then run unchanged. Only an absent module skips: a module that is present but fails to import fails the suite. They were run and passed on a local merge of main, #79 and #102.
 
 | §11 situation | Required behaviour | Error-path tests | Related tests | Manual check |
 |---|---|---|---|---|

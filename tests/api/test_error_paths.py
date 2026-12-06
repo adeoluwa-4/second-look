@@ -12,8 +12,11 @@ branch, and run unchanged once it is. Nothing here uses a GPU, Modal or a databa
 
 import asyncio
 import contextlib
+import importlib
+import importlib.util
 import logging
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -45,8 +48,42 @@ KNOWN = ["keys", "wallet", "glasses", "remote", "mug", "phone"]
 
 
 def needs(module: str):
-    """The module, or skip: the route it provides is not on this branch yet."""
-    return pytest.importorskip(module, reason=f"{module} is not on this branch yet")
+    """The module, or skip if it is absent: the route it provides is not on this branch yet.
+
+    Only an absent module skips. A module that exists but fails to import (a missing
+    dependency, a syntax error) raises, so a broken module fails the suite.
+    """
+    try:
+        spec = importlib.util.find_spec(module)
+    except ModuleNotFoundError as exc:
+        # A parent package is absent; anything else missing is a real error.
+        if not (exc.name and module.startswith(exc.name + ".")):
+            raise
+        spec = None
+    if spec is None:
+        pytest.skip(f"{module} is not on this branch yet")
+    return importlib.import_module(module)
+
+
+def test_needs_skips_only_an_absent_module(tmp_path, monkeypatch):
+    """Absent skips; present imports; present but broken raises (Yosief, #121)."""
+    pkg = tmp_path / "sl_needs_probe"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    (pkg / "ok.py").write_text("VALUE = 1\n")
+    (pkg / "broken.py").write_text("import sl_needs_missing_dependency  # noqa\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for name in ("sl_needs_probe", "sl_needs_probe.ok", "sl_needs_probe.broken"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+
+    with pytest.raises(pytest.skip.Exception, match="not on this branch"):
+        needs("sl_needs_probe.absent")
+    with pytest.raises(pytest.skip.Exception, match="not on this branch"):
+        needs("sl_needs_absent_package.child")
+    assert needs("sl_needs_probe.ok").VALUE == 1
+    with pytest.raises(ModuleNotFoundError) as exc:
+        needs("sl_needs_probe.broken")
+    assert exc.value.name == "sl_needs_missing_dependency"
 
 
 def error_of(r) -> dict:
