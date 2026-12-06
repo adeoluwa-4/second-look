@@ -18,6 +18,10 @@ from secondlook_shared.contracts import ParsedQuestion, apply_known_items
 # Words that name an item indirectly. Each maps to the known item it suggests (§7.5:
 # "the rules parser may also fill suggested_item from its alias table").
 ALIASES: dict[str, str] = {
+    "keychain": "keys",
+    "key chain": "keys",
+    "keyring": "keys",
+    "key ring": "keys",
     "specs": "glasses",
     "spectacles": "glasses",
     "eyeglasses": "glasses",
@@ -27,6 +31,7 @@ ALIASES: dict[str, str] = {
     "cellphone": "phone",
     "iphone": "phone",
     "mobile": "phone",
+    "smartphone": "phone",
     "cup": "mug",
 }
 
@@ -83,7 +88,8 @@ ATTRIBUTE_WORDS = frozenset(
 )
 
 FIND_CUES = re.compile(
-    r"\b(where|find|finding|looking for|look for|lost|misplaced|missing|seen|locate|left|put)\b"
+    r"\b(where|find|finding|looking for|look for|lost|misplaced|missing|seen|locate|left|put"
+    r"|spotted|noticed)\b|\bhave you (?:seen|spotted|noticed|got|found)\b"
 )
 HAVE_IT = re.compile(r"\b(found|have|got|grabbed)\b")
 WHO = re.compile(r"\bwho (is|are)\b|\brecogni[sz]e (this|that|the) (person|man|woman)\b")
@@ -195,6 +201,48 @@ def _generic_item(clause: str) -> str | None:
     return None
 
 
+def _is_inflection(word: str, target: str) -> bool:
+    """True for singular/plural inflections of a known item (kept as said, not a typo)."""
+    if word == f"{target}s" or (
+        target.endswith(("s", "x", "z", "ch", "sh")) and word == f"{target}es"
+    ):
+        return True
+    # Allow dropping a plural -s (e.g. "keys" -> "key") without exempting "glasse" from "glasses".
+    return target.endswith("s") and not target.endswith(("ss", "sses")) and word == target[:-1]
+
+
+def _one_edit_apart(a: str, b: str) -> bool:
+    """True when Damerau-Levenshtein edit distance (insert, delete, substitute, swap) is 1."""
+    if a == b:
+        return False
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        diffs = [i for i in range(la) if a[i] != b[i]]
+        if len(diffs) == 1:
+            return True
+        if len(diffs) == 2:
+            i, j = diffs
+            return j == i + 1 and a[i] == b[j] and a[j] == b[i]
+        return False
+    short, long_ = (a, b) if la < lb else (b, a)
+    for i, ch in enumerate(short):
+        if ch != long_[i]:
+            return short[i:] == long_[i + 1 :]
+    return True
+
+
+def _typo_suggestion(word: str, known: list[str]) -> str | None:
+    """Suggest a 4+ char known item if `word` is 1 edit away with the same first letter."""
+    if not word or any(word == k or _is_inflection(word, k) for k in known):
+        return None
+    for target in known:
+        if len(target) >= 4 and word[0] == target[0] and _one_edit_apart(word, target):
+            return target
+    return None
+
+
 def _item_in(clause: str, known: list[str]) -> tuple[str | None, str | None, list[str]]:
     """Return (item, suggested_item, attributes) for one clause."""
     hit = _find_word(clause, sorted(known, key=len, reverse=True))
@@ -208,6 +256,9 @@ def _item_in(clause: str, known: list[str]) -> tuple[str | None, str | None, lis
             return None, suggestion, []
     generic = _generic_item(clause)
     if generic:
+        typo = _typo_suggestion(generic, known)
+        if typo:
+            return None, typo, _attributes(clause, generic)
         return generic, None, _attributes(clause, generic)
     return None, None, []
 
