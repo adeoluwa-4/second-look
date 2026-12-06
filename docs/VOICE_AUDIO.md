@@ -69,7 +69,7 @@ Keyboard Dictation must be enabled on the phone. iOS controls it and may process
 | “Where are my red glasses?” | Preserve the color when searching. |
 | “I can’t find it.” | Ask which item the user means. |
 
-Use Qwen3-VL-4B first to produce a validated `{intent, item, attributes}` result, with a rules-and-aliases fallback when the model is unavailable or its output is invalid. The agreed intents are `find_item`, `reject_match`, `identify_person`, and `unknown`. Vision can discover items beyond a fixed demo vocabulary. When the item is unclear or only described, ask a follow-up such as “Do you mean the keys?” The backend retains the pending item, and the parser recognizes a short yes or no reply. A yes searches for that item; a no asks what to look for.
+Use Qwen3-VL-4B first to produce a validated `{intent, item, attributes}` result, with a rules-and-aliases fallback when the model is unavailable or its output is invalid. The agreed intents are `find_item`, `reject_match`, `identify_person`, and `unknown`. Vision can discover items beyond a fixed demo vocabulary. When the item is only described, the parser leaves `item` empty and proposes a known item as `suggested_item`, and the backend asks a follow-up such as “Do you mean the keys?” The backend retains the pending item, and the parser recognizes a short yes or no reply. Either reply clears it: a yes searches for that item; a no asks what to look for, and a later standalone yes does not search for the rejected item. With no suggestion (“I can’t find it.”), ask which item.
 
 ## 5. Backend and storage handoff
 
