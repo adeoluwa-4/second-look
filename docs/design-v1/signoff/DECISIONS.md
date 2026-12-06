@@ -13,6 +13,7 @@ Closes the review cycle on PR #6. Every point raised by a reviewer, and what was
 | Ade | D-T1, D-T3, D-T4, D-T5, D-T7 | Accept | ADR-0005, MASTER_SPEC §6.2, §7 |
 | Ade | D-T2: ask a follow-up when the item is unclear or only described | Accept, with neutral wording "Do you mean the keys?" | MASTER_SPEC FR-11, §7.3 (`reply`), §7.7, ADR-0005 |
 | Ade | D-T6: voice decision and demo phone move to M0; native speech is the planned primary | Accept | ADR-0004, MASTER_SPEC §9, tracker M0-TXT-02 (#12) |
+| Ade | Added after C1 (#8, 2026-12-05): `ParsedQuestion.suggested_item` lets the parser propose a known item for a described one, so "Do you mean the keys?" can be produced; kept only when `item` is null and it exactly equals a known item; never searched until `reply = "yes"` | Accept (Integration, #8) | MASTER_SPEC §7.3 (`CONTRACT_VERSION` 0.2.0), §7.5, §7.7; ADR-0005 note; tracker M1-TXT-01 |
 | Chipo | D-I1, D-I2, D-I5, D-I6 | Accept | MASTER_SPEC §7, §8, §9, §14.2 |
 | Chipo | D-I3: no single owner for shared files | Accept | MASTER_SPEC §8.2, guidelines §1, roadmap §4 |
 | Chipo | D-I4: usage limit $35, spend limit $5, notification | Accept | ADR-0001, MASTER_SPEC §9, tracker M1-INT-08 |

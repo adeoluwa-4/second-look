@@ -249,7 +249,7 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 
 ## 7. Shared interfaces and data contracts [AGREED at C1; frozen as v1.0 at C2]
 
-All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.1.0"`. TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
+All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.2.0"` (0.2.0 adds `ParsedQuestion.suggested_item`, #8). TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
 
 ### 7.1 Conventions
 
@@ -346,6 +346,7 @@ class ParsedQuestion(BaseModel):             # text.parse_question → backend (
     item: str | None = Field(default=None, max_length=40)
     attributes: list[str] = Field(default=[], max_length=3)
     reply: Literal["yes", "no"] | None = None # short yes/no; used only when a clarification is pending
+    suggested_item: str | None = None        # 0.2.0: only when item is None and the item is described, not named; must equal one of known_items; never searched until reply = "yes"
     parser: Literal["llm", "rules"]
 
 class SightingView(BaseModel):               # backend → text.compose_answer, and GET /observations
@@ -414,7 +415,7 @@ Each function ships with a mock in the same package (`vision/mock.py`, `text/moc
 |---|---|
 | App → backend | Pydantic request models; MIME sniffing for JPEG/m4a/wav; size limits; session open; timestamp sanity |
 | Worker → backend | `FrameAnalysis` / `ParsedQuestion` re-validated in the backend; `frame_id`/`session_id` must equal the request's; `item` lowercased, trimmed; strings length-capped; unknown fields rejected |
-| LLM output | Guided JSON decoding + Pydantic; `item` and each attribute must appear in the normalized question text, else fall back to rules |
+| LLM output | Guided JSON decoding + Pydantic; `item` and each attribute must appear in the normalized question text, else fall back to rules; `suggested_item` is kept only when `item` is null and it exactly equals one of `known_items` after lowercasing and trimming, else it is dropped. The rules parser may also fill `suggested_item` from its alias table |
 | DB | Constraints and enums mirror the contracts |
 
 ### 7.6 Write semantics [AGREED; from review A1–A3, X2, X4, feedback and C1]
@@ -433,7 +434,7 @@ Each function ships with a mock in the same package (`vision/mock.py`, `text/moc
 - `reject_match` returns the next entry not yet offered, **skipping entries that would produce an identical spoken answer** (same item, detail, room, location). When exhausted: "I don't have another match."
 - `reject_match` with no active search → ask which item. A new item request replaces the active search.
 - Rejection is scoped to the active search; nothing persists or hides history.
-- **Clarification (C1):** when the item is unclear or only described, the backend stores a **pending item** for the conversation and answers "Do you mean the <item>?" (`needs_clarification`). A following reply with `reply = "yes"` runs the search for that item; `"no"` asks what to look for. Any new item request clears the pending item.
+- **Clarification (C1):** when the item is only described, the parser returns `item = null` and a `suggested_item` taken from `known_items`; the backend stores it as the **pending item** for the conversation and answers "Do you mean the <item>?" (`needs_clarification`). The pending item is never searched until `reply = "yes"`. With no `suggested_item` (e.g. "I can't find it."), it asks which item. The next reply consumes the pending item either way: `reply = "yes"` clears it and runs the search for that item; `"no"` clears it and asks what to look for. A `yes` or `no` with no pending item (for example a second "yes" after a "no") never searches a previously suggested item; the backend asks what to look for. Any new item request also clears the pending item.
 
 ---
 
