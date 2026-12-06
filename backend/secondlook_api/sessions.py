@@ -106,7 +106,8 @@ class MemorySessionStore:
     ) -> None:
         with self._lock:
             frame = self._frames[frame_id]
-            frame.status = status
+            if status != "queued":  # never back to queued (#147): the worker may be ahead
+                frame.status = status
             if is_anchor is not None:
                 frame.is_anchor = is_anchor
 
