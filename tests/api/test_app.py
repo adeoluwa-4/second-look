@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.auth import protected_router
 from secondlook_api.logs import LOGGER_NAME, JsonFormatter
+from secondlook_api.store.search import StorageUnavailable
 from secondlook_shared.config import SettingsError, get_settings, load_settings
 from secondlook_shared.contracts import CONTRACT_VERSION, ErrorEnvelope
 
@@ -97,13 +98,29 @@ def test_health_needs_no_token(client: TestClient) -> None:
     assert resp.json() == {
         "status": "ok",
         "db": "not_configured",
-        "workers": {"vision": "mock", "text": "mock", "stt": "mock"},
+        "db_ping": "not_configured",
+        "db_ping_ms": None,
+        "workers": {
+            "vision": "mock",
+            "text": "mock",
+            "stt": "mock",
+            "vision_state": "mock",
+            "text_state": "mock",
+        },
         "contract_version": CONTRACT_VERSION,
         "config": {"cap_per_min": 10, "vision_model": "Qwen/Qwen3-VL-4B-Instruct"},
     }
 
 
-def test_health_reports_modes_never_secrets() -> None:
+def test_health_reports_modes_never_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable_worker(*_args: str) -> None:
+        raise ConnectionError("synthetic worker lookup failure")
+
+    def unavailable_database(*_args) -> None:
+        raise StorageUnavailable("postgresql://user:fake-db-password@localhost/db")
+
+    monkeypatch.setattr("secondlook_api.health.modal_stats_handle", unavailable_worker)
+    monkeypatch.setattr("secondlook_api.store.db.Database.ping", unavailable_database)
     app = create_app(
         load_settings(
             vision_provider="modal",
@@ -117,7 +134,14 @@ def test_health_reports_modes_never_secrets() -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["db"] == "configured"
-    assert body["workers"] == {"vision": "modal", "text": "modal", "stt": "mock"}
+    assert {k: body["workers"][k] for k in ("vision", "text", "stt")} == {
+        "vision": "modal",
+        "text": "modal",
+        "stt": "mock",
+    }
+    assert body["db_ping"] == "unreachable" and body["db_ping_ms"] is None
+    assert body["workers"]["vision_state"] == "unknown"
+    assert body["workers"]["text_state"] == "unknown"
     assert TOKEN not in resp.text and "fake-db-password" not in resp.text
 
 

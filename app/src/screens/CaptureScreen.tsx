@@ -2,7 +2,7 @@
 // to POST /vision/frames, stop the session. Every cached frame is deleted after its 202 or 4xx,
 // after its final retry, when the app is backgrounded or the screen closes, and on app start.
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { FrameStatus, SessionStopped } from '../api';
@@ -18,8 +18,11 @@ import {
   uuidV4,
 } from '../camera/uploadPolicy';
 import type { ScreenProps } from '../navigation';
+import { formatSessionSummary } from '../voice/announce';
+import { announceChange } from '../voice/announceNative';
 import { resetConversation } from '../voice/conversation';
-import { Body, Button, Screen } from './ui';
+import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
+import { colors } from '../theme';
 
 /** What happened to each frame on the phone: a 202 intake status, or a phone-side outcome. */
 type FrameOutcome = FrameStatus | 'rejected' | 'gave_up' | 'too_large';
@@ -65,6 +68,33 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const sessionRef = useRef<string | null>(null);
   const loopRef = useRef<CaptureLoop<PendingFrame> | null>(null);
   const abortedRef = useRef(false);
+  const lastStateRef = useRef<string | null>(null);
+
+  const stateLabel =
+    phase === 'idle'
+      ? ready
+        ? 'Ready to look around.'
+        : 'Starting camera...'
+      : phase === 'starting'
+        ? 'Starting session...'
+        : phase === 'capturing'
+          ? 'Looking around: one photo each second.'
+          : 'Finishing the last photos...';
+
+  useEffect(() => {
+    if (lastStateRef.current !== null && lastStateRef.current !== stateLabel) {
+      announceChange(stateLabel);
+    }
+    lastStateRef.current = stateLabel;
+  }, [stateLabel]);
+
+  useEffect(() => {
+    if (error) announceChange(error);
+  }, [error]);
+
+  useEffect(() => {
+    if (summary) announceChange(formatSessionSummary(summary.frames_received, summary.frames_analyzed));
+  }, [summary]);
 
   const record = useCallback((o: FrameOutcome) => setCounts((c) => tallyStatus(c, o)), []);
 
@@ -217,11 +247,8 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
         />
       </View>
 
-      <Text style={styles.state} accessibilityLiveRegion="polite">
-        {phase === 'idle' && (ready ? 'Ready to look around.' : 'Starting camera...')}
-        {phase === 'starting' && 'Starting session...'}
-        {phase === 'capturing' && 'Looking around: one photo each second.'}
-        {phase === 'stopping' && 'Finishing the last photos...'}
+      <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.state} accessibilityLiveRegion="polite">
+        {stateLabel}
       </Text>
 
       {phase === 'idle' && <Button label="Start capture" onPress={() => void start()} disabled={!ready} />}
@@ -230,7 +257,11 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
           running while the person asks (VOICE_AUDIO §2; checked on a phone in M4-ALL-01). */}
       <Button label="Ask" onPress={() => navigation.navigate('Ask')} />
 
-      {error && <Body>{error}</Body>}
+      {error && (
+        <View accessibilityLiveRegion="polite">
+          <Body>{error}</Body>
+        </View>
+      )}
 
       {total > 0 && (
         <View accessibilityLabel="Frame results">
@@ -244,15 +275,17 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
       )}
 
       {summary && (
-        <Body>
-          Session stopped. Server received {summary.frames_received} photos, analyzed {summary.frames_analyzed}.
-        </Body>
+        <View accessibilityLiveRegion="polite">
+          <Body>
+            {formatSessionSummary(summary.frames_received, summary.frames_analyzed)}
+          </Body>
+        </View>
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  preview: { height: 360, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' },
-  state: { fontSize: 22, fontWeight: '600', color: '#1a1a1a' },
+  preview: { height: 360, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000' },
+  state: { fontSize: 22, fontWeight: '600', color: colors.ink },
 });

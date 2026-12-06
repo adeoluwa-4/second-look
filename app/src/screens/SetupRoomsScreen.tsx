@@ -11,7 +11,10 @@ import { api, ApiError } from '../api';
 import { pickSmallPictureSize, takeCachedPicture, useOnInterruption } from '../camera/camera';
 import { deleteCached, purgeCache } from '../camera/frameCache';
 import { MAX_REFERENCE_BATCH, uploadThenDiscard, uuidV4 } from '../camera/uploadPolicy';
-import { Body, Button, Screen } from './ui';
+import { formatPhotoCount } from '../voice/announce';
+import { announceChange } from '../voice/announceNative';
+import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
+import { colors } from '../theme';
 
 function describeError(e: unknown): string {
   if (e instanceof ApiError) return `${e.code}: ${e.message}`;
@@ -39,6 +42,10 @@ export default function SetupRoomsScreen() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (message) announceChange(message);
+  }, [message]);
 
   const run = useCallback(
     async (label: string, fn: () => Promise<unknown>) => {
@@ -94,7 +101,11 @@ export default function SetupRoomsScreen() {
         }
       />
 
-      {message && <Body>{message}</Body>}
+      {message && (
+        <View accessibilityLiveRegion="polite">
+          <Body>{message}</Body>
+        </View>
+      )}
       {rooms === null && <Body>Loading rooms...</Body>}
       {rooms?.length === 0 && <Body>No rooms yet.</Body>}
 
@@ -123,7 +134,9 @@ export default function SetupRoomsScreen() {
             </>
           ) : (
             <>
-              <Text style={styles.roomName}>{room.name}</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.roomName}>
+                {room.name}
+              </Text>
               <Body>
                 {room.reference_count === 0 ? 'No photos yet' : `${room.reference_count} reference photos`}
               </Body>
@@ -160,6 +173,18 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
   const urisRef = useRef<string[]>([]);
   urisRef.current = uris;
   const abortedRef = useRef(false);
+  const prevCountRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (prevCountRef.current !== null && prevCountRef.current !== uris.length) {
+      announceChange(formatPhotoCount(uris.length, MAX_REFERENCE_BATCH));
+    }
+    prevCountRef.current = uris.length;
+  }, [uris.length]);
+
+  useEffect(() => {
+    if (error) announceChange(error);
+  }, [error]);
 
   const discardAll = useCallback(() => {
     urisRef.current.forEach(deleteCached);
@@ -225,7 +250,9 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
 
   return (
     <Screen>
-      <Text style={styles.roomName}>Photos of {room.name}</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.roomName}>
+        Photos of {room.name}
+      </Text>
       <View style={styles.preview}>
         <CameraView
           ref={cameraRef}
@@ -239,8 +266,8 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
           }}
         />
       </View>
-      <Text style={styles.count} accessibilityLiveRegion="polite">
-        {uris.length} of {MAX_REFERENCE_BATCH} photos taken
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.count} accessibilityLiveRegion="polite">
+        {formatPhotoCount(uris.length, MAX_REFERENCE_BATCH)}
       </Text>
       <Button
         label="Take photo"
@@ -260,7 +287,11 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
           onDone(null);
         }}
       />
-      {error && <Body>{error}</Body>}
+      {error && (
+        <View accessibilityLiveRegion="polite">
+          <Body>{error}</Body>
+        </View>
+      )}
     </Screen>
   );
 }
@@ -273,10 +304,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 16,
     fontSize: 20,
-    color: '#1a1a1a',
+    color: colors.ink,
   },
-  card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: '#f2f4f7' },
-  count: { fontSize: 20, lineHeight: 28, color: '#1a1a1a' },
-  roomName: { fontSize: 24, fontWeight: '700', color: '#1a1a1a' },
-  preview: { height: 320, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' },
+  card: { gap: 12, padding: 16, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  count: { fontSize: 20, lineHeight: 28, color: colors.ink },
+  roomName: { fontSize: 24, fontWeight: '700', color: colors.ink },
+  preview: { height: 320, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000' },
 });

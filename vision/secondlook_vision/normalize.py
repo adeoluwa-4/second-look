@@ -1,5 +1,6 @@
 """Validate Qwen's private payload and convert it to shared sightings."""
 
+import re
 import string
 from typing import Any
 
@@ -60,7 +61,12 @@ _EMPTY_LOCATIONS = {
     "unsupported",
     "somewhere nearby",
 }
-_PUNCTUATION = str.maketrans("", "", string.punctuation)
+_PUNCTUATION = str.maketrans("‐‑–—-", "     ", string.punctuation.replace("-", "") + "’")
+_HOLDER_LOCATION = re.compile(
+    r"(?:(?:held |carried )?in )?(?:a |the )?"
+    r"(?:(?:someones|somebodys|persons|mans|womans) )?(?:left |right )?hands?"
+    r"|(?:being )?(?:held|carried)(?: by (?:someone|somebody|(?:a |the )?(?:person|man|woman)))?"
+)
 
 
 def _canonical_item(item: str) -> str:
@@ -68,11 +74,11 @@ def _canonical_item(item: str) -> str:
 
 
 def _is_useful_location(location: str | None) -> bool:
-    """Reject bare room names, coordinates and placeholders; keep real placements."""
+    """Reject room-only and holder-only phrases, coordinates and placeholders."""
     if not location or not any(ch.isalpha() for ch in location):
         return False
     text = " ".join(location.casefold().translate(_PUNCTUATION).split())
-    if text in _EMPTY_LOCATIONS:
+    if text in _EMPTY_LOCATIONS or _HOLDER_LOCATION.fullmatch(text):
         return False
     for prefix in _ROOM_PREFIXES:
         if text.startswith(prefix):

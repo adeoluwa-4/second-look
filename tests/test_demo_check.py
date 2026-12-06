@@ -15,7 +15,14 @@ _spec.loader.exec_module(dc)
 BASE = "https://example.invalid"
 TOKEN = "tok-SECRET-456"
 VERSION = dc._load_smoke().expected_contract_version()
-HEALTH = {"status": "ok", "contract_version": VERSION, "db": "configured"}
+HEALTH = {
+    "status": "ok",
+    "contract_version": VERSION,
+    "db": "configured",
+    "db_ping": "ok",
+    "db_ping_ms": 12,
+    "workers": {"vision": "modal", "vision_state": "warm"},
+}
 WHO = {
     "outcome": "unsupported",
     "answer": "Sorry, I can't recognize people yet.",
@@ -59,7 +66,7 @@ def _run(token_file, script, fake, *extra) -> int:
     return dc.main(argv, send=fake)
 
 
-def test_all_steps_pass_and_warn_about_cold_containers(token_file, script, capsys) -> None:
+def test_all_steps_pass_and_report_warm_state(token_file, script, capsys) -> None:
     fake = FakeTransport(
         {
             ("GET", "/api/v1/health"): (200, HEALTH),
@@ -70,11 +77,16 @@ def test_all_steps_pass_and_warn_about_cold_containers(token_file, script, capsy
     out = capsys.readouterr().out
     assert out.startswith(f"PASS health: status ok, contract_version {VERSION}")
     assert "PASS script who: 1 step(s)" in out
-    # The repo's backend scales to zero today: a warning, never a failure.
-    assert "WARN warm backend: infra/modal_app.py sets min_containers=0" in out
-    assert "WARN warm vision worker" in out
+    # Warm state comes from the repo's infra files: PASS during the demo freeze (#154),
+    # WARN after P1 sets 0 again. tests/test_warm_containers.py pins the values.
+    warm = dc.warm_lines()
+    for line in warm:
+        assert line in out
     assert "NOTE spend: check the Modal workspace spend limit" in out
-    assert "PASS demo check with" in out
+    # The summary is the last line; warnings only count when a container is cold.
+    warnings = sum(line.startswith("WARN") for line in warm)
+    summary = "PASS demo check" + (f" with {warnings} warning(s)" if warnings else "")
+    assert out.splitlines()[-1] == summary
     assert TOKEN not in out
 
 
@@ -180,3 +192,53 @@ def test_warm_lines(tmp_path) -> None:
     assert lines[1].startswith("WARN warm cold one:") and "first frames fail" in lines[1]
     assert lines[2].startswith("WARN warm missing:") and "not found" in lines[2]
     assert lines[3].startswith("WARN warm unset:") and "Modal default 0" in lines[3]
+
+
+# --- live state from the health response (#142) -----------------------------
+
+
+def _live_run(token_file, script, capsys, **changes):
+    fake = FakeTransport({("GET", "/api/v1/health"): (200, {**HEALTH, **changes})})
+    code = _run(token_file, script, fake, "--no-script")
+    assert fake.calls == [("GET", "/api/v1/health")]  # one request for health and live state
+    return code, capsys.readouterr().out
+
+
+def test_live_state_warm_and_db_ok_pass(token_file, script, capsys) -> None:
+    code, out = _live_run(token_file, script, capsys)
+    assert code == 0
+    assert "PASS live db: ping ok (12 ms)" in out and "PASS live vision: warm" in out
+
+
+@pytest.mark.parametrize("ping", ["timeout", "unreachable", "not_configured"])
+def test_db_ping_not_ok_fails_the_check(token_file, script, capsys, ping) -> None:
+    code, out = _live_run(token_file, script, capsys, db_ping=ping, db_ping_ms=None)
+    assert code == 1
+    assert f"FAIL live db: ping '{ping}'" in out and out.rstrip().endswith("FAIL demo check")
+
+
+@pytest.mark.parametrize("state", ["cold", "unknown", "mock"])
+def test_vision_not_warm_warns(token_file, script, capsys, state) -> None:
+    workers = {"vision": "modal", "vision_state": state}
+    code, out = _live_run(token_file, script, capsys, workers=workers)
+    assert code == 0 and f"WARN live vision: '{state}', not 'warm'" in out
+
+
+def test_backend_without_live_fields_warns(token_file, script, capsys) -> None:
+    old = {"status": "ok", "contract_version": VERSION, "db": "configured"}
+    fake = FakeTransport({("GET", "/api/v1/health"): (200, old)})
+    assert _run(token_file, script, fake, "--no-script") == 0
+    assert "WARN live: health has no db_ping or vision_state" in capsys.readouterr().out
+
+
+def test_live_lines_never_fail_on_odd_bodies() -> None:
+    assert dc.live_lines({"workers": "x"})[0].startswith("WARN live:")
+    assert dc.live_lines({"db_ping": "ok", "workers": {}})[1].startswith("WARN live vision")
+
+
+def test_parser_worker_state_is_a_note(token_file, script, capsys) -> None:
+    workers = {"vision": "modal", "vision_state": "warm", "text_state": "not_deployed"}
+    code, out = _live_run(token_file, script, capsys, workers=workers)
+    assert code == 0
+    assert "NOTE live text: parser worker not_deployed (questions use the rules parser)" in out
+    assert "WARN live" not in out  # a note is not a warning

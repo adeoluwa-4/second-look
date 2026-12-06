@@ -203,7 +203,9 @@ def test_worker_class_scales_to_zero_on_a_gpu() -> None:
         if isinstance(d, ast.Call) and ast.unparse(d.func) == "app.cls"
     ]
     kwargs = {k.arg: k.value for k in decorator.keywords}
-    assert ast.literal_eval(kwargs["min_containers"]) == 0
+    # 1 during the demo freeze (#154); 0 again after the demo (runbook P1).
+    assert ast.literal_eval(kwargs["min_containers"]) in (0, 1)
+    assert ast.literal_eval(kwargs["max_containers"]) == 1
     # Startup is bounded on its own, long enough for a 90-100 s cold start (Ade on #111).
     assert ast.unparse(kwargs["startup_timeout"]) == "STARTUP_TIMEOUT_S"
     assert _constant(tree, "STARTUP_TIMEOUT_S") >= 300
