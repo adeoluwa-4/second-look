@@ -4,6 +4,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 
 import { api } from '../api';
 import type { AssistantResponse } from '../api';
+import { getConversationId, setConversationId } from '../voice/conversation';
 import { describeAskError, EMPTY_QUESTION } from '../voice/messages';
 import { speak, stopSpeaking } from '../voice/speak';
 import { Body, Button } from './ui';
@@ -19,7 +20,6 @@ export default function AskScreen() {
   const field = useRef<React.ComponentRef<typeof TextInput>>(null);
   const mounted = useRef(false);
   const submitting = useRef(false);
-  const conversationId = useRef<string | null>(null);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [response, setResponse] = useState<AssistantResponse | null>(null);
@@ -49,10 +49,10 @@ export default function AskScreen() {
       const r = await api.query({
         text,
         input_mode: 'typed',
-        conversation_id: conversationId.current,
+        conversation_id: getConversationId(),
       });
+      setConversationId(r.conversation_id); // kept even if the screen was left meanwhile
       if (!mounted.current) return;
-      conversationId.current = r.conversation_id;
       setResponse(r);
       if (r.outcome !== 'storage_unavailable') setQuestion('');
       speak(r.answer); // the same text that is shown
