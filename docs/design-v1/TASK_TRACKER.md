@@ -17,7 +17,7 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 10 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 10 | 0 | 3 | 0 | C2 not reached |
-| M2 Independent development | 20 | 0 | 0 | 0 | — |
+| M2 Independent development | 20 | 0 | 2 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -26,7 +26,7 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 1 | M0-VIS-02 datasets and test photos (#7) |
-| Text | 11 | 3 | M1-TXT-01 fixtures and mock (#35, in review); then M2-TXT-01 rules parser and M2-TXT-03 answer composer |
+| Text | 11 | 3 | M1-TXT-01, M2-TXT-01, M2-TXT-03 in review; then M2-TXT-02 LLM parser (needs M1-INT-07) and M2-TXT-05 Ask screen (needs M1-INT-05) |
 | Integration | 29 | 4 | M1-INT-01 contracts package |
 | Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
@@ -107,9 +107,9 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Text
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | NOT_STARTED | Passes utterance table; never invents items | text/secondlook_text/rules.py | | Also the fallback |
+| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | IN_REVIEW | Passes utterance table; never invents items | text/secondlook_text/rules.py | | Also the fallback. Branch text/rules-compose, stacked on #45; the mock uses it |
 | M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | NOT_STARTED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | | Can develop against a stand-in model |
-| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | NOT_STARTED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | |
+| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | IN_REVIEW | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | Branch text/rules-compose, stacked on #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
 | M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Revised by PR #21 |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |
