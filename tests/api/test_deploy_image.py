@@ -16,8 +16,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Third-party top-level modules the image installs: base dependencies plus the [api] extra.
+# Third-party top-level modules the image installs: base dependencies plus the [api] and
+# [vision] extras (infra/modal_app.py).
 IMAGE_THIRD_PARTY = {
+    "cv2",
+    "numpy",
     "pydantic",
     "pydantic_core",
     "pydantic_settings",
@@ -38,9 +41,20 @@ def _local_packages() -> dict[str, str]:
     raise AssertionError("LOCAL_PACKAGES not found in infra/modal_app.py")
 
 
+def _import_time_nodes(node: ast.AST):
+    """Nodes that run when the module is imported: function bodies are skipped, so a lazy
+    import inside a function (GPU-only code such as ``secondlook_vision.rooms``) does not count.
+    """
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        yield child
+        yield from _import_time_nodes(child)
+
+
 def _imports(path: Path) -> set[str]:
     names: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for node in _import_time_nodes(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             names.update(a.name.split(".")[0] for a in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
@@ -73,6 +87,7 @@ def test_every_imported_local_package_is_in_the_image() -> None:
 
 
 def test_image_layout_imports_app_and_both_mocks(tmp_path: Path) -> None:
+    pytest.importorskip("fastapi")  # the app needs the api extra; CI installs it
     for name, rel in _local_packages().items():
         shutil.copytree(
             ROOT / rel, tmp_path / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")

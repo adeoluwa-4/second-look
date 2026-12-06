@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     household_tz: str = "America/Chicago"
     demo_token: SecretStr | None = None  # treated as public (§10) but kept out of logs
     vision_model: str = Field(default="Qwen/Qwen3-VL-4B-Instruct", min_length=1)
+    # LLM parser wait before the rules parser answers instead (#50, §11 "Parser LLM down").
+    # 1.5 s keeps a slow-model fallback inside NFR-1 (2 s question to answer). Capped
+    # at 10 s so the rules answer still lands before the app's 15 s request timeout;
+    # a cold worker (90-100 s) falls back.
+    parser_timeout_s: float = Field(default=1.5, gt=0, le=10)
 
     # Frame queue (M2-INT-03). Provisional starting values: depth, expiry and the
     # equal-priority policy are open decision O5 (Vision, M2-VIS-06, #60).
