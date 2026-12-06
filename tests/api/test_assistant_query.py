@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -22,7 +23,12 @@ from secondlook_api.assistant import KNOWN_ITEMS, decide
 from secondlook_api.logs import LOGGER_NAME, JsonFormatter
 from secondlook_api.queue import QueuedFrame
 from secondlook_api.store import conversations as conv_mod
-from secondlook_api.store.conversations import MemoryConversationStore, PgConversationStore
+from secondlook_api.store.conversations import (
+    INSERT_MESSAGE_SQL,
+    MemoryConversationStore,
+    MessageRecord,
+    PgConversationStore,
+)
 from secondlook_api.store.db import Database
 from secondlook_api.store.search import (
     Candidate,
@@ -440,6 +446,11 @@ def test_decide_named_item_with_reply_no_and_pending() -> None:
 class FakeConn:
     def __init__(self, rows=None, error: Exception | None = None) -> None:
         self.rows, self.error, self.sql = rows, error, []
+        self.savepoints = 0
+
+    def transaction(self):
+        self.savepoints += 1
+        return contextlib.nullcontext()
 
     def execute(self, query, params=None):
         if self.error:
@@ -562,6 +573,9 @@ def test_watchdog_cancels_a_hung_query(monkeypatch: pytest.MonkeyPatch) -> None:
         def cancel_safe(self, timeout=None):
             HungConn.cancels += 1
 
+        def transaction(self):
+            return contextlib.nullcontext()
+
     monkeypatch.setattr(db_mod, "QUERY_BUDGET_S", 0.05)
     db = Database(load_settings(database_url="postgresql://fake:fake@localhost:1/fake"))
     db._conn = HungConn()
@@ -572,6 +586,158 @@ def test_watchdog_cancels_a_hung_query(monkeypatch: pytest.MonkeyPatch) -> None:
         pass  # fast request: the watchdog is cancelled, nothing sent
     time.sleep(0.1)
     assert HungConn.cancels == 1
+
+
+# ---------------------------------------------------------------- messages (§5.5)
+
+
+def test_each_exchange_records_one_message_row(h: Harness) -> None:
+    first = h.ask("Where is my remote?")
+    second = h.ask("Those aren't mine")
+    rows = h.conversations.messages
+    assert [m.request_id for m in rows] == [UUID(first["request_id"]), UUID(second["request_id"])]
+    m = rows[0]
+    assert (m.conversation_id, m.input_mode, m.transcript, m.answer) == (
+        UUID(first["conversation_id"]),
+        "typed",
+        "Where is my remote?",
+        first["answer"],
+    )
+    assert (m.outcome, m.intent, m.item, m.parser) == ("answered", "find_item", "remote", "rules")
+    assert m.source_sighting_ids == [UUID(s["id"]) for s in first["sources"]]
+    assert m.has_more_matches is first["has_more_matches"] and m.stt_ms is None
+    assert m.total_ms is not None and m.total_ms >= 0
+    assert rows[1].intent == "reject_match" and rows[1].answer == second["answer"]
+
+
+def test_message_row_holds_text_only() -> None:
+    # §5.5: never audio or image bytes. Every field is text, a UUID, a number or a flag.
+    allowed = {str, UUID, int, bool, list, type(None)}
+    h = Harness()
+    h.ask("Where are my keys?", input_mode="native_text")
+    (m,) = h.conversations.messages
+    assert m.input_mode == "native_text"
+    for name, value in vars(m).items():
+        assert type(value) in allowed, name
+        assert not isinstance(value, (bytes, bytearray)), name
+
+
+def test_clarification_row_records_the_suggestion(h: Harness) -> None:
+    suggest_keys(h)
+    (m,) = h.conversations.messages
+    assert (m.outcome, m.suggested_item, m.item, m.search_id) == (
+        "needs_clarification",
+        "keys",
+        "keys",
+        None,
+    )
+
+
+def test_unsupported_and_vague_questions_are_recorded(h: Harness) -> None:
+    h.ask("Who is this?")
+    h.ask("I can't find it.")
+    assert [m.outcome for m in h.conversations.messages] == ["unsupported", "needs_clarification"]
+
+
+def test_storage_failure_records_no_message(h: Harness) -> None:
+    def broken(*args):
+        raise StorageUnavailable("OperationalError")
+
+    h.search.find_item = broken
+    assert h.ask("Where are my keys?")["outcome"] == "storage_unavailable"
+    assert h.conversations.messages == []
+
+
+def test_failed_message_write_keeps_the_answer(h: Harness) -> None:
+    # The row is best-effort (Ade on #114): a failed insert never fails the answer.
+    def broken(message):
+        raise StorageUnavailable("DataError")
+
+    h.conversations.record_message = broken
+    out = h.ask("Where is my remote?")
+    assert out["outcome"] == "answered" and out["sources"]
+    assert h.search.calls  # the search stands
+
+
+def test_repeated_request_id_keeps_the_first_row(h: Harness) -> None:
+    rid = str(uuid4())
+    for _ in range(2):
+        h.client.post(
+            URL,
+            json={"text": "Where are my keys?", "input_mode": "typed"},
+            headers={**AUTH, "X-Request-ID": rid},
+        )
+    assert [str(m.request_id) for m in h.conversations.messages] == [rid]
+
+
+def test_pg_record_message_sql_and_errors() -> None:
+    msg = MessageRecord(
+        request_id=uuid4(),
+        conversation_id=uuid4(),
+        input_mode="typed",
+        transcript="hi",
+        answer="Which item are you looking for?",
+        outcome="needs_clarification",
+        intent="find_item",
+        parser="rules",
+    )
+    conn = FakeConn()
+    PgConversationStore(conn).record_message(msg)
+    assert conn.savepoints == 1  # its own savepoint: a failure rolls back the row only
+    (ensure, _), (insert, params) = conn.sql
+    assert "INSERT INTO conversations" in ensure and insert == INSERT_MESSAGE_SQL
+    assert params["request_id"] == msg.request_id and params["answer"] == msg.answer
+    with pytest.raises(StorageUnavailable):
+        PgConversationStore(FakeConn(error=psycopg.OperationalError("down"))).record_message(msg)
+
+
+def test_message_sql_names_every_column_once() -> None:
+    pglast.parse_sql(re.sub(r"%\(\w+\)s", "NULL", INSERT_MESSAGE_SQL))
+    pglast.parse_sql(conv_mod.ENSURE_CONVERSATION_SQL.replace("%(conversation_id)s", "$1"))
+    for name in vars(MessageRecord(uuid4(), uuid4(), "typed", "", "a", "answered", "find_item")):
+        assert INSERT_MESSAGE_SQL.count(f"%({name})s") == 1, name
+
+
+def test_database_block_is_one_transaction(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Search, pending item and message row commit together or roll back together.
+    events = []
+
+    class Conn:
+        closed = broken = False
+
+        @contextlib.contextmanager
+        def transaction(self):
+            events.append("begin")
+            try:
+                yield
+            except BaseException:
+                events.append("rollback")
+                raise
+            events.append("commit")
+
+    db = Database(load_settings(database_url="postgresql://fake:fake@localhost:1/fake"))
+    db._conn = Conn()
+    with db.stores():
+        pass
+    with pytest.raises(StorageUnavailable), db.stores():
+        raise StorageUnavailable("OperationalError")
+    assert events == ["begin", "commit", "begin", "rollback"]
+
+
+def test_pg_record_message_strips_nul() -> None:
+    # Valid JSON and allowed by the contract, but Postgres text rejects NUL (Ade on #114).
+    nul = chr(0)
+    msg = MessageRecord(
+        uuid4(), uuid4(), "typed", f"Where are my keys{nul}?", "a", "answered", "find_item"
+    )
+    conn = FakeConn()
+    PgConversationStore(conn).record_message(msg)
+    assert conn.sql[1][1]["transcript"] == "Where are my keys?"
+
+
+def test_nul_in_the_question_is_answered(h: Harness) -> None:
+    out = h.ask(f"Where is my remote{chr(0)}?")
+    assert out["outcome"] == "answered"
 
 
 # ---------------------------------------------------------------- failure reasons in logs (#118)
@@ -621,3 +787,18 @@ def test_parser_failure_reason_reaches_the_formatted_log(
     assert r.status_code == 503
     (entry,) = [e for e in lines if e["msg"] == "parse_failed"]
     assert entry["stage"] == "parse" and entry["error_type"] == "ConnectionError"
+
+
+def test_message_insert_failure_reason_reaches_the_formatted_log(h: Harness) -> None:
+    """Ade on #114 (Minor): the best-effort message insert logs error_type, which the
+    JsonFormatter keeps (``error`` was dropped)."""
+
+    def broken(message):
+        raise StorageUnavailable("DataError")
+
+    h.conversations.record_message = broken
+    with json_log_lines() as lines:
+        assert h.ask("Where is my remote?")["outcome"] == "answered"
+    (entry,) = [e for e in lines if e["msg"] == "message_not_recorded"]
+    assert entry["stage"] == "log" and entry["error_type"] == "DataError"
+    assert "Where is my remote" not in json.dumps(lines)  # the question is never logged

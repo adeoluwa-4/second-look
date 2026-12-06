@@ -17,7 +17,7 @@ checklist, for example in the M5-INT-02 issue. Each step says who runs it.
 | Script | PR | Used in |
 |---|---|---|
 | `scripts/release_check.py` | #134 | F1: the full offline regression, run twice on one commit |
-| `scripts/demo_check.py` | #127 | F7: health, the C3 typed-recall script, `min_containers` in the repo, spend reminder |
+| `scripts/demo_check.py` | merged (#127) | F7: health, the C3 typed-recall script, `min_containers` in the repo, spend reminder |
 | `scripts/latency_under_load.py` | #133 | F0, optional: M4-INT-01 latency evidence. It writes rows and spends GPU, so run it before the reset, never after |
 | `scripts/smoke_deployed.py` | merged | Called by `demo_check.py`; on its own for a quick check |
 | `scripts/reset.py`, `scripts/seed.py` | merged | F6: database reset and seed |
