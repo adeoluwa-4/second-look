@@ -8,6 +8,7 @@ tests/db/test_write_path_live.py (``db`` marker).
 
 import asyncio
 import time
+import types
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -325,19 +326,39 @@ def test_worker_does_not_retry_a_timeout() -> None:
     assert statuses == ["failed"] and vision.calls == 1
 
 
-@pytest.mark.parametrize(("delay", "calls", "status"), [(0.0, 2, "completed"), (0.3, 1, "failed")])
-def test_retry_only_if_a_whole_call_still_fits(monkeypatch, delay, calls, status) -> None:
+@pytest.mark.parametrize(
+    ("fail_at", "calls", "status"), [(0.25, 2, "completed"), (0.375, 1, "failed")]
+)
+def test_retry_only_if_a_whole_call_still_fits(monkeypatch, fail_at, calls, status) -> None:
     """Yosief on #111, combined with this handler: a non-timeout failure late in the
-    budget starts no second call that could outlive the queue slot. Scaled: deadline
-    0.5 s, call 0.2 s, cancel margin 0.05 s; a retry needs 0.25 s left."""
-    monkeypatch.setattr(providers, "CANCEL_MARGIN_S", 0.05)
-    statuses, _, vision, _ = run_frames(
-        [RuntimeError("crash"), "keys"],
-        delay=delay,
-        worker_timeout_s=0.5,
-        vision_call_timeout_s=0.2,
-    )
-    assert statuses == [status] and vision.calls == calls
+    budget starts no second call that could outlive the queue slot. On a fake clock
+    (the handler's ``time.perf_counter``), so machine load cannot change the result:
+    deadline 1.0 s, call 0.5 s, cancel margin 0.25 s; a retry needs 0.75 s left."""
+    clock = [0.0]
+    monkeypatch.setattr(worker, "time", types.SimpleNamespace(perf_counter=lambda: clock[0]))
+    monkeypatch.setattr(providers, "CANCEL_MARGIN_S", 0.25)
+
+    class ClockVision(ScriptedVision):
+        def analyze_frame(self, *args):
+            clock[0] += fail_at  # the call takes fail_at seconds on the fake clock
+            return super().analyze_frame(*args)
+
+    async def scenario():
+        sessions = MemorySessionStore()
+        writes = MemoryWriteStore(sessions)
+        session = sessions.create_session(T0)
+        rec = FrameRecord(uuid4(), session.session_id, T0, "queued")
+        sessions.claim_frame(rec)
+        vision = ClockVision([RuntimeError("crash"), "keys"])
+        handle = worker.make_handler(
+            vision, writes, lambda: 0, worker_timeout_s=1.0, call_timeout_s=0.5
+        )
+        await handle(
+            QueuedFrame(rec.frame_id, rec.session_id, rec.captured_at, True, "anchor", JPEG)
+        )
+        return sessions.get_frame(rec.frame_id).status, vision.calls
+
+    assert asyncio.run(scenario()) == (status, calls)
 
 
 def test_worker_reported_failure_is_failed() -> None:
