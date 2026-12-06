@@ -15,12 +15,17 @@ from secondlook_shared.config import Settings, SettingsError, get_settings
 from secondlook_shared.contracts import CONTRACT_VERSION
 
 from .assistant import router as assistant_router
+from .body_limit import MULTIPART_OVERHEAD, BodyLimit
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
 from .health import router as health_router
+from .intake import MAX_FRAME_BYTES, SessionScreening, default_screening
+from .intake import router as intake_router
 from .logs import configure_logging, request_id_var
 from .providers import get_text_provider, get_vision_provider
 from .queue import FrameQueue
 from .routes import rooms
+from .sessions import MemorySessionStore
+from .sessions import router as sessions_router
 from .store.db import Database
 
 API_PREFIX = "/api/v1"
@@ -66,15 +71,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    # Capture state (M2-INT-02, M2-INT-03). In memory: one backend container.
+    app.state.session_store = MemorySessionStore()
+    app.state.frame_queue = FrameQueue.from_settings(settings)
+    app.state.screening = SessionScreening(*default_screening())
     # Rooms (M2-INT-01): in memory until the Postgres store lands.
     app.state.room_store = rooms.MemoryRoomStore()
     app.state.vision = get_vision_provider(settings)
-    # /assistant/query (M2-INT-06): text provider, database stores, frame queue.
+    # /assistant/query (M2-INT-06): text provider and database stores; it reads the
+    # frame queue above for still_processing.
     app.state.text = get_text_provider(settings)
     app.state.database = Database(settings)
     app.state.query_stores = app.state.database.stores
-    app.state.frame_queue = FrameQueue.from_settings(settings)
     install_error_handlers(app)
+    # Added before request_context, so it runs inside it (request ID and logging apply).
+    # Frame bodies are capped before multipart parsing, so they never reach disk (§10).
+    app.add_middleware(
+        BodyLimit,
+        limits={("POST", f"{API_PREFIX}/vision/frames"): MAX_FRAME_BYTES + MULTIPART_OVERHEAD},
+    )
 
     @app.middleware("http")
     async def request_context(
@@ -106,6 +121,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_id_var.reset(token)
 
     app.include_router(health_router, prefix=API_PREFIX)
+    app.include_router(sessions_router, prefix=API_PREFIX)
+    app.include_router(intake_router, prefix=API_PREFIX)
     app.include_router(assistant_router, prefix=API_PREFIX)
     # Every other route module builds its router with auth.protected_router() and is
     # included here as it lands (M2).

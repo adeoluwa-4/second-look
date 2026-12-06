@@ -130,7 +130,15 @@ export class FakeApiClient implements ApiClient {
     const session_id = fakeUuid();
     const started_at = new Date().toISOString();
     this.sessions.set(session_id, {
-      info: { session_id, started_at, ended_at: null, frames_received: 0, frames_analyzed: 0 },
+      info: {
+        session_id,
+        status: 'open',
+        started_at,
+        ended_at: null,
+        frames_received: 0,
+        frames_analyzed: 0,
+        frames_pending: 0,
+      },
       frameIds: new Set(),
     });
     return delay({ session_id, started_at });
@@ -140,7 +148,7 @@ export class FakeApiClient implements ApiClient {
     const s = this.sessions.get(sessionId);
     if (!s) return fail('NOT_FOUND', 'Unknown session', 404);
     if (s.info.ended_at !== null) return fail('SESSION_CLOSED', 'Session already stopped', 409);
-    s.info = { ...s.info, ended_at: new Date().toISOString() };
+    s.info = { ...s.info, status: 'closed', ended_at: new Date().toISOString() };
     const { session_id, ended_at, frames_received, frames_analyzed } = s.info;
     return delay({ session_id, ended_at: ended_at as string, frames_received, frames_analyzed });
   }

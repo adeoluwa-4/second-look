@@ -22,7 +22,6 @@ State is per process: the backend runs as one container (INTEGRATION_DESIGN
 """
 
 import asyncio
-import contextlib
 import logging
 import time
 from collections import deque
@@ -285,14 +284,27 @@ async def run_dispatcher(
     On stop: frames still queued are released and reported through ``on_expired``
     (they will never run); running calls get ``shutdown_timeout_s`` (default
     ``worker_timeout_s``) to finish, then are cancelled and recorded as failed.
+    Callers should pass a short ``shutdown_timeout_s`` (a few seconds): frames are
+    disposable, and the host may kill the process before a long grace ends.
+
+    If the dispatcher task itself is cancelled (for example by a server shutting
+    down), the same wind-down runs with no grace: queued frames are reported and
+    released, running calls are cancelled and recorded as failed, then the
+    cancellation propagates.
     """
     tasks: set[asyncio.Task[None]] = set()
 
     async def report_expired(frames: tuple[QueuedFrame, ...]) -> None:
         for f in frames:
-            if on_expired is not None:
-                with contextlib.suppress(Exception):
-                    await on_expired(f)
+            if on_expired is None:
+                continue
+            try:
+                await on_expired(f)
+            except Exception as exc:  # noqa: BLE001 -- keep releasing the rest; the row stays queued
+                logger.warning(
+                    "could not record expired frame",
+                    extra={"frame_id": str(f.frame_id), "error_type": type(exc).__name__},
+                )
 
     async def run_one(frame: QueuedFrame) -> None:
         completed = False
@@ -307,21 +319,30 @@ async def run_dispatcher(
             # Also runs when cancelled at shutdown: the frame is failed and its bytes released.
             queue.finish(frame, completed=bool(completed))
 
-    while not stop.is_set():
-        d = queue.take_next()
-        await report_expired(d.expired)
-        if d.frame is not None:
-            task = asyncio.create_task(run_one(d.frame))
-            tasks.add(task)
-            task.add_done_callback(tasks.discard)
-            await sleep(0)
-            continue
-        await sleep(idle_s if d.wait_s is None else min(max(d.wait_s, 0.01), idle_s))
-
-    await report_expired(queue.clear())
-    if tasks:
-        grace = worker_timeout_s if shutdown_timeout_s is None else shutdown_timeout_s
-        _, stuck = await asyncio.wait(set(tasks), timeout=grace)
-        for t in stuck:
-            t.cancel()
-        await asyncio.gather(*tasks, *stuck, return_exceptions=True)
+    cancelled = False
+    try:
+        while not stop.is_set():
+            d = queue.take_next()
+            await report_expired(d.expired)
+            if d.frame is not None:
+                task = asyncio.create_task(run_one(d.frame))
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+                await sleep(0)
+                continue
+            await sleep(idle_s if d.wait_s is None else min(max(d.wait_s, 0.01), idle_s))
+    except asyncio.CancelledError:
+        cancelled = True
+        raise
+    finally:
+        # Same wind-down for stop and for cancellation (no grace when cancelled).
+        await report_expired(queue.clear())
+        running = set(tasks)
+        if running:
+            grace = worker_timeout_s if shutdown_timeout_s is None else shutdown_timeout_s
+            stuck = running
+            if not cancelled and grace > 0:
+                _, stuck = await asyncio.wait(running, timeout=grace)
+            for t in stuck:
+                t.cancel()
+            await asyncio.gather(*running, return_exceptions=True)

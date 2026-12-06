@@ -20,6 +20,7 @@ SETTINGS_ENV = (
     "QUEUE_FULL_POLICY",
     "QUEUE_MAX_IN_FLIGHT",
     "WORKER_TIMEOUT_S",
+    "VISION_CALL_TIMEOUT_S",
 )
 
 # Fake values only; never a real URL or key.
