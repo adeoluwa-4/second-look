@@ -2,6 +2,8 @@
 
 **Living document.** Owner: Integration. Every contributor updates rows for their own tasks in the same PR as the work. Scope: `MASTER_SPEC.md`; sequencing: `IMPLEMENTATION_ROADMAP.md`.
 
+**Progress rows:** don't hand-edit the Tasks / Completed / In progress / Blocked counts in §1; run `python scripts/tracker_counts.py --write` (CI runs `--check`). It also resolves merge conflicts inside those two tables.
+
 **Workstreams:** VIS = Vision · TXT = Text (voice, parsing, answer wording) · INT = Integration · ALL = shared
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
@@ -17,7 +19,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 9 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 4 | 9 | 0 | — |
+| M2 Independent development | 20 | 5 | 8 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -26,7 +28,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 3 | M2-VIS-01 screening in review (#73); then M2-VIS-02 room matcher and M2-VIS-04 Modal vision worker |
-| Text | 11 | 7 | M2-TXT-05 Ask screen (#62); then M4-TXT-01 keyboard-flow test on the demo phone |
+| Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
 | Integration | 30 | 12 | M2-INT-02 frame intake (#79), M2-INT-05 search (#82), M2-INT-08 seed (#85) in review; then M2-INT-06 query orchestration (#50) |
 | Shared (ALL) | 8 | 2 | C2 sign-off on the contract suite (M1-INT-06, #74) |
 
@@ -111,7 +113,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | COMPLETED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | #71 | Issue #61. parse.py + prompts/parse_question.txt, tested against a stand-in model; the timeout comes from the backend's PARSER_TIMEOUT_S setting (#50, agreed on #53); real-model check now possible (#44 merged) |
 | M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | COMPLETED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
-| M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | IN_PROGRESS | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Issue #62. Expo Go demo-phone check pending. |
+| M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | COMPLETED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | #81, #91 | Issue #62, closed. Ade's Expo Go check on his iPhone against the fake client passed 2026-12-06 (dictation, typing, Ask from Capture, same conversation across screens, fresh conversation per capture session). |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |
 
 #### Integration
@@ -168,6 +170,6 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | Test results / experiments | Record numbers and the decision in Notes; link any ADR |
 | Scope change | Edit the task, mark dependents, update MASTER_SPEC/roadmap in the same PR; dropped work becomes `DEFERRED` with a reason |
 | New task | Next free ID in that milestone and workstream (e.g. `M2-VIS-07`) |
-| Milestone complete | Update §1 counts and checkpoint approvals; record the date |
+| Milestone complete | Run `python scripts/tracker_counts.py --write` for the §1 counts; update checkpoint approvals; record the date |
 
 Only the task owner changes a task's status, except Integration may mark `BLOCKED` when a contract changes.
