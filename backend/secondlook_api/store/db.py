@@ -8,24 +8,35 @@ which ``/assistant/query`` answers as ``storage_unavailable`` (§11).
 One connection behind a lock is enough for one household and one phone (§6.3); a pool
 can replace it without changing callers. ``prepare_threshold=None`` keeps it working
 behind a transaction pooler (Supabase port 6543).
+
+Bounded under the phone's 15 s timeout (Ade on #95): a request waits at most
+``LOCK_WAIT_S`` for the connection, and a watchdog cancels its queries after
+``QUERY_BUDGET_S`` (a client-side cancel request, which also works through the pooler,
+where a session ``statement_timeout`` cannot be relied on). Either way the request
+answers ``storage_unavailable`` and the next one can run.
 """
 
+import contextlib
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 import psycopg
+import psycopg.sql
 from secondlook_shared.config import Settings
 
 from .conversations import PgConversationStore
 from .search import SearchStore, StorageUnavailable
 
 CONNECT_TIMEOUT_S = 5
+LOCK_WAIT_S = 5.0
+QUERY_BUDGET_S = 8.0
 
 
 class Database:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, schema: str | None = None) -> None:
         self._url = settings.database_url
+        self._schema = schema  # tests use "test"; None keeps the server default
         self._lock = threading.Lock()
         self._conn: psycopg.Connection | None = None
 
@@ -42,13 +53,34 @@ class Database:
                 )
             except (OSError, psycopg.Error) as exc:
                 raise StorageUnavailable(type(exc).__name__) from None
+            if self._schema is not None:
+                self._conn.execute(
+                    psycopg.sql.SQL("SET search_path TO {}").format(
+                        psycopg.sql.Identifier(self._schema)
+                    )
+                )
         return self._conn
+
+    @staticmethod
+    def _cancel(conn: psycopg.Connection) -> None:
+        with contextlib.suppress(Exception):
+            conn.cancel_safe(timeout=2)
 
     @contextmanager
     def stores(self) -> Iterator[tuple[SearchStore, PgConversationStore]]:
-        with self._lock:
+        if not self._lock.acquire(timeout=LOCK_WAIT_S):
+            raise StorageUnavailable("database busy")
+        try:
             conn = self._connection()
-            yield SearchStore(conn), PgConversationStore(conn)
+            watchdog = threading.Timer(QUERY_BUDGET_S, self._cancel, args=(conn,))
+            watchdog.daemon = True
+            watchdog.start()
+            try:
+                yield SearchStore(conn), PgConversationStore(conn)
+            finally:
+                watchdog.cancel()
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
         with self._lock:

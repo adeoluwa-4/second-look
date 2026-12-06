@@ -6,6 +6,7 @@ are the real ones; SQL is covered by tests/api/test_search.py.
 """
 
 import contextlib
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -271,6 +272,29 @@ def test_named_item_failure_keeps_the_pending_item_until_a_search_succeeds(h: Ha
     assert h.pending == "keys"
 
 
+def test_failed_clear_on_rejection_never_skips_a_match(h: Harness) -> None:
+    """yosief2007 (r4815661564) and Ade on #95: active remote search, pending keys,
+    a one-time failure clearing the suggestion, the same rejection sent twice."""
+    assert "black remote" in h.ask("Where's the remote?")["answer"]
+    assert h.ask("the thing I open the door with")["answer"] == "Do you mean the keys?"
+    assert h.pending == "keys"
+    real = h.conversations.set_pending
+    failures = [StorageUnavailable("OperationalError")]
+
+    def flaky(conversation_id, item):
+        if item is None and failures:
+            raise failures.pop()
+        return real(conversation_id, item)
+
+    h.conversations.set_pending = flaky
+    first = h.ask("Those aren't mine")
+    assert first["outcome"] == "storage_unavailable"
+    retry = h.ask("Those aren't mine")
+    assert retry["outcome"] == "answered" and "silver remote" in retry["answer"]
+    assert h.pending is None
+    assert h.ask("Those aren't mine")["answer"] == "I don't have another match."
+
+
 def test_new_item_request_clears_the_pending_item(h: Harness) -> None:
     suggest_keys(h)
     h.ask("Where's the remote?")
@@ -506,3 +530,41 @@ def test_seeded_look_alike_remotes_three_rejections() -> None:
     assert "silver remote" in second["answer"] and "TV stand" in second["answer"]
     assert first["sources"][0]["id"] != second["sources"][0]["id"]
     assert (third["outcome"], third["answer"]) == ("no_match", "I don't have another match.")
+
+
+def test_database_busy_is_storage_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+
+    from secondlook_api.store import db as db_mod
+
+    monkeypatch.setattr(db_mod, "LOCK_WAIT_S", 0.05)
+    db = Database(load_settings(database_url="postgresql://fake:fake@localhost:1/fake"))
+    db._lock.acquire()  # another request holds the connection
+    try:
+        start = time.monotonic()
+        with pytest.raises(StorageUnavailable, match="busy"), db.stores():
+            pass
+        assert time.monotonic() - start < 1
+    finally:
+        db._lock.release()
+
+
+def test_watchdog_cancels_a_hung_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    from secondlook_api.store import db as db_mod
+
+    class HungConn:
+        closed = broken = False
+        cancels = 0
+
+        def cancel_safe(self, timeout=None):
+            HungConn.cancels += 1
+
+    monkeypatch.setattr(db_mod, "QUERY_BUDGET_S", 0.05)
+    db = Database(load_settings(database_url="postgresql://fake:fake@localhost:1/fake"))
+    db._conn = HungConn()
+    with db.stores():
+        time.sleep(0.3)  # a query that hangs past the budget
+    assert HungConn.cancels == 1
+    with db.stores():
+        pass  # fast request: the watchdog is cancelled, nothing sent
+    time.sleep(0.1)
+    assert HungConn.cancels == 1

@@ -16,7 +16,7 @@ Decision order for one parsed question (first rule that applies):
    item). **A named item beats ``reply = "no"``**: "No, the wallet" searches the wallet.
 4. ``reply = "yes"`` with a pending item → clear it and search it. ``reply`` "yes" with
    nothing pending, or ``"no"`` → clear and ask which item (a previous suggestion is
-   never searched).
+   never searched). A reply that also names an item ("No, the wallet") is rule 3.
 5. A ``suggested_item`` (described, not named) → store it as the pending item and ask
    "Do you mean the <item>?" (``needs_clarification``). It is never searched here.
 6. Anything else → ask which item (``needs_clarification`` without an item).
@@ -98,9 +98,15 @@ def decide(
 ) -> Decision:
     """Apply the §7.7 rules (module docstring) and update the conversation state.
 
-    The pending item is cleared only **after** the search it leads to has succeeded.
-    If storage fails mid-way, the suggestion survives, so the phone's retry of the
-    same "yes" still searches the confirmed item (yosief2007 on #95).
+    Ordering makes every retry safe after a storage failure part-way through:
+
+    - "yes" and a named item search first and clear the pending item **after**: the
+      search replaces the active search, so a retry repeats it harmlessly, and a failed
+      search keeps the suggestion for the retry (yosief2007 on #95).
+    - "Those aren't mine" clears the pending item **first**: ``reject_match`` advances
+      the active search, so nothing may fail after it, or a retry would skip a match
+      the user never heard (yosief2007 and Ade on #95). The rejection does not use the
+      pending item, so clearing it first loses nothing.
     """
     pending = conversations.get_pending(conversation_id)
 
@@ -116,7 +122,8 @@ def decide(
         clear()
         return Decision("unsupported")
     if parsed.intent == "reject_match":
-        return then_clear(search.reject_match(conversation_id))
+        clear()  # before the search advances: see the docstring
+        return _from_search(search.reject_match(conversation_id))
     if parsed.item:
         return then_clear(search.find_item(conversation_id, parsed.item, parsed.attributes))
     if parsed.reply == "yes" and pending is not None:
