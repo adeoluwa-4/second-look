@@ -26,7 +26,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 3 | M2-VIS-01 screening in review (#73); then M2-VIS-02 room matcher and M2-VIS-04 Modal vision worker |
-| Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone; M2-TXT-02 parser check against the real model |
+| Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
 | Integration | 30 | 12 | M2-INT-02 frame intake (#79), M2-INT-05 search (#82), M2-INT-08 seed (#85) in review; then M2-INT-06 query orchestration (#50) |
 | Shared (ALL) | 8 | 2 | C2 sign-off on the contract suite (M1-INT-06, #74) |
 
