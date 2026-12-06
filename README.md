@@ -4,6 +4,12 @@ A Hack K-State prototype that helps people with memory difficulties find their b
 
 Design, decisions and tasks: [`docs/design-v1/`](docs/design-v1/) (start with [`MASTER_SPEC.md`](docs/design-v1/MASTER_SPEC.md)). How to contribute: [`docs/design-v1/CONTRIBUTION_GUIDELINES.md`](docs/design-v1/CONTRIBUTION_GUIDELINES.md).
 
+Demo and results:
+
+- **Demo script:** [`docs/design-v1/DEMO_SCRIPT.md`](docs/design-v1/DEMO_SCRIPT.md), the 3-minute judged demo. The freeze and post-demo steps are in [`DEMO_RUNBOOK.md`](docs/design-v1/DEMO_RUNBOOK.md).
+- **Privacy audit:** [`docs/design-v1/PRIVACY_AUDIT.md`](docs/design-v1/PRIVACY_AUDIT.md), which checks that no image or audio bytes reach the database, the logs or the server disk.
+- **Vision proof test:** [results on #59](https://github.com/adeoluwa-4/second-look/issues/59#issuecomment-7457135393). On 20 labeled photos, run on a Modal L4 GPU, the worker found 17 of 17 labeled items and the right surface for 16, returned valid JSON for 20 of 20 at 2.01 s per frame when warm, and reported 5 items that were not labeled. The photos are not in the repo; the scorer is in [`tests/vision/proof/`](tests/vision/proof/).
+
 ## How it works
 
 ```mermaid
@@ -63,7 +69,7 @@ Python 3.12 or 3.13. Mock mode needs no GPU, Modal account or secrets. Only answ
 ```
 git clone https://github.com/adeoluwa-4/second-look.git
 cd second-look
-python -m venv .venv
+python -m venv .venv                   # macOS/Linux: python3 -m venv .venv
 .venv\Scripts\activate                 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev,api,vision]"
 pytest
@@ -71,6 +77,8 @@ ruff check .
 ```
 
 `pytest` runs the whole system in-process with mocks. This includes `tests/e2e/test_typed_recall.py`: the 13 scripted C3 conversations go through the real `/assistant/query` route, the rules parser and the answer composer, on the seed sightings.
+
+The offline walkthrough (MASTER_SPEC §12.2 cases 1-10) and the typed-recall suite run on their own with `pytest -q tests/e2e`. `python scripts/release_check.py --ref HEAD` runs the full offline regression twice on one commit, in a temporary worktree: lint, tracker counts, unit, contract, OpenAPI snapshot, e2e, and the app's type check and tests (it needs Node for `app/`; see [`scripts/README.md`](scripts/README.md)).
 
 Run the backend locally with the mock vision and text providers:
 
