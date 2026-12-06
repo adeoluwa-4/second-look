@@ -589,6 +589,24 @@ The system is accepted for the demo when:
 7. Health reports all workers warm; spend limit verified.
 8. The demo script passes twice consecutively on the deployed system.
 
+### 13.1 Demo item list (#39)
+
+One list is shared by the vision test images, the parser's `known_items` and aliases, the voice examples and the demo script. Text confirmed it on #39; **Vision confirmation pending (Ali)**.
+
+| Item (`known_items`) | Aliases (rules parser) | Role in the demo |
+|---|---|---|
+| keys | — | Headline flow; also the "Do you mean the keys?" clarification ("the thing I open the door with") |
+| wallet | billfold | "I found my keys, but where's my wallet?" |
+| glasses | specs, spectacles, eyeglasses | Attribute question ("Where are my red glasses?") |
+| remote (two) | clicker, controller | Look-alike pair for "Those aren't mine" and the next match; the two must differ by a visible detail such as colour or button |
+| mug (optional) | cup | Extra item |
+| phone (optional) | cellphone, iphone, mobile | Extra item |
+
+- `known_items = ["keys", "wallet", "glasses", "remote", "mug", "phone"]`. Aliases and descriptions only *suggest* a known item, confirmed by "Do you mean the …?" (§7.7).
+- The parser copies the item exactly as said ("key" stays "key"). **Retrieval matches singular and plural forms** (M2-INT-05).
+- Dropping mug or phone changes only `known_items` and their alias entries.
+- Every listed item must appear in the vision proof-test images (M2-VIS-05, #40).
+
 ## 14. Known limitations and unresolved decisions
 
 ### 14.1 Known limitations (accepted)
