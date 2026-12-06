@@ -25,14 +25,14 @@ All three owners approved this spec at checkpoint C1 (PR #6; decisions in `signo
 
 ### Reference implementation
 
-The reference is the `integration_feedback` snapshot: `main` at commit `4f49232` ("Integration planning complete", adds `docs/INTEGRATION_FEEDBACK.md`), merged as `36985ea`. **It contains design documents only. No application code, dependencies, configuration or tests exist in the reference or in the new codebase.** Nothing below is implemented yet.
+The reference is the `integration_feedback` snapshot: `main` at commit `4f49232` ("Integration planning complete", adds `docs/INTEGRATION_FEEDBACK.md`), merged as `36985ea`. **It contains design documents only: no application code, dependencies, configuration or tests.** What the new codebase implements is tracked in `TASK_TRACKER.md`, not in this spec.
 
 | Reference document | Workstream | Role in this spec |
 |---|---|---|
 | `docs/COMPUTER_VISION.md` | Vision | Primary source for vision behavior |
 | `docs/VOICE_AUDIO.md` | Text (voice/audio) | Primary source for question, speech and answer behavior |
 | `docs/INTEGRATION_DESIGN.md` (rev 1 on `main`; rev 2 in PR #2) | Integration | Hosting, API, storage, measured benchmarks |
-| `docs/INTEGRATION_REVIEW_RESPONSE.md` (PR #2) | Integration | Proposed resolutions to the integration review |
+| `docs/INTEGRATION_REVIEW_RESPONSE.md` (PR #2; not on `main`) | Integration | Proposed resolutions to the integration review |
 | `docs/INTEGRATION_FEEDBACK.md` | Vision reviewer | Replies to the response (Agree/Modify per item) |
 
 Where the reference docs conflict, this spec states the resolution and its label. Superseded proposals are listed in §14.3.
@@ -188,10 +188,14 @@ text (keyboard dictation or typing; audio → text.transcribe is deferred, not i
 | Source | `.env` (gitignored; `.env.example` committed) | Modal secrets |
 | `VISION_PROVIDER`, `TEXT_PROVIDER`, `STT_PROVIDER` | `mock` | `modal` |
 | `DATABASE_URL` / `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | test schema | Modal secret `second-look-supabase` |
+| `VISION_DB_URL` | unset (vision worker only) | Modal secret `second-look-vision-db`: DSN of the read-only role `secondlook_vision_ro` (§5.1 read-only exception, #126) |
 | `QWEN_CAP_PER_MIN` | 10 | 10 (cap test: 5, 3) |
 | `PARSER_TIMEOUT_S` | 1.5 | 1.5 (> 0 and ≤ 10) |
+| `QUEUE_MAX_DEPTH`, `QUEUE_EXPIRY_S`, `QUEUE_FULL_POLICY` | 10, 90, `drop_oldest` | same (O5 starting values, §6.1) |
+| `QUEUE_MAX_IN_FLIGHT`, `WORKER_TIMEOUT_S` | 2, 60 | same |
+| `VISION_CALL_TIMEOUT_S` | 50 | same; must be below `WORKER_TIMEOUT_S` (checked at startup with the modal vision provider, #111) |
 | `HOUSEHOLD_TZ` | America/Chicago | America/Chicago |
-| `DEMO_TOKEN` | dev value | Modal secret; treated as public (§10) |
+| `DEMO_TOKEN` | dev value | Modal secret `second-look-demo`; treated as public (§10) |
 | `VISION_MODEL` | — | `Qwen/Qwen3-VL-4B-Instruct` (contingency per ADR-0002) |
 | App | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_TOKEN` | — |
 
@@ -206,7 +210,7 @@ text (keyboard dictation or typing; audio → text.transcribe is deferred, not i
 | Aspect | Specification |
 |---|---|
 | **Responsibilities** | Frame screening and selection logic; room reference embeddings and room matching; item discovery and placement via VLM; normalization to the shared `FrameAnalysis` contract; the merge-rule specification and its fixtures |
-| **Owns** | `vision/` package, `infra/modal_vision.py` worker body, `shared/fixtures/vision/` |
+| **Owns** | `vision/` package, `infra/modal_vision.py` worker body, `shared/secondlook_shared/fixtures/vision/` |
 | **Inputs** | JPEG frame bytes (~640 px) with `frame_id`, `session_id`, `captured_at` and `refs_version`; reference image batches. The current room reference set is read by the worker itself, read-only, when `refs_version` goes up (#58): `reference_state` and `room_references` as role `secondlook_vision_ro` (`VISION_DB_URL`). If the database still holds an older version, the worker keeps the sightings without room evidence (`room_id` null, `room_tentative` false, `room_match_score` null), reports the version it used, logs `reason=stale_refs` and re-reads at most every 10 s; it never rolls back. |
 | **Outputs** | `ScreeningDecision`; `FrameAnalysis`; embeddings (384-float) |
 | **Internal processing** | (1) Screening on small copies: sharpness, whole-scene and regional change, near-duplicate grouping, fixed 10 s anchor schedule (extra views never reset it). (2) DINOv2 ViT-S/14 embedding; cosine similarity vs references; best room vs next-best *different* room; agreement across recent views; else unknown. (3) Qwen3-VL-4B-Instruct with schema-forced JSON: per visible portable item → type, visible detail, most specific supported location; omit unsupported room/placement. (4) Join room evidence and items by frame; validate; return. |
@@ -278,7 +282,7 @@ On representative phone captures, compare the baseline with contrast normalizati
 
 ## 7. Shared interfaces and data contracts [AGREED at C1; frozen as v1.0 at C2]
 
-All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.2.0"` (0.2.0 adds `ParsedQuestion.suggested_item`, #8). TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
+All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.2.0"` (0.2.0 adds `ParsedQuestion.suggested_item`, #8). "v1.0" (C2) is the name of the frozen contract set, not a version number: the frozen set is `CONTRACT_VERSION` 0.2.0, which `/health` reports (#74). TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
 
 ### 7.1 Conventions
 
@@ -311,7 +315,7 @@ All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 model
 | 12 | `GET /vision/status` | — | `{queue_depth, running, calls_last_min, latest_completed_captured_at}` |
 | 13 | `GET /observations` | `item, attributes, limit, cursor` | `SightingView[]` + `next_cursor` (debug/caretaker view) |
 | 14 | `GET /observations/{sighting_id}` | — | `SightingView` |
-| 15 | `POST /assistant/query` | JSON `QueryText` or multipart `audio`, `conversation_id` | `AssistantResponse` |
+| 15 | `POST /assistant/query` | JSON `QueryText` (`conversation_id` in the body); multipart `audio` is DEFERRED (ADR-0004) | `AssistantResponse` |
 | 16 | `GET /conversations/{id}/messages` | — | message list (stretch) |
 
 Not public, by decision ADR-0003: room identification, item description, observation writes.
@@ -443,7 +447,7 @@ def compose_answer(view: SightingView | None, outcome: Outcome,
                    # "I don't have another match." after "Those aren't mine" (§7.7, #50, #86)
 ```
 
-Each function ships with a mock in the same package (`vision/mock.py`, `text/mock.py`) returning fixture data. The backend selects implementations through `backend/providers.py` based on config.
+Each function ships with a mock in the same package (`vision/secondlook_vision/mock.py`, `text/secondlook_text/mock.py`) returning fixture data. The backend selects implementations through `backend/secondlook_api/providers.py` based on config.
 
 ### 7.5 Validation requirements
 
