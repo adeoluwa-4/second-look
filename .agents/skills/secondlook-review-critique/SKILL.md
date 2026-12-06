@@ -25,11 +25,13 @@ Team-authored. Several agents may review the same pull request. Each reviews ind
    - an unrelated reply while something is pending
    - failure at each step
 
-   Report every "Unstated" row as a finding.
+   Report every "Unstated" row as a finding. Group related Unstated rows into one finding. If they still exceed the 10-finding limit, leave the rest in the table and say so in the verdict.
+
+   If the PR description already has a sequence table (§5), check and extend it instead of building one from scratch.
 6. Mark any claim you did not check yourself (a library version, a measured number, a statement in another doc) as **unverified** instead of stating it as fact.
 7. **Calibrate the verdict.**
-   - If you helped write the acceptance criteria or conditions you are checking against, say so, and write "meets the agreed conditions", not "ready to merge". Ask for an independent reviewer.
-   - On a docs-only PR, do not cite CI, `pytest` or lint as evidence that the change is correct: they only show that nothing else broke. Say what you actually checked.
+   - If you helped write the acceptance criteria or conditions you are checking against, say so, and write "meets the agreed conditions", not "ready to merge". Any reviewer who did not write those conditions (Vision or Text) counts as independent. This adds a reviewer, not a gate: final human approval stays with the author (§5 step 6).
+   - Do not cite a check (CI, `pytest`, lint) as evidence unless it exercises the changed behaviour; otherwise it only shows that nothing else broke. This applies to every PR. A docs-only PR is the clearest case, and so is any code PR while CI runs only import smoke tests. Say what you actually checked.
 8. Submit one consolidated review (§2).
 9. Stop. Do not wait for, watch or answer further comments.
 
@@ -96,6 +98,7 @@ The person who opened the PR:
 4. Updates the documents or code, and `docs/design-v1/TASK_TRACKER.md` if tasks change.
 5. Requests another review cycle only when needed.
 6. Obtains final human approval before merging.
+7. For contract or behaviour changes, includes the sequence table (§1 step 5) in the PR description, so reviewers check it instead of building it.
 
 Reviewers provide recommendations; they do not collectively control the final design.
 
