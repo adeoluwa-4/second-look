@@ -36,3 +36,30 @@ jobs:
 
       - name: Test
         run: pytest -q -rs
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Expo dependency versions
+        run: npx expo install --check
+
+      - name: Typecheck
+        run: npx tsc --noEmit && npx tsc --noEmit -p tsconfig.test.json
+
+      - name: Test
+        run: npm test
