@@ -7,12 +7,13 @@ image (infra/images.py). Engine settings follow the passing smoke test in infra/
 from base64 import b64encode
 from typing import Any
 
-from .describe import QWEN_MODEL
+from .describe import QWEN_MODEL, VisionOutputTruncated
 
 # Match the pinned runtime in infra/images.py without importing Modal.
 QWEN_REVISION = "ebb281ec70b05090aa6165b016eac8ec08e71b17"
-# Bounds decode time; 20 sightings (the FrameDescription cap) fit well inside it.
-MAX_TOKENS = 768
+# Bounds decode time while leaving room for 20 sightings (the FrameDescription cap) with
+# long details and locations. A reply that hits it raises VisionOutputTruncated.
+MAX_TOKENS = 1536
 
 
 def _sampling_params(schema: dict[str, Any], max_tokens: int) -> Any:
@@ -69,4 +70,7 @@ class QwenClient:
             }
         ]
         params = _sampling_params(schema, self._max_tokens)
-        return self._llm.chat(messages, params, use_tqdm=False)[0].outputs[0].text
+        output = self._llm.chat(messages, params, use_tqdm=False)[0].outputs[0]
+        if output.finish_reason == "length":
+            raise VisionOutputTruncated
+        return output.text
