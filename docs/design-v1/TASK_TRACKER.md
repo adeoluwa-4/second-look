@@ -28,7 +28,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 7 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
-| Text | 11 | 9 | M4-TXT-01 keyboard-flow test on the demo phone |
+| Text | 11 | 9 | M4-ALL-01 camera + microphone concurrency on the demo phone (with Integration, after the #79/#102 deploy) |
 | Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
 | Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
 
