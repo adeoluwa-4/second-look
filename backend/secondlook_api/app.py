@@ -18,8 +18,9 @@ from .assistant import router as assistant_router
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
 from .health import router as health_router
 from .logs import configure_logging, request_id_var
-from .providers import get_text_provider
+from .providers import get_text_provider, get_vision_provider
 from .queue import FrameQueue
+from .routes import rooms
 from .store.db import Database
 
 API_PREFIX = "/api/v1"
@@ -65,6 +66,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    # Rooms (M2-INT-01): in memory until the Postgres store lands.
+    app.state.room_store = rooms.MemoryRoomStore()
+    app.state.vision = get_vision_provider(settings)
     # /assistant/query (M2-INT-06): text provider, database stores, frame queue.
     app.state.text = get_text_provider(settings)
     app.state.database = Database(settings)
@@ -104,7 +108,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router, prefix=API_PREFIX)
     app.include_router(assistant_router, prefix=API_PREFIX)
     # Every other route module builds its router with auth.protected_router() and is
-    # included here as it lands (M2), e.g. app.include_router(rooms.router, prefix=API_PREFIX).
+    # included here as it lands (M2).
+    app.include_router(rooms.router, prefix=API_PREFIX)
     return app
 
 
