@@ -18,6 +18,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Provider = Literal["mock", "modal"]
 
+# What a full frame queue does when the incoming frame has the same priority as
+# the lowest queued group (backend/secondlook_api/queue.py). Open decision O5.
+QueueFullPolicy = Literal["drop_oldest", "drop_new"]
+
 _PROVIDER_FIELDS = ("vision_provider", "text_provider", "stt_provider")
 
 # Settings a deployed (modal) backend cannot start without. Locally they come
@@ -55,6 +59,12 @@ class Settings(BaseSettings):
     household_tz: str = "America/Chicago"
     demo_token: SecretStr | None = None  # treated as public (§10) but kept out of logs
     vision_model: str = Field(default="Qwen/Qwen3-VL-4B-Instruct", min_length=1)
+
+    # Frame queue (M2-INT-03). Provisional starting values: depth, expiry and the
+    # equal-priority policy are open decision O5 (Vision, M2-VIS-06, #60).
+    queue_max_depth: int = Field(default=10, ge=1)  # about one minute of work at 10 calls/min
+    queue_expiry_s: float = Field(default=90.0, gt=0)  # seconds a frame may wait in the queue
+    queue_full_policy: QueueFullPolicy = "drop_oldest"
 
     @field_validator(*_PROVIDER_FIELDS, mode="before")
     @classmethod

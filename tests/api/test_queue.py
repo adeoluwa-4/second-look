@@ -1,0 +1,399 @@
+"""Bounded frame queue, token-bucket cap, expiry, drop policy, /vision/status (M2-INT-03).
+
+MASTER_SPEC §5.3 B, §5.5, §6.3, FR-5, O5/O6. Pure logic with a fake clock: no GPU, DB or Modal.
+"""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+from secondlook_api.queue import (
+    FrameQueue,
+    QueuedFrame,
+    TokenBucket,
+    run_dispatcher,
+)
+from secondlook_shared.config import SettingsError, load_settings
+
+T0 = datetime(2026, 12, 5, 15, 0, tzinfo=UTC)
+SESSION = UUID("00000000-0000-4000-8000-000000000001")
+
+
+class Clock:
+    def __init__(self, t: float = 1000.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+    def advance(self, s: float) -> None:
+        self.t += s
+
+
+def frame(
+    reason: str = "changed",
+    *,
+    i: int = 0,
+    session: UUID = SESSION,
+    captured_at: datetime | None = None,
+) -> QueuedFrame:
+    return QueuedFrame(
+        frame_id=uuid4(),
+        session_id=session,
+        captured_at=captured_at or T0 + timedelta(seconds=i),
+        is_anchor=reason == "anchor",
+        reason=reason,  # type: ignore[arg-type]
+        image=b"\xff\xd8fake",
+    )
+
+
+def make_queue(clock: Clock, **kw) -> FrameQueue:
+    opts = {"cap_per_min": 10, "max_depth": 3, "expiry_s": 90.0, "full_policy": "drop_oldest"}
+    opts.update(kw)
+    return FrameQueue(clock=clock, **opts)
+
+
+# ---------------------------------------------------------------- token bucket
+
+
+def test_token_bucket_spaces_calls_at_the_cap() -> None:
+    clock = Clock(0.0)
+    b = TokenBucket(rate_per_min=10, burst=1, now=clock())
+    assert b.try_take(clock())
+    assert not b.try_take(clock())
+    assert b.wait_s(clock()) == pytest.approx(6.0)
+    clock.advance(5.9)
+    assert not b.try_take(clock())
+    clock.advance(0.1)
+    assert b.try_take(clock())
+
+
+def test_token_bucket_burst_is_bounded() -> None:
+    b = TokenBucket(rate_per_min=10, burst=2, now=0.0)
+    # A long idle period never stores more than `burst` tokens.
+    now = 3600.0
+    assert b.try_take(now) and b.try_take(now)
+    assert not b.try_take(now)
+
+
+@pytest.mark.parametrize("cap", [10, 5, 3])
+def test_cap_respected_in_every_60s_window(cap: int) -> None:
+    """Saturated queue for 10 minutes: no 60 s window holds more than `cap` calls."""
+    clock = Clock(0.0)
+    q = make_queue(clock, cap_per_min=cap, max_depth=1000, expiry_s=10_000.0)
+    for i in range(500):
+        q.admit(frame(i=i))
+    calls: list[float] = []
+    while clock() < 600.0:
+        d = q.take_next()
+        if d.frame is not None:
+            calls.append(clock())
+            q.finish(d.frame, completed=True)
+        clock.advance(0.25)
+    assert len(calls) >= cap * 10 - 1
+    for start in calls:
+        in_window = [c for c in calls if start <= c < start + 60.0]
+        assert len(in_window) <= cap
+
+
+# ---------------------------------------------------------------- admission and drop policy
+
+
+def test_admit_until_full() -> None:
+    q = make_queue(Clock())
+    for i in range(3):
+        a = q.admit(frame(i=i))
+        assert a.status == "queued" and a.evicted == ()
+    assert q.status().queue_depth == 3
+
+
+def test_full_queue_evicts_redundant_anchor_for_a_clear_new_view() -> None:
+    q = make_queue(Clock())
+    anchor_old = frame("anchor", i=0)
+    changed = frame("changed", i=1)
+    anchor_new = frame("anchor", i=2)
+    for f in (anchor_old, changed, anchor_new):
+        q.admit(f)
+    incoming = frame("changed", i=3)
+    a = q.admit(incoming)
+    assert a.status == "queued"
+    assert a.evicted == (anchor_old,)  # oldest redundant view goes first
+    assert anchor_old.image is None  # bytes released
+    assert q.queued_ids() == [changed.frame_id, anchor_new.frame_id, incoming.frame_id]
+
+
+def test_full_queue_of_new_views_drops_an_incoming_anchor() -> None:
+    q = make_queue(Clock())
+    olds = [frame("changed", i=i) for i in range(3)]
+    for f in olds:
+        q.admit(f)
+    incoming = frame("anchor", i=3)
+    a = q.admit(incoming)
+    assert a.status == "dropped_queue_full"
+    assert a.evicted == ()
+    assert incoming.image is None
+    assert q.queued_ids() == [f.frame_id for f in olds]
+
+
+def test_equal_priority_drop_oldest_policy() -> None:
+    q = make_queue(Clock(), full_policy="drop_oldest")
+    olds = [frame("changed", i=i) for i in range(3)]
+    for f in olds:
+        q.admit(f)
+    incoming = frame("changed", i=3)
+    a = q.admit(incoming)
+    assert a.status == "queued" and a.evicted == (olds[0],)
+    assert q.queued_ids()[-1] == incoming.frame_id
+
+
+def test_equal_priority_drop_new_policy() -> None:
+    q = make_queue(Clock(), full_policy="drop_new")
+    olds = [frame("changed", i=i) for i in range(3)]
+    for f in olds:
+        q.admit(f)
+    incoming = frame("changed", i=3)
+    a = q.admit(incoming)
+    assert a.status == "dropped_queue_full" and a.evicted == ()
+    assert q.queued_ids() == [f.frame_id for f in olds]
+
+
+def test_anchors_only_queue_with_incoming_anchor_follows_policy() -> None:
+    q = make_queue(Clock(), full_policy="drop_oldest")
+    olds = [frame("anchor", i=i) for i in range(3)]
+    for f in olds:
+        q.admit(f)
+    a = q.admit(frame("anchor", i=3))
+    assert a.status == "queued" and a.evicted == (olds[0],)
+
+
+def test_duplicate_frame_id_is_not_queued_twice() -> None:
+    q = make_queue(Clock())
+    f = frame()
+    q.admit(f)
+    with pytest.raises(ValueError, match="already queued"):
+        q.admit(f)
+
+
+def test_rejects_unselected_reason() -> None:
+    q = make_queue(Clock())
+    with pytest.raises(ValueError, match="reason"):
+        q.admit(frame("duplicate"))
+
+
+# ---------------------------------------------------------------- dispatch order and expiry
+
+
+def test_dispatch_is_fifo() -> None:
+    clock = Clock()
+    q = make_queue(clock, cap_per_min=60)
+    fs = [frame("anchor", i=0), frame("changed", i=1), frame("anchor", i=2)]
+    for f in fs:
+        q.admit(f)
+    order = []
+    for _ in range(3):
+        d = q.take_next()
+        assert d.frame is not None
+        order.append(d.frame.frame_id)
+        clock.advance(1.0)
+    assert order == [f.frame_id for f in fs]
+
+
+def test_take_next_reports_wait_when_capped_and_none_when_empty() -> None:
+    clock = Clock()
+    q = make_queue(clock)
+    d = q.take_next()
+    assert d.frame is None and d.wait_s is None and d.expired == ()
+    q.admit(frame(i=0))
+    q.admit(frame(i=1))
+    assert q.take_next().frame is not None
+    d = q.take_next()
+    assert d.frame is None and d.wait_s == pytest.approx(6.0)
+
+
+def test_frames_expire_in_the_queue_and_release_bytes() -> None:
+    clock = Clock()
+    q = make_queue(clock, expiry_s=90.0)
+    old = frame(i=0)
+    q.admit(old)
+    clock.advance(60.0)
+    young = frame(i=1)
+    q.admit(young)
+    clock.advance(30.1)  # old waited 90.1 s, young 30.1 s
+    d = q.take_next()
+    assert d.expired == (old,)
+    assert old.image is None
+    assert d.frame is young
+
+
+def test_expiry_happens_even_while_capped() -> None:
+    clock = Clock()
+    q = make_queue(clock, cap_per_min=1, expiry_s=10.0)
+    q.admit(frame(i=0))
+    q.admit(frame(i=1))
+    assert q.take_next().frame is not None
+    clock.advance(11.0)
+    d = q.take_next()
+    assert d.frame is None and len(d.expired) == 1
+    assert q.status().queue_depth == 0
+
+
+# ---------------------------------------------------------------- status and still_processing
+
+
+def test_status_counts() -> None:
+    clock = Clock()
+    q = make_queue(clock, cap_per_min=60, max_depth=10)
+    a, b, c = frame(i=0), frame(i=5), frame(i=2)
+    for f in (a, b, c):
+        q.admit(f)
+    s = q.status()
+    assert (s.queue_depth, s.running, s.calls_last_min) == (3, 0, 0)
+    assert s.latest_completed_captured_at is None
+
+    ra = q.take_next().frame
+    clock.advance(1.0)
+    rb = q.take_next().frame
+    assert ra is a and rb is b
+    s = q.status()
+    assert (s.queue_depth, s.running, s.calls_last_min) == (1, 2, 2)
+
+    q.finish(rb, completed=True)
+    q.finish(ra, completed=False)  # failed: does not move latest_completed
+    s = q.status()
+    assert s.running == 0
+    assert s.latest_completed_captured_at == b.captured_at
+    assert a.image is None and b.image is None
+
+    clock.advance(1.0)
+    rc = q.take_next().frame
+    q.finish(rc, completed=True)  # completed late with an older captured_at
+    assert q.status().latest_completed_captured_at == b.captured_at  # never moves backwards
+
+    clock.advance(60.0)
+    assert q.status().calls_last_min == 0
+
+
+def test_status_json_matches_route_12_fields() -> None:
+    q = make_queue(Clock())
+    assert set(q.status().model_dump(mode="json")) == {
+        "queue_depth",
+        "running",
+        "calls_last_min",
+        "latest_completed_captured_at",
+    }
+
+
+def test_pending_for_session_counts_queued_and_running() -> None:
+    clock = Clock()
+    q = make_queue(clock, cap_per_min=60, max_depth=10)
+    other = UUID("00000000-0000-4000-8000-000000000002")
+    q.admit(frame(i=0))
+    q.admit(frame(i=1, session=other))
+    q.admit(frame(i=2))
+    running = q.take_next().frame
+    assert q.pending_for_session(SESSION) == 2
+    assert q.pending_for_session(other) == 1
+    q.finish(running, completed=True)
+    assert q.pending_for_session(SESSION) == 1
+
+
+def test_finish_unknown_frame_raises() -> None:
+    q = make_queue(Clock())
+    with pytest.raises(ValueError, match="not running"):
+        q.finish(frame(), completed=True)
+
+
+# ---------------------------------------------------------------- settings
+
+
+def test_queue_settings_defaults_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = load_settings()
+    assert s.queue_max_depth == 10
+    assert s.queue_expiry_s == 90.0
+    assert s.queue_full_policy == "drop_oldest"
+    q = FrameQueue.from_settings(s, clock=Clock())
+    assert q.max_depth == 10 and q.cap_per_min == s.qwen_cap_per_min
+
+    monkeypatch.setenv("QUEUE_FULL_POLICY", "drop_new")
+    monkeypatch.setenv("QUEUE_MAX_DEPTH", "4")
+    s = load_settings()
+    assert s.queue_full_policy == "drop_new" and s.queue_max_depth == 4
+
+    monkeypatch.setenv("QUEUE_MAX_DEPTH", "0")
+    with pytest.raises(SettingsError, match="QUEUE_MAX_DEPTH"):
+        load_settings()
+    monkeypatch.setenv("QUEUE_MAX_DEPTH", "4")
+    monkeypatch.setenv("QUEUE_FULL_POLICY", "random")
+    with pytest.raises(SettingsError, match="QUEUE_FULL_POLICY"):
+        load_settings()
+
+
+# ---------------------------------------------------------------- dispatcher
+
+
+def test_dispatcher_runs_frames_under_cap_and_reports_expiry() -> None:
+    async def scenario() -> None:
+        clock = Clock(0.0)
+        q = make_queue(clock, cap_per_min=10, max_depth=10, expiry_s=8.0)
+        fs = [frame(i=i) for i in range(3)]
+        for f in fs:
+            q.admit(f)
+        handled: list[tuple[UUID, float]] = []
+        expired: list[UUID] = []
+        stop = asyncio.Event()
+
+        async def handle(f: QueuedFrame) -> bool:
+            handled.append((f.frame_id, clock()))
+            return True
+
+        async def on_expired(f: QueuedFrame) -> None:
+            expired.append(f.frame_id)
+
+        async def fake_sleep(s: float) -> None:
+            clock.advance(s)
+            if clock() > 30:
+                stop.set()
+            await asyncio.sleep(0)
+
+        await run_dispatcher(q, handle, on_expired=on_expired, sleep=fake_sleep, stop=stop)
+        # 10/min: first at t=0, second at t=6; the third waited > 8 s and expired.
+        assert [h[0] for h in handled] == [fs[0].frame_id, fs[1].frame_id]
+        assert handled[1][1] - handled[0][1] == pytest.approx(6.0, abs=0.3)
+        assert expired == [fs[2].frame_id]
+        s = q.status()
+        assert s.running == 0 and s.queue_depth == 0
+        assert s.latest_completed_captured_at == fs[1].captured_at
+
+    asyncio.run(scenario())
+
+
+def test_dispatcher_marks_worker_exception_failed_and_keeps_going() -> None:
+    async def scenario() -> None:
+        clock = Clock(0.0)
+        q = make_queue(clock, cap_per_min=60, max_depth=10)
+        a, b = frame(i=0), frame(i=1)
+        q.admit(a)
+        q.admit(b)
+        results: list[UUID] = []
+        stop = asyncio.Event()
+
+        async def handle(f: QueuedFrame) -> bool:
+            if f is a:
+                raise RuntimeError("worker crashed")
+            results.append(f.frame_id)
+            return True
+
+        async def fake_sleep(s: float) -> None:
+            clock.advance(s)
+            if clock() > 5:
+                stop.set()
+            await asyncio.sleep(0)
+
+        await run_dispatcher(q, handle, sleep=fake_sleep, stop=stop)
+        assert results == [b.frame_id]
+        assert a.image is None
+        assert q.status().latest_completed_captured_at == b.captured_at
+        assert q.status().running == 0
+
+    asyncio.run(scenario())
