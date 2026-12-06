@@ -119,6 +119,12 @@ class MemorySessionStore:
         with self._lock:
             return list(self._frames.values())
 
+    def forget_frames(self, frame_ids: set[UUID]) -> None:
+        """Delete frame rows (retention, §7.6.7); the write store decides which."""
+        with self._lock:
+            for frame_id in frame_ids:
+                self._frames.pop(frame_id, None)
+
     def frames_in(self, session_id: UUID) -> list[FrameRecord]:
         with self._lock:
             return [f for f in self._frames.values() if f.session_id == session_id]
