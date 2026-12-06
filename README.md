@@ -52,7 +52,7 @@ From MASTER_SPEC §10, NFR-4 and ADR-0006:
 
 NFR-5 and FR-11, enforced at each step:
 
-- **Vision** returns an item only when there is a useful place clue. An item with no place clue, such as one held in a hand, is left out. If the room is not supported by the room match, `room_id` is null and the place keeps only the surface or landmark. A plausible but uncertain room is marked `room_tentative`. An empty result is valid, but a worker failure is recorded as `failed` and never treated as "nothing seen".
+- **Vision** uses a useful place clue to describe each item. The vision prompt tells the model to skip items held in a hand, but the parser does not enforce it, so a held item can occasionally be reported (1 of 20 proof photos, #59). If the room is not supported by the room match, `room_id` is null and the place keeps only the surface or landmark. A plausible but uncertain room is marked `room_tentative`. An empty result is valid, but a worker failure is recorded as `failed` and never treated as "nothing seen".
 - **The parser** copies the item and attributes from the question: each must appear in the question text. If the LLM output fails that check, or any other validation, the rules parser answers instead.
 - **The answer** always says "last seen" with a time, and never claims an item is somewhere now or that it belongs to someone ("the keys", not "your keys"). Missing details are left out together with their connecting words, and a tentative room becomes "probably in the kitchen". With no sighting the answer is "I haven't seen the keys yet." If the database is down it is "I couldn't check the last sighting right now." When frames are still queued, "I'm still processing some recent views." is added to the answer.
 
