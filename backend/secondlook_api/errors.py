@@ -5,6 +5,7 @@ HTTP status from ``ERROR_HTTP_STATUS``. Messages never echo request input:
 validation errors name the field and the problem, not the value.
 """
 
+from collections.abc import Mapping
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
@@ -32,6 +33,7 @@ _STATUS_CODE: dict[int, ErrorCode] = {
     409: "SESSION_CLOSED",
     413: "PAYLOAD_TOO_LARGE",
     415: "INVALID_MEDIA",
+    429: "RATE_LIMITED",
     504: "TIMEOUT",
 }
 
@@ -39,11 +41,14 @@ _STATUS_CODE: dict[int, ErrorCode] = {
 class ApiError(Exception):
     """Raise from a route or dependency to answer with the envelope."""
 
-    def __init__(self, code: ErrorCode, message: str) -> None:
+    def __init__(
+        self, code: ErrorCode, message: str, *, headers: Mapping[str, str] | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = ERROR_HTTP_STATUS[code]
+        self.headers = dict(headers) if headers else {}
 
 
 def request_id_of(request: Request) -> str:
@@ -51,7 +56,12 @@ def request_id_of(request: Request) -> str:
 
 
 def error_response(
-    request_id: str, code: ErrorCode, message: str, status: int | None = None
+    request_id: str,
+    code: ErrorCode,
+    message: str,
+    status: int | None = None,
+    *,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     envelope = ErrorEnvelope(
         error=ErrorDetail(
@@ -60,13 +70,17 @@ def error_response(
             request_id=UUID(request_id),
         )
     )
-    headers = {REQUEST_ID_HEADER: request_id}
+    resp_headers = {REQUEST_ID_HEADER: request_id}
+    if headers:
+        resp_headers.update(headers)
     if code == "UNAUTHORIZED":
-        headers["WWW-Authenticate"] = "Bearer"
+        resp_headers["WWW-Authenticate"] = "Bearer"
+    if code == "RATE_LIMITED" and "Retry-After" not in resp_headers:
+        resp_headers["Retry-After"] = "1"
     return JSONResponse(
         envelope.model_dump(mode="json"),
         status_code=status or ERROR_HTTP_STATUS[code],
-        headers=headers,
+        headers=resp_headers,
     )
 
 
@@ -79,7 +93,7 @@ def _validation_message(exc: RequestValidationError) -> str:
 
 
 async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
-    return error_response(request_id_of(request), exc.code, exc.message)
+    return error_response(request_id_of(request), exc.code, exc.message, headers=exc.headers)
 
 
 async def _storage_error(request: Request, exc: Exception) -> JSONResponse:

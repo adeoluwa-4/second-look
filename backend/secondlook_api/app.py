@@ -15,6 +15,7 @@ from secondlook_shared.config import Settings, get_settings
 from secondlook_shared.contracts import CONTRACT_VERSION
 
 from .assistant import router as assistant_router
+from .auth import TokenRateLimiter
 from .body_limit import MULTIPART_OVERHEAD, PART_OVERHEAD, BodyLimit
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
 from .health import HealthProbes
@@ -61,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=worker_lifespan,
     )
     app.state.settings = settings
+    app.state.rate_limiter = TokenRateLimiter(settings.rate_limit_per_min)
     # Rooms (M2-INT-01, #125), capture state and write path (M2-INT-02..04): Postgres
     # when DATABASE_URL is set, on one shared connection; else in memory (local runs and
     # tests). The vision mock maps its fixture rooms onto these rooms (#51);

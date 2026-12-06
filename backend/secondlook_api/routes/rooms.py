@@ -35,7 +35,7 @@ from secondlook_shared.contracts import ROOM_NAME_MAX_LENGTH, Room
 from ..auth import protected_router
 from ..errors import ApiError
 
-router = protected_router(tags=["rooms"])
+router = protected_router(tags=["rooms"], rate_limit_group="rooms")
 
 MAX_REFERENCE_BATCH = 20  # §7.1
 MAX_REFERENCE_BYTES = 300 * 1024  # same limit as frames (§7.1)

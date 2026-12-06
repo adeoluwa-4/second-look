@@ -1,3 +1,3 @@
-"""Contract version (MASTER_SPEC §7). 0.2.0 adds ``ParsedQuestion.suggested_item`` (#8)."""
+"""Contract version (MASTER_SPEC §7). 0.3.0 adds ``RATE_LIMITED`` (429, #199)."""
 
-CONTRACT_VERSION = "0.2.0"
+CONTRACT_VERSION = "0.3.0"

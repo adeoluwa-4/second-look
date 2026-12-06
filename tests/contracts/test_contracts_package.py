@@ -4,7 +4,7 @@ from secondlook_shared import contracts
 
 
 def test_contract_version() -> None:
-    assert contracts.CONTRACT_VERSION == "0.2.0"
+    assert contracts.CONTRACT_VERSION == "0.3.0"
 
 
 def test_every_section_7_3_model_is_exported() -> None:

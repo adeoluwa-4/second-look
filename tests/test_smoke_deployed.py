@@ -15,7 +15,7 @@ _spec.loader.exec_module(sd)
 
 BASE = "https://example.invalid"
 TOKEN = "tok-SECRET-123"
-HEALTH = {"status": "ok", "contract_version": "0.2.0", "db": "configured"}
+HEALTH = {"status": "ok", "contract_version": "0.3.0", "db": "configured"}
 ANSWER = {"outcome": "answered", "answer": "Your keys were on the kitchen counter."}
 
 
@@ -54,7 +54,7 @@ def test_all_pass(token_file, capsys) -> None:
     }
     rc, out, fake = _run(token_file, routes, capsys, url=BASE + "/")
     assert rc == 0
-    assert "PASS health: status ok, contract_version 0.2.0" in out
+    assert "PASS health: status ok, contract_version 0.3.0" in out
     assert "PASS query" in out
     method, url, headers, body = fake.calls[1]
     assert method == "POST"

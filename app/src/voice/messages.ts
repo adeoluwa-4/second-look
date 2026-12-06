@@ -15,6 +15,8 @@ export function describeAskError(e: unknown): string {
         return "I couldn't reach the server. Your question is kept; try again.";
       case 'MODEL_UNAVAILABLE':
         return 'The assistant is starting up. Your question is kept; try again in a moment.';
+      case 'RATE_LIMITED':
+        return 'Too many questions right now. Your question is kept; try again in a moment.';
       case 'INVALID_INPUT':
         return 'That question could not be read. Try shorter wording.';
       default:
