@@ -1,5 +1,6 @@
 import type { ApiClient } from './client';
 import { ApiError } from './client';
+import { FakeAssistant } from './fakeQuery';
 import type {
   AssistantResponse,
   FrameAccepted,
@@ -50,12 +51,14 @@ export class FakeApiClient implements ApiClient {
   readonly mode = 'fake' as const;
 
   private rooms: Room[] = [
-    { room_id: fakeUuid(), name: 'Kitchen', reference_count: 8 },
-    { room_id: fakeUuid(), name: 'Living room', reference_count: 0 },
+    { room_id: fakeUuid(), name: 'Kitchen', reference_count: 5 },
+    { room_id: fakeUuid(), name: 'Living room', reference_count: 5 },
+    { room_id: fakeUuid(), name: 'Bedroom', reference_count: 5 },
   ];
   private sessions = new Map<string, FakeSession>();
   private refsVersion = new Map<string, number>();
   private framesSeen = 0;
+  private assistant = new FakeAssistant();
 
   private findRoom(roomId: string): Room | undefined {
     return this.rooms.find((r) => r.room_id === roomId);
@@ -195,49 +198,7 @@ export class FakeApiClient implements ApiClient {
     return delay({ queue_depth: 0, running: 0, calls_last_min: 0, latest_completed_captured_at: null });
   }
 
-  // Trigger words exercise every outcome the Ask screen handles; anything else is answered.
-  // Wording follows the composer (FR-11, MASTER_SPEC §11): no ownership, time from seen_at.
   query(body: QueryText): Promise<AssistantResponse> {
-    const text = body.text.toLowerCase();
-    const base = {
-      request_id: fakeUuid(),
-      conversation_id: body.conversation_id ?? fakeUuid(),
-      transcript: body.text,
-      input_mode: body.input_mode,
-      intent: 'find_item' as const,
-      attributes: [],
-      sources: [],
-      has_more_matches: false,
-      still_processing: false,
-    };
-    if (text.includes('umbrella')) {
-      return delay({ ...base, outcome: 'no_match', answer: "I haven't seen the umbrella yet.", item: 'umbrella' });
-    }
-    if (text.includes("can't find it") || text.includes('thing')) {
-      return delay({
-        ...base,
-        outcome: 'needs_clarification',
-        answer: 'Which item are you looking for?',
-        intent: 'unknown',
-        item: null,
-      });
-    }
-    if (text.includes('offline')) {
-      return delay({
-        ...base,
-        outcome: 'storage_unavailable',
-        answer: "I couldn't check the last sighting right now.",
-        item: 'keys',
-      });
-    }
-    const seenAt = new Date();
-    seenAt.setHours(9, 40, 0, 0); // today 9:40 AM phone-local, matching the answer
-    return delay({
-      ...base,
-      outcome: 'answered',
-      answer: 'I last saw the keys on the counter in the kitchen at 9:40 AM.',
-      item: 'keys',
-      sources: [{ type: 'sighting', id: fakeUuid(), seen_at: seenAt.toISOString() }],
-    });
+    return delay(this.assistant.query(body));
   }
 }

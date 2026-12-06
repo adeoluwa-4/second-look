@@ -4,6 +4,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 
 import { api } from '../api';
 import type { AssistantResponse } from '../api';
+import { buildQuery, canRejectMatch, fieldAfterQuery, REJECT_MATCH_TEXT } from '../voice/ask';
 import { getConversationId, setConversationId } from '../voice/conversation';
 import { describeAskError, EMPTY_QUESTION } from '../voice/messages';
 import { speak, stopSpeaking } from '../voice/speak';
@@ -12,7 +13,8 @@ import { Body, Button } from './ui';
 // Ask screen (M2-TXT-05, Text). The mic button focuses the field; the user taps the iPhone
 // keyboard microphone to dictate, or types. Nothing is sent until Search is pressed, because
 // the app cannot tell when dictation has finished (ADR-0004). Dictated and typed text are both
-// sent with input_mode "typed".
+// sent with input_mode "typed". After an answer, "Those aren't mine" sends that phrase through
+// the same path in one tap (FR-12).
 
 const MAX_QUESTION = 500; // QueryText.text max length (§7.3)
 
@@ -33,8 +35,10 @@ export default function AskScreen() {
     };
   }, []);
 
-  async function submit() {
-    const text = question.trim();
+  // `phrase` is set by the reject button; otherwise the question field is sent.
+  async function submit(phrase?: string) {
+    const fromField = phrase === undefined;
+    const text = fromField ? question.trim() : phrase;
     if (!text) {
       setProblem(EMPTY_QUESTION); // never submit an empty question
       return;
@@ -46,18 +50,17 @@ export default function AskScreen() {
     setBusy(true);
     setProblem(null);
     try {
-      const r = await api.query({
-        text,
-        input_mode: 'typed',
-        conversation_id: getConversationId(),
-      });
+      const r = await api.query(buildQuery(text, getConversationId()));
       setConversationId(r.conversation_id); // kept even if the screen was left meanwhile
       if (!mounted.current) return;
       setResponse(r);
-      if (r.outcome !== 'storage_unavailable') setQuestion('');
+      const ok = r.outcome !== 'storage_unavailable';
+      setQuestion((q) => fieldAfterQuery(q, text, fromField, ok));
       speak(r.answer); // the same text that is shown
     } catch (e) {
-      if (mounted.current) setProblem(describeAskError(e));
+      if (!mounted.current) return;
+      setQuestion((q) => fieldAfterQuery(q, text, fromField, false));
+      setProblem(describeAskError(e));
     } finally {
       submitting.current = false;
       if (mounted.current) setBusy(false);
@@ -114,6 +117,13 @@ export default function AskScreen() {
           <Text style={styles.answer}>{response.answer}</Text>
           {response.outcome === 'needs_clarification' && (
             <Body>Answer yes or no, or say which item you mean.</Body>
+          )}
+          {canRejectMatch(response) && (
+            <Button
+              label="Those aren't mine"
+              onPress={() => void submit(REJECT_MATCH_TEXT)}
+              disabled={busy}
+            />
           )}
           <View style={styles.row}>
             <View style={styles.rowItem}>

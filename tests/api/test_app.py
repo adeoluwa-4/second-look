@@ -173,9 +173,9 @@ def test_no_token_configured_fails_closed() -> None:
 
 
 def test_dev_token_refused_when_any_provider_is_modal() -> None:
-    settings = load_settings(text_provider="modal", database_url=FAKE_DB_URL, demo_token="dev-only")
+    # Refused when settings load (#143), so create_app never sees them.
     with pytest.raises(SettingsError, match="DEMO_TOKEN") as exc:
-        create_app(settings)
+        load_settings(text_provider="modal", database_url=FAKE_DB_URL, demo_token="dev-only")
     assert "dev-only" not in str(exc.value)
 
 
