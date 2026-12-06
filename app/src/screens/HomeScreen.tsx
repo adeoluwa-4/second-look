@@ -4,7 +4,9 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { api, ApiError } from '../api';
 import { config } from '../config';
 import type { ScreenProps } from '../navigation';
-import { Body, Button, Screen } from './ui';
+import { formatHealthStatus } from '../voice/announce';
+import { announceChange } from '../voice/announceNative';
+import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
 
 type Health = { state: 'loading' } | { state: 'ok'; detail: string } | { state: 'error'; message: string };
 
@@ -37,19 +39,28 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
     void check();
   }, [check]);
 
+  useEffect(() => {
+    if (health.state === 'ok') announceChange(formatHealthStatus('ok', health.detail));
+    else if (health.state === 'error') announceChange(formatHealthStatus('error', health.message));
+  }, [health]);
+
   return (
     <Screen>
       <View style={styles.status} accessibilityLiveRegion="polite">
         {health.state === 'loading' && <ActivityIndicator size="large" accessibilityLabel="Checking backend" />}
         {health.state === 'ok' && (
           <>
-            <Text style={[styles.headline, styles.ok]}>Backend OK</Text>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.headline, styles.ok]}>
+              Backend OK
+            </Text>
             <Body>{health.detail}</Body>
           </>
         )}
         {health.state === 'error' && (
           <>
-            <Text style={[styles.headline, styles.bad]}>Backend unavailable</Text>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.headline, styles.bad]}>
+              Backend unavailable
+            </Text>
             <Body>{health.message}</Body>
           </>
         )}
