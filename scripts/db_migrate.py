@@ -86,13 +86,14 @@ def apply_migrations(conn, schema: str) -> list[str]:
 
 def run(schema: str, *, reset: bool = False) -> int:
     """Connect, optionally drop ``schema`` (test only), apply migrations, report tables."""
-    import psycopg
-    from psycopg import sql
-
     check_schema(schema)
     if reset and schema != "test":
         raise SystemExit("refusing to reset any schema but test")
     url = database_url()
+    # The driver is imported only after the safety checks, so they run without the api extra.
+    import psycopg
+    from psycopg import sql
+
     try:
         with connect(url) as conn:
             if reset:

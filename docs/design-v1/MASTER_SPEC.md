@@ -211,7 +211,31 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 | **Testing** | Unit: screening on synthetic sequences (anchor timing, duplicate drop, regional change); room matcher on stored vectors (return visit, ambiguous room → unknown). Contract: every fixture validates against `FrameAnalysis`. Model: proof test on 15–20 labeled photos (§12.4). Cap test 10/5/3. |
 | **Definition of Done** | `vision.analyze_frame` and `embed_images` pass contract tests with mock and real models; screening unit tests pass; proof test results recorded in tracker; Modal worker loads within the pinned runtime |
 
-**Agreed vs open (Vision):** pipeline, models, fixed anchor, cap start, no images, location-required sightings, `room_tentative`, glance rule, priority under load (clear new view beats a duplicate anchor): AGREED (C1). Qwen2.5-VL-7B-AWQ contingency: AGREED with Vision approval and the same proof test (ADR-0002). Thresholds, reference counts, refresh limits, queue depth/expiry: OPEN (Vision tunes in M2-VIS-06; starting values in config). YOLOE: DEFERRED.
+**Agreed vs open (Vision):** pipeline, models, fixed anchor, cap start, no images, location-required sightings, `room_tentative`, glance rule, priority under load (clear new view beats a duplicate anchor): AGREED (C1). Qwen2.5-VL-7B-AWQ contingency: AGREED with Vision approval and the same proof test (ADR-0002). O5 starting settings and calibration are recorded below. YOLOE: DEFERRED.
+
+#### O5 starting settings (M2-VIS-06, #60)
+
+These are the starting settings for the demo. Local tests exercise algorithm and queue behavior. Numeric thresholds, walkthrough coverage, and queue sizing remain provisional until the phone, room-model, and cap tests below.
+
+| Setting | Starting value and rationale |
+|---|---|
+| Screening sharpness | Minimum Laplacian variance **45** on the **96 × 96** grayscale thumbnail (`sharpness_min`). Retain the existing gate for the first device comparison. |
+| Screening change | Select when mean absolute grayscale difference is **≥12** over the whole thumbnail or **≥24** in any tile of a **4 × 4** grid. Compare with the last selected view. Keep the current thresholds and grid for the baseline comparison. |
+| Anchor schedule | **10 s** slots relative to the first capture. A blurry candidate leaves the slot available for its next sharp frame. Extra views never reschedule anchors, and missed slots are never backfilled. |
+| Room match | Best raw cosine **≥0.65** and a lead **≥0.05** over the next distinct room when one is comparable. Require the current candidate to agree in **2 of the last 3** analyzed views, including the current view. Weak or ambiguous views return unknown. Report the frame similarity as `(cosine + 1) / 2`. |
+| Walkthrough references | Target **5 distinct caretaker-confirmed views per room**, a setup guideline. Cover the doorway, two interior positions, a reverse view toward the entrance, and another useful angle. This gives several perspectives in a single short walkthrough. Keep the existing API limit of **20 images per upload batch** (§7.1). |
+| Reference refresh | **0 automatic additions per room** for the demo. Refresh manually when a room becomes persistently uncertain, one room at a time, with the same **5-view target** and **20-image batch limit**. Keep its existing room ID. This limits drift from mistaken recognition until real DINOv2 comparisons can establish a safe automatic refresh threshold and rate. The worker's versioned reference reload is tracked in #58. |
+| Pending queue | **10 waiting frames** per backend process (`QUEUE_MAX_DEPTH`), separate from in-flight calls. This is roughly one minute of dispatch capacity at the initial **10 calls/min** with slots available. |
+| Pending frame expiry | Expire once the frame has waited **more than 90 s from enqueue** (`QUEUE_EXPIRY_S`). This bounds queue residence separately from the worker deadline and allows a short dispatch backlog. |
+| Full queue | Keep **`drop_oldest`** for equal priority (`QUEUE_FULL_POLICY`) to favor newer views. An incoming clear changed view can evict the oldest anchor-only view. Drop an incoming anchor-only view when all waiting views are changed. Dispatch surviving views FIFO. |
+
+**Anchor counts for the cap test.** Count distinct scheduled slots, selected anchors (`selected && is_anchor`), and dispatched anchors separately. A blurry candidate can have `is_anchor=true` before any frame fills the slot. A selected changed anchor counts once as an anchor and keeps changed-view queue priority. Queue eviction or expiry after selection does not reopen its slot. At 1 fps the schedule offers six slots per minute, and caps of 5 or 3 calls/min cannot dispatch all six.
+
+**Local evidence.** The screening suite exercises fixed anchor timing, blur rejection for its synthetic input, duplicate handling, and whole-frame and regional change. The stored-vector suite exercises room return visits, ambiguous and weak views, and the margin across distinct rooms. Fake-clock queue tests exercise the call cap, overload priority, equal-priority eviction, and expiry while capped or busy. Recall, matching accuracy, and live queue delay still require calibration.
+
+**Calibration.** The #73 review found that a sharp scene at 15% brightness fell below 45, moderate motion blur passed at 96 px, and small localized changes could miss the regional threshold. A separate local synthetic JPEG probe for #60 also admitted 31 px horizontal blur and rejected heavy Gaussian blur. Its 15%-brightness sharp variant still passed, illustrating the dependence on scene texture and contrast. [#73 screening review](https://github.com/adeoluwa-4/second-look/pull/73#pullrequestreview-6208728689)
+
+On representative phone captures, compare the baseline with contrast normalization and a larger sharpness copy, and compare the current regional grid with a finer grid for small-item changes. Choose thresholds using dim but sharp scenes, handheld blur, and small changes. Use real DINOv2 vectors from repeat visits, similar rooms, and doorways to calibrate cosine, margin, agreement, reference count, and any later automatic refresh. Use the 10/5/3 cap walkthrough to measure searchable delay, queue expiry and drops, dispatched anchors, and item recall before tuning depth or expiry.
 
 ### 6.2 Text (voice, interpretation and answer wording)
 
@@ -629,7 +653,7 @@ One list is shared by the vision test images, the parser's `known_items` and ali
 | O2 | LLM-first parser, server-composed sentence, neutral wording | Text | M2 | **Closed** at C1 (plus clarifying follow-up) |
 | O3 | Parser model | Integration + Text | M2 | **Closed**: Qwen3-VL-4B; split only if > 2 s under load |
 | O4 | `room_match_score` nesting; `bbox` units | Vision | C2 | **Closed**: score on the frame; bbox 0–1; `room_tentative` per sighting |
-| O5 | Screening thresholds, reference counts, refresh limits, queue depth/expiry | Vision | M2-VIS-06 | Open; starting values in config |
+| O5 | Screening thresholds, reference counts, refresh limits, queue depth/expiry | Vision | M2-VIS-06 | Starting settings in §6.1 (#60), calibration pending |
 | O6 | Priority under load; "within ~5%" | Vision | Cap test (M4) | **Closed** (default): clear new view beats a duplicate anchor; 5 percentage points of recall |
 | O7 | Modal hosting permission; spending limits | Integration | Live household frames (M3) | **Closed**: limits set; terms allow transient frames with the §10 conditions (#38) |
 | O8 | Contingency model switch criteria | Vision | Only if runtime fails | **Closed**: Vision approval + same proof test + same contract |

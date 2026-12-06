@@ -43,9 +43,7 @@ def sql_text(path=INIT) -> str:
 def statements(path=INIT) -> list[tuple[str, object]]:
     """(statement source, AST node) for each top-level statement."""
     src = sql_text(path)
-    return [
-        (src[r.stmt_location : r.stmt_location + r.stmt_len], r.stmt) for r in parse_sql(src)
-    ]
+    return [(src[r.stmt_location : r.stmt_location + r.stmt_len], r.stmt) for r in parse_sql(src)]
 
 
 def of_type(name: str) -> list[tuple[str, object]]:
@@ -321,9 +319,7 @@ def test_length_caps_match_contracts(table, col, cap) -> None:
 
 @pytest.mark.parametrize("table", ["sightings", "searches", "messages"])
 def test_attribute_lists_capped(table) -> None:
-    assert f"cardinality(attributes) <= {caps.MAX_ATTRIBUTES}" in column_source(
-        table, "attributes"
-    )
+    assert f"cardinality(attributes) <= {caps.MAX_ATTRIBUTES}" in column_source(table, "attributes")
 
 
 def test_items_must_be_normalized() -> None:
