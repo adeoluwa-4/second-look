@@ -124,7 +124,8 @@ class PgConversationStore:
             k: v.replace("\x00", "") if isinstance(v, str) else v for k, v in vars(message).items()
         }
         try:
-            with self.conn.transaction():
+            # Pipelined: one round trip for both inserts (#186).
+            with self.conn.transaction(), self.conn.pipeline():
                 self.conn.execute(
                     ENSURE_CONVERSATION_SQL, {"conversation_id": message.conversation_id}
                 )
