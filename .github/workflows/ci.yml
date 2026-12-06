@@ -39,6 +39,11 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      # tests/e2e/test_phone_flow.py runs the app's API client under Node (strip-types).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Install
         run: pip install -e ".[dev,api,vision]"
 
