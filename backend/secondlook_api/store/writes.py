@@ -148,6 +148,7 @@ class MemoryWriteStore:
                         row,
                         last_seen_at=max(row.last_seen_at, analysis.captured_at),
                         last_frame_id=analysis.frame_id,
+                        room_tentative=row.room_tentative and not write.confirms_room,
                     )
                 else:
                     self._insert(analysis, write)
@@ -256,6 +257,7 @@ MERGE_SIGHTING_SQL = """
 UPDATE sightings
 SET last_seen_at = greatest(last_seen_at, %(captured_at)s),
     last_frame_id = %(frame_id)s,
+    room_tentative = room_tentative AND NOT %(confirms_room)s,
     updated_at = now()
 WHERE sighting_id = %(sighting_id)s
 """
@@ -346,6 +348,7 @@ class PgWriteStore:
                             "sighting_id": write.sighting_id,
                             "captured_at": a.captured_at,
                             "frame_id": a.frame_id,
+                            "confirms_room": write.confirms_room,
                         },
                     )
                 else:

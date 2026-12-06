@@ -7,7 +7,8 @@ frame's ``captured_at`` and, by the glance rule (§7.6.4), within ``GLANCE_GAP``
 the session's previous completed frame); the earlier row is not already updated by
 another sighting of the same frame; and the two are not from the same frame.
 Otherwise a new row is inserted. A merge sets ``last_seen_at`` to the greater time
-(§7.6.6, also enforced by a trigger); ``first_seen_at`` never changes.
+(§7.6.6, also enforced by a trigger); ``first_seen_at`` never changes. A confirmed
+view of the matching room clears the room's tentative flag.
 
 The glance rule (§7.6.4) follows from this: repeats of an item that stays put in
 consecutive frames merge into one row, and a move, a room change, a gap of more than
@@ -61,6 +62,7 @@ class Insert:
 @dataclass(frozen=True)
 class Merge:
     sighting_id: UUID
+    confirms_room: bool
 
 
 Write = Insert | Merge
@@ -123,5 +125,5 @@ def plan_writes(
             out.append(Insert(new, location_norm(new.location)))
         else:
             used.add(match.sighting_id)
-            out.append(Merge(match.sighting_id))
+            out.append(Merge(match.sighting_id, confirms_room=not new.room_tentative))
     return out
