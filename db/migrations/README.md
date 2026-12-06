@@ -19,4 +19,6 @@ Numbered SQL migrations (`NNNN_name.sql`). Owner: Integration.
   store the role's DSN as `VISION_DB_URL` in the Modal secret `second-look-vision-db`. Use
   the Supabase session pooler (port 5432) or a direct connection, not the transaction
   pooler (6543): the worker's REPEATABLE READ read needs one session (Ade on #58).
+  On the session pooler (Supavisor) the DSN username is `secondlook_vision_ro.<project-ref>`,
+  not the bare role name; a direct connection uses `secondlook_vision_ro` (Ali on #126).
   `tests/db/test_vision_ro_role.py` checks offline that it grants SELECT only.
