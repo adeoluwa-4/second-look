@@ -233,3 +233,104 @@ def test_read_token_variants(tmp_path) -> None:
     p = tmp_path / "env"
     p.write_text('export DEMO_TOKEN="abc"\n', encoding="utf-8")
     assert sd.read_token(p) == "abc"
+
+
+def test_script_mode_skips_when_route_missing(token_file, capsys) -> None:
+    fake = FakeTransport({("GET", "/api/v1/health"): (200, HEALTH)})  # query -> 404
+    rc = sd.main(["--url", BASE, "--token-file", str(token_file), "--script"], send=fake)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "SKIP script: query route not deployed yet" in out
+    assert [c[0] for c in fake.calls] == ["GET", "POST"]  # stops after the first 404
+    assert TOKEN not in out
+
+
+def test_strict_script_mode_fails_when_route_missing(token_file, capsys) -> None:
+    fake = FakeTransport({("GET", "/api/v1/health"): (200, HEALTH)})  # query -> 404
+    argv = ["--url", BASE, "--token-file", str(token_file), "--script", "--strict"]
+    rc = sd.main(argv, send=fake)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "FAIL script: query route not deployed (HTTP 404)" in out
+    assert "SKIP" not in out
+    assert TOKEN not in out
+
+
+def test_script_mode_reports_each_conversation(token_file, tmp_path, capsys) -> None:
+    script = tmp_path / "s.json"
+    script.write_text(
+        json.dumps(
+            {
+                "conversations": [
+                    {
+                        "id": "who",
+                        "steps": [
+                            {
+                                "say": "Who is this?",
+                                "outcome": "unsupported",
+                                "answer": "Sorry, I can't recognize people yet.",
+                            }
+                        ],
+                    },
+                    {
+                        "id": "keys",
+                        "steps": [
+                            {
+                                "say": "Where are my keys?",
+                                "outcome": "answered",
+                                "answer": "I last saw the keys {when}.",
+                            }
+                        ],
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    reply = {
+        "outcome": "unsupported",
+        "answer": "Sorry, I can't recognize people yet.",
+        "sources": [],
+        "conversation_id": "c1",
+        "still_processing": False,
+    }
+    fake = FakeTransport(
+        {
+            ("GET", "/api/v1/health"): (200, HEALTH),
+            ("POST", "/api/v1/assistant/query"): (200, reply),
+        }
+    )
+    rc = sd.main(
+        ["--url", BASE, "--token-file", str(token_file), "--script", str(script)], send=fake
+    )
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "PASS script who: 1 step(s)" in out
+    assert "FAIL script keys: step 1 'Where are my keys?': outcome 'unsupported'" in out
+    assert TOKEN not in out
+
+
+def test_script_mode_unreadable_script(token_file, tmp_path, capsys) -> None:
+    fake = FakeTransport({("GET", "/api/v1/health"): (200, HEALTH)})
+    rc = sd.main(
+        ["--url", BASE, "--token-file", str(token_file), "--script", str(tmp_path / "nope.json")],
+        send=fake,
+    )
+    assert rc == 1
+    assert "FAIL script: cannot load" in capsys.readouterr().out
+
+
+def test_answer_pattern_when() -> None:
+    pattern = sd.answer_pattern("I last saw the mug {when}.")
+    for ok in (
+        "at 3:10 PM",
+        "yesterday at 12:05 AM",
+        "on Monday at 9:00 AM",
+        "on November 20 at 8:00 AM",
+    ):
+        assert pattern.fullmatch(f"I last saw the mug {ok}.")
+    assert not pattern.fullmatch("I last saw the mug soon.")
+    assert sd.answer_pattern("I last saw the mug {when}.", "at 1:00 AM").fullmatch(
+        "I last saw the mug at 1:00 AM."
+    )
+    assert not sd.answer_pattern("x {when}.", "at 1:00 AM").fullmatch("x at 1:01 AM.")
