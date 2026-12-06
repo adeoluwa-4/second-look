@@ -76,6 +76,9 @@ image = gpu_image.uv_pip_install(
 ).env({"HF_HUB_OFFLINE": "1"})
 for _name, _path in LOCAL_PACKAGES.items():
     image = image.add_local_dir(ROOT / _path, f"/root/{_name}", ignore=_IGNORE)
+# The module imports infra.images at load time; without this the container can't import it
+# (first deploy, #58). Same as gpu_smoke.py.
+image = image.add_local_python_source("infra")
 
 app = modal.App(APP_NAME)
 
