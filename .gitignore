@@ -41,3 +41,8 @@ model-cache/
 # Expo native builds (generated, never committed)
 app/ios/
 app/android/
+
+# Expo / Metro generated files
+expo-env.d.ts
+*.tsbuildinfo
+.metro-health-check*
