@@ -459,7 +459,9 @@ def test_query_route_falls_back_to_rules_when_the_parser_worker_fails(
     monkeypatch: pytest.MonkeyPatch, modal_secrets
 ) -> None:
     """TEXT_PROVIDER=modal: the route submits a parser job, it fails, and the rules
-    parser answers. A fake ``modal`` SDK is injected, so nothing touches the network."""
+    parser answers. A second question inside the cooldown (#139) answers by rules
+    without submitting another job. A fake ``modal`` SDK is injected, so nothing
+    touches the network."""
     from secondlook_api import providers
 
     calls: list = []
@@ -486,14 +488,20 @@ def test_query_route_falls_back_to_rules_when_the_parser_worker_fails(
 
     monkeypatch.setattr(text_parse, "parse_question", spy)
     app.state.query_stores = memory_stores(SearchResult("no_match", item="keys"))
-    r = TestClient(app).post(
-        QUERY, json={"text": "Where are my keys?", "input_mode": "typed"}, headers=AUTH
-    )
+    client = TestClient(app)
+    r = client.post(QUERY, json={"text": "Where are my keys?", "input_mode": "typed"}, headers=AUTH)
     assert r.status_code == 200 and r.json()["item"] == "keys"
     assert calls[0] == ("lookup", providers.TEXT_APP, providers.TEXT_CLASS)
     spawns = [c for c in calls if c[0] == "spawn"]
     assert len(spawns) == 1 and "Where are my keys?" in spawns[0][1]  # the job was submitted
     assert seen == ["rules"]  # and its failure fell back to the rules parser
+
+    # Well inside the 10 s cooldown: rules answer again, with no new lookup or job.
+    assert providers.TEXT_UNAVAILABLE_COOLDOWN_S >= 5
+    r = client.post(QUERY, json={"text": "Where are my keys?", "input_mode": "typed"}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["item"] == "keys"
+    assert len(calls) == 2  # still one lookup and one spawn
+    assert seen == ["rules", "rules"]
 
 
 # ------------------------------------------------------------ question helpers
@@ -527,7 +535,7 @@ def ask(app, text: str) -> dict:
 # --------------------------------------------------------- §11 "DB unreachable on question"
 # ``outcome: storage_unavailable`` with the fixed sentence; the phone keeps the question.
 
-STORAGE_SENTENCE = "I couldn't check the last sighting right now."
+STORAGE_SENTENCE = text_compose.STORAGE_UNAVAILABLE
 
 
 def test_database_refusing_connections_is_storage_unavailable(
