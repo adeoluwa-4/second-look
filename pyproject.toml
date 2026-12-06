@@ -12,6 +12,8 @@ requires-python = ">=3.12,<3.14"
 # Contracts (shared/secondlook_shared/contracts) need Pydantic in every workstream.
 dependencies = [
     "pydantic==2.14.4",
+    # zoneinfo needs it on Windows (household time zone in answers, M1-TXT-01).
+    "tzdata==2026.6",
 ]
 
 [project.optional-dependencies]
