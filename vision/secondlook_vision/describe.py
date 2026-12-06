@@ -16,6 +16,10 @@ PROMPT = (
 )
 
 
+class VisionOutputTruncated(Exception):
+    """The model hit its token limit, so the JSON it returned is incomplete."""
+
+
 class DescriptionClient(Protocol):
     """The Qwen client constrains decoding to the supplied schema and returns raw JSON."""
 
@@ -36,6 +40,8 @@ def describe_frame(
     sightings = []
     try:
         raw = client.complete_json(image, PROMPT, FrameDescription.model_json_schema())
+    except VisionOutputTruncated:
+        error = "vision output truncated"
     except Exception:  # noqa: BLE001 - model failures become a failed frame
         error = "vision model request failed"
     else:

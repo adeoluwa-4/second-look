@@ -80,14 +80,16 @@ export interface SessionStopped {
   frames_analyzed: number;
 }
 
-// §7.2 #10 GET /vision/sessions/{id}: "session status + counts". The spec does not fix the
-// fields; this shape is provisional until the backend route (M2-INT-02) lands.
+// §7.2 #10 GET /vision/sessions/{id}: "session status + counts". Matches the backend's
+// SessionInfo (M2-INT-02, #79); frames_pending counts frames queued or running.
 export interface SessionInfo {
   session_id: UUID;
+  status: 'open' | 'closed';
   started_at: IsoDateTime;
   ended_at: IsoDateTime | null;
   frames_received: number;
   frames_analyzed: number;
+  frames_pending: number;
 }
 
 // §7.2 #11 POST /vision/frames (multipart). `uri` is the cached JPEG on the phone.
