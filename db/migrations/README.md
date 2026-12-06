@@ -33,3 +33,21 @@ Numbered SQL migrations (`NNNN_name.sql`). Owner: Integration.
   and roll back, leaving the schema unchanged. `tests/db/test_length_caps.py` checks the
   caps against the contracts and the seed data offline; its `db` test checks them on the
   `test` schema.
+  Before applying it to `public` (a live action, logged on #157), this read-only query
+  counts the rows that would make it fail; expect 0 for each:
+
+  ```sql
+  SELECT 'schema_migrations' AS t, count(*) FROM public.schema_migrations
+   WHERE char_length(version) NOT BETWEEN 1 AND 100
+  UNION ALL SELECT 'sightings', count(*) FROM public.sightings s
+   WHERE cardinality(s.attributes) > 3 OR array_position(s.attributes, NULL) IS NOT NULL
+      OR EXISTS (SELECT 1 FROM unnest(s.attributes) a WHERE char_length(a) NOT BETWEEN 1 AND 40)
+  UNION ALL SELECT 'searches', count(*) FROM public.searches s
+   WHERE cardinality(s.attributes) > 3 OR array_position(s.attributes, NULL) IS NOT NULL
+      OR EXISTS (SELECT 1 FROM unnest(s.attributes) a WHERE char_length(a) NOT BETWEEN 1 AND 40)
+  UNION ALL SELECT 'messages', count(*) FROM public.messages s
+   WHERE cardinality(s.attributes) > 3 OR array_position(s.attributes, NULL) IS NOT NULL
+      OR EXISTS (SELECT 1 FROM unnest(s.attributes) a WHERE char_length(a) NOT BETWEEN 1 AND 40);
+  ```
+
+  If a count is not 0, nothing is applied (the run rolls back); fix or delete those rows first.
