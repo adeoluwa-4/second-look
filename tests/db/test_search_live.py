@@ -25,23 +25,27 @@ def _connect():
 def test_concurrent_find_item_keeps_one_active_search_without_storage_errors() -> None:
     assert db_migrate.run("test", reset=True) == 0
     conversation = uuid4()
-    conns = [_connect(), _connect()]
+    # Two writers that replace the search and reject, plus one that only rejects, so
+    # reject_match also races reject_match (Ade on #82).
+    items = ("keys", "wallet", None)
+    conns = [_connect() for _ in items]
     errors: list[BaseException] = []
-    barrier = threading.Barrier(2)
+    barrier = threading.Barrier(len(items))
 
-    def worker(conn, item: str) -> None:
+    def worker(conn, item: str | None) -> None:
         store = SearchStore(conn)
         for _ in range(ROUNDS):
             barrier.wait()
             try:
-                store.find_item(conversation, item, [])
+                if item is not None:
+                    store.find_item(conversation, item, [])
                 store.reject_match(conversation)
             except BaseException as exc:  # noqa: BLE001 -- collected and asserted below
                 errors.append(exc)
 
     threads = [
         threading.Thread(target=worker, args=(c, item))
-        for c, item in zip(conns, ("keys", "wallet"), strict=True)
+        for c, item in zip(conns, items, strict=True)
     ]
     for t in threads:
         t.start()

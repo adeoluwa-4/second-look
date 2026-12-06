@@ -6,7 +6,10 @@
 - ``reject_match`` offers the next entry not yet offered, skipping entries whose
   spoken answer would be identical (same item, detail, room, location). When none
   is left the result is ``exhausted`` ("I don't have another match.").
-- ``reject_match`` with no active search returns ``needs_item`` (ask which item).
+- ``reject_match`` with no active search returns ``needs_item`` (ask which item). So does
+  an active search with no candidates (the last ``find_item`` was ``no_match``): nothing
+  was offered, so "I don't have another match" would be wrong (Ade on #82). The empty
+  search stays active so that it still replaces the earlier one.
 - Retrieval matches singular and plural item forms ("key" finds "keys").
 
 Nothing here hides or deletes sightings: rejection is scoped to the active search.
@@ -309,6 +312,8 @@ class SearchStore:
                     return SearchResult("needs_item")
                 search_id, item, _attributes, candidate_ids, offered_ids = row
                 candidate_ids = list(candidate_ids or [])
+                if not candidate_ids:  # last find_item was no_match: nothing was offered
+                    return SearchResult("needs_item")
                 offered_ids = list(offered_ids or [])
                 rows = (
                     c.execute(VIEWS_SQL, {"ids": candidate_ids}).fetchall() if candidate_ids else []

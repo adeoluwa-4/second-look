@@ -288,8 +288,10 @@ def test_find_item_no_match_still_replaces_active_search() -> None:
     r = store.find_item(CONV, "umbrella", [])
     assert r.kind == "no_match" and r.view is None and not r.has_more
     assert [s["active"] for s in conn.searches] == [False, True]
-    # Rejecting after a no-match search: nothing else to offer.
-    assert store.reject_match(CONV).kind == "exhausted"
+    # Rejecting after a no-match search: nothing was offered, so ask which item (§7.7),
+    # and the earlier keys search is not resumed.
+    r = store.reject_match(CONV)
+    assert r.kind == "needs_item" and r.view is None
 
 
 def test_reject_match_walks_distinct_entries_then_exhausts() -> None:
