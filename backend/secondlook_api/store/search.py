@@ -42,13 +42,26 @@ _SINGLE_FORM = frozenset(
 _VOWELS = "aeiou"
 
 
-def item_forms(item: str) -> tuple[str, ...]:
-    """The item as asked plus its singular or plural form, lowercased and trimmed."""
-    word = item.strip().lower()
-    if not word:
-        raise ValueError("item is empty")
-    if word in _SINGLE_FORM or " " in word:
+# Singular -> plural pairs the suffix rules get wrong; looked up in both directions.
+_IRREGULAR = {
+    "lens": "lenses",
+    "knife": "knives",
+    "scarf": "scarves",
+    "leaf": "leaves",
+    "mouse": "mice",
+    "child": "children",
+}
+_IRREGULAR_BACK = {plural: single for single, plural in _IRREGULAR.items()}
+
+
+def _word_forms(word: str) -> tuple[str, ...]:
+    """One lowercased word plus its singular or plural form."""
+    if word in _SINGLE_FORM:
         return (word,)
+    if word in _IRREGULAR:
+        return (word, _IRREGULAR[word])
+    if word in _IRREGULAR_BACK:
+        return (word, _IRREGULAR_BACK[word])
     if word.endswith("s") and not word.endswith("ss"):
         if word.endswith("ies") and len(word) > 3:
             other = word[:-3] + "y"
@@ -64,6 +77,19 @@ def item_forms(item: str) -> tuple[str, ...]:
     else:
         other = word + "s"
     return (word, other)
+
+
+def item_forms(item: str) -> tuple[str, ...]:
+    """The item as asked plus its singular or plural form, lowercased and trimmed.
+
+    For a label of several words only the last word changes ("water bottle" <->
+    "water bottles", "reading glasses" stays as is), MASTER_SPEC §13.1.
+    """
+    label = item.strip().lower()  # same normalization as normalize_item (stored items)
+    if not label:
+        raise ValueError("item is empty")
+    head, sep, last = label.rpartition(" ")
+    return tuple(head + sep + w for w in _word_forms(last))
 
 
 @dataclass(frozen=True)
