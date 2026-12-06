@@ -5,7 +5,9 @@ per-call deadline from Settings) and a short shutdown grace (#66, Ade on #78).
 
 For each dispatched frame: mark ``running``; call the vision provider in a thread;
 re-validate the result against the request (§7.5: same ``frame_id`` and
-``session_id``); retry once on an error while the bytes are still in memory (§7.6.3);
+``session_id``); retry once on an error while the bytes are still in memory (§7.6.3),
+but only through ``providers.may_retry`` (#111): never after a timeout, and only while a
+whole call plus its cancel still fits before the worker deadline (Yosief on #111);
 then commit sightings and ``completed`` in one transaction, or mark ``failed``. A
 deadline or shutdown cancellation also marks ``failed`` (never an empty result). The
 bytes are released by the queue after the call either way (§10).
@@ -21,6 +23,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from secondlook_shared.contracts import FrameAnalysis
 
+from . import providers
 from .logs import get_logger
 from .providers import VisionProvider
 from .queue import QueuedFrame, run_dispatcher
@@ -65,8 +68,23 @@ def _fail_quietly(writes: WriteStore, frame_id, reason: str, ms: int) -> None:
 
 
 def make_handler(
-    vision: VisionProvider, writes: WriteStore, refs_version: Callable[[], int]
+    vision: VisionProvider,
+    writes: WriteStore,
+    refs_version: Callable[[], int],
+    *,
+    worker_timeout_s: float | None = None,
+    call_timeout_s: float | None = None,
 ) -> Callable[[QueuedFrame], Awaitable[bool]]:
+    """``worker_timeout_s`` / ``call_timeout_s`` budget the retry (``providers.may_retry``);
+    without them only :func:`providers.is_retriable` is checked."""
+
+    def may_retry(exc: Exception, elapsed_s: float) -> bool:
+        if worker_timeout_s is None or call_timeout_s is None:
+            return providers.is_retriable(exc)
+        return providers.may_retry(
+            exc, elapsed_s, worker_timeout_s, call_timeout_s, providers.CANCEL_MARGIN_S
+        )
+
     async def handle(frame: QueuedFrame) -> bool:
         start = time.perf_counter()
 
@@ -98,7 +116,9 @@ def make_handler(
                     break
                 except Exception as exc:  # noqa: BLE001 -- worker error: retry once, then failed
                     error = type(exc).__name__
-                    continue
+                    if may_retry(exc, time.perf_counter() - start):
+                        continue
+                    break
                 if result.status == "failed":
                     error = result.error or "vision reported failed"
                     break
@@ -165,7 +185,13 @@ async def worker_lifespan(app: FastAPI) -> AsyncIterator[None]:
     task = asyncio.create_task(
         run_dispatcher(
             s.frame_queue,
-            make_handler(s.vision, s.write_store, s.refs_version),
+            make_handler(
+                s.vision,
+                s.write_store,
+                s.refs_version,
+                worker_timeout_s=s.settings.worker_timeout_s,
+                call_timeout_s=s.settings.vision_call_timeout_s,
+            ),
             on_expired=make_on_expired(s.write_store),
             stop=stop,
             worker_timeout_s=s.settings.worker_timeout_s,

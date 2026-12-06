@@ -157,7 +157,7 @@ def assistant_query(body: QueryText, request: Request) -> AssistantResponse:
     try:
         parsed = text.parse_question(body.text, KNOWN_ITEMS)
     except Exception as exc:  # noqa: BLE001 - parser down and no fallback: tell the phone to retry
-        logger.warning("parse_failed", extra={"stage": "parse", "error": type(exc).__name__})
+        logger.warning("parse_failed", extra={"stage": "parse", "error_type": type(exc).__name__})
         raise ApiError("MODEL_UNAVAILABLE", "could not read the question") from None
 
     stores: Stores = state.query_stores
@@ -165,7 +165,7 @@ def assistant_query(body: QueryText, request: Request) -> AssistantResponse:
         with stores() as (search, conversations):
             decision = decide(parsed, conversation_id, search, conversations)
     except StorageUnavailable as exc:
-        logger.warning("storage_unavailable", extra={"stage": "search", "error": str(exc)})
+        logger.warning("storage_unavailable", extra={"stage": "search", "error_type": str(exc)})
         decision = Decision("storage_unavailable")
 
     still = _still_processing(getattr(state, "frame_queue", None))

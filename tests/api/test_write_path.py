@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import pglast
 import pytest
 from fastapi.testclient import TestClient
-from secondlook_api import worker
+from secondlook_api import providers, worker
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.intake import SessionScreening, StubScreeningState, stub_screen
 from secondlook_api.queue import FrameQueue, QueuedFrame
@@ -318,6 +318,26 @@ def test_worker_failing_twice_is_failed_not_empty() -> None:
     statuses, writes, vision, _ = run_frames([RuntimeError("a"), RuntimeError("b")])
     assert statuses == ["failed"] and vision.calls == 2 and writes.sightings == {}
     assert next(iter(writes.errors.values())) == "RuntimeError"
+
+
+def test_worker_does_not_retry_a_timeout() -> None:
+    statuses, _, vision, _ = run_frames([providers.VisionCallTimeout("slow"), "keys"])
+    assert statuses == ["failed"] and vision.calls == 1
+
+
+@pytest.mark.parametrize(("delay", "calls", "status"), [(0.0, 2, "completed"), (0.3, 1, "failed")])
+def test_retry_only_if_a_whole_call_still_fits(monkeypatch, delay, calls, status) -> None:
+    """Yosief on #111, combined with this handler: a non-timeout failure late in the
+    budget starts no second call that could outlive the queue slot. Scaled: deadline
+    0.5 s, call 0.2 s, cancel margin 0.05 s; a retry needs 0.25 s left."""
+    monkeypatch.setattr(providers, "CANCEL_MARGIN_S", 0.05)
+    statuses, _, vision, _ = run_frames(
+        [RuntimeError("crash"), "keys"],
+        delay=delay,
+        worker_timeout_s=0.5,
+        vision_call_timeout_s=0.2,
+    )
+    assert statuses == [status] and vision.calls == calls
 
 
 def test_worker_reported_failure_is_failed() -> None:
