@@ -125,13 +125,15 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 └───────────────────────────────────────────────┘        └────────────────────────────┘
 ```
 
+**Read-only exception (#58, Option A):** `vision.analyze_frame` reads the room reference vectors from Supabase itself (`refs_version` from `reference_state` and the vectors from `room_references`, in one REPEATABLE READ transaction), and only when a frame's `refs_version` is newer than the version the container has loaded: one query per version per container, never per frame. It connects as the role `secondlook_vision_ro`, which has SELECT on those two tables and nothing else (`db/migrations/0002_vision_ro_role.sql`). The DSN is `VISION_DB_URL` in the Modal secret `second-look-vision-db`. It must point at the Supabase **session pooler (port 5432)** or a direct connection, **not the transaction pooler (6543)**, because the REPEATABLE READ read needs one session (Ade on #58). The backend remains the only writer. The worker never receives the backend's `second-look-supabase` secret.
+
 ### 5.2 Architectural principles
 
 | # | Principle | Label |
 |---|---|---|
 | P1 | The phone talks only to the backend | AGREED |
 | P2 | Model calls are internal functions, not public routes; the backend is the single place that enforces the cap, validates output and writes the DB | AGREED (ADR-0003) |
-| P3 | Workers return data; only the backend writes to the database | AGREED |
+| P3 | Workers return data; workers may read room references read-only (#58); only the backend writes | AGREED (read-only reference read decided on #58) |
 | P4 | Contract-first, mock-first: every component boundary has a Pydantic/TypeScript contract, fixtures and a mock | AGREED (ADR-0007) |
 | P5 | Vision observes, storage remembers, Text interprets and words the answer | AGREED |
 | P6 | Providers are selected by configuration (`*_PROVIDER=mock|modal`) | AGREED |
@@ -205,11 +207,11 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 |---|---|
 | **Responsibilities** | Frame screening and selection logic; room reference embeddings and room matching; item discovery and placement via VLM; normalization to the shared `FrameAnalysis` contract; the merge-rule specification and its fixtures |
 | **Owns** | `vision/` package, `infra/modal_vision.py` worker body, `shared/fixtures/vision/` |
-| **Inputs** | JPEG frame bytes (~640 px) with `frame_id`, `session_id`, `captured_at`; reference image batches; current room reference set + `refs_version` |
+| **Inputs** | JPEG frame bytes (~640 px) with `frame_id`, `session_id`, `captured_at` and `refs_version`; reference image batches. The current room reference set is read by the worker itself, read-only, when `refs_version` goes up (#58): `reference_state` and `room_references` as role `secondlook_vision_ro` (`VISION_DB_URL`). If the database still holds an older version, the worker keeps the sightings without room evidence (`room_id` null, `room_tentative` false, `room_match_score` null), reports the version it used, logs `reason=stale_refs` and re-reads at most every 10 s; it never rolls back. |
 | **Outputs** | `ScreeningDecision`; `FrameAnalysis`; embeddings (384-float) |
 | **Internal processing** | (1) Screening on small copies: sharpness, whole-scene and regional change, near-duplicate grouping, fixed 10 s anchor schedule (extra views never reset it). (2) DINOv2 ViT-S/14 embedding; cosine similarity vs references; best room vs next-best *different* room; agreement across recent views; else unknown. (3) Qwen3-VL-4B-Instruct with schema-forced JSON: per visible portable item → type, visible detail, most specific supported location; omit unsupported room/placement. (4) Join room evidence and items by frame; validate; return. |
 | **Shared interfaces** | §7.4 `screen`, `analyze_frame`, `embed_images`; §7.3 `FrameAnalysis`, `VisionSighting` |
-| **Dependencies** | opencv-python-headless, numpy, torch, DINOv2 weights (Apache-2.0), vLLM ≥ 0.11 + Qwen3-VL-4B-Instruct (Apache-2.0), Modal |
+| **Dependencies** | opencv-python-headless, numpy, torch, DINOv2 weights (Apache-2.0), vLLM ≥ 0.11 + Qwen3-VL-4B-Instruct (Apache-2.0), Modal; psycopg for the read-only reference load (#58) |
 | **Expected behavior** | Empty list is valid; failure is not empty; no invented confidence; `room_id` null when room unsupported (doorway case), with the surface or landmark in `location`; `room_tentative` true for a plausible but uncertain room; an item with no useful location clue (e.g. in hand) is not returned |
 | **Testing** | Unit: screening on synthetic sequences (anchor timing, duplicate drop, regional change); room matcher on stored vectors (return visit, ambiguous room → unknown). Contract: every fixture validates against `FrameAnalysis`. Model: proof test on 15–20 labeled photos (§12.4). Cap test 10/5/3. |
 | **Definition of Done** | `vision.analyze_frame` and `embed_images` pass contract tests with mock and real models; screening unit tests pass; proof test results recorded in tracker; Modal worker loads within the pinned runtime |

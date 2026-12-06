@@ -245,6 +245,17 @@ def test_script_mode_skips_when_route_missing(token_file, capsys) -> None:
     assert TOKEN not in out
 
 
+def test_strict_script_mode_fails_when_route_missing(token_file, capsys) -> None:
+    fake = FakeTransport({("GET", "/api/v1/health"): (200, HEALTH)})  # query -> 404
+    argv = ["--url", BASE, "--token-file", str(token_file), "--script", "--strict"]
+    rc = sd.main(argv, send=fake)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "FAIL script: query route not deployed (HTTP 404)" in out
+    assert "SKIP" not in out
+    assert TOKEN not in out
+
+
 def test_script_mode_reports_each_conversation(token_file, tmp_path, capsys) -> None:
     script = tmp_path / "s.json"
     script.write_text(
