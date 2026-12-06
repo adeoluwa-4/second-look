@@ -19,6 +19,8 @@ from secondlook_shared.contracts import (
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .store.pg import StorageUnavailable
+
 REQUEST_ID_HEADER = "X-Request-ID"
 
 # HTTP status -> envelope code for errors raised by the framework itself
@@ -80,6 +82,11 @@ async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
     return error_response(request_id_of(request), exc.code, exc.message)
 
 
+async def _storage_error(request: Request, exc: Exception) -> JSONResponse:
+    # Reason class only (e.g. OperationalError); never the URL or driver message.
+    return error_response(request_id_of(request), "STORAGE_UNAVAILABLE", "storage unavailable")
+
+
 async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     return error_response(request_id_of(request), "INVALID_INPUT", _validation_message(exc))
 
@@ -96,3 +103,4 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _api_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
+    app.add_exception_handler(StorageUnavailable, _storage_error)
