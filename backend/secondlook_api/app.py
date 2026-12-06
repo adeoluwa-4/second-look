@@ -14,9 +14,10 @@ from fastapi import FastAPI, Request, Response
 from secondlook_shared.config import Settings, SettingsError, get_settings
 from secondlook_shared.contracts import CONTRACT_VERSION
 
+from .body_limit import MULTIPART_OVERHEAD, BodyLimit
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
 from .health import router as health_router
-from .intake import SessionScreening, default_screening
+from .intake import MAX_FRAME_BYTES, SessionScreening, default_screening
 from .intake import router as intake_router
 from .logs import configure_logging, request_id_var
 from .providers import get_vision_provider
@@ -91,6 +92,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.frame_queue = FrameQueue.from_settings(settings)
     app.state.screening = SessionScreening(*default_screening())
     install_error_handlers(app)
+    # Added before request_context, so it runs inside it (request ID and logging apply).
+    # Frame bodies are capped before multipart parsing, so they never reach disk (§10).
+    app.add_middleware(
+        BodyLimit,
+        limits={("POST", f"{API_PREFIX}/vision/frames"): MAX_FRAME_BYTES + MULTIPART_OVERHEAD},
+    )
 
     @app.middleware("http")
     async def request_context(

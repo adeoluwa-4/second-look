@@ -7,7 +7,9 @@ Order of checks for one upload (multipart ``session_id, frame_id, captured_at, i
 
 1. Fields well-formed: ``frame_id`` UUID v4, ``captured_at`` ISO 8601 with an offset
    and not more than 5 min in the future → else 400 ``INVALID_INPUT``.
-2. Image at most 300 KB → else 413 ``PAYLOAD_TOO_LARGE``; JPEG by its magic bytes
+2. Image at most 300 KB → else 413 ``PAYLOAD_TOO_LARGE``. The whole body is capped
+   first by ``body_limit.BodyLimit``, before multipart parsing, so an oversized upload
+   is never spooled to disk; JPEG by its magic bytes
    (not the declared type) → else 415 ``INVALID_MEDIA``.
 3. Session known → else 404. Frame already claimed → 202 ``already_received`` (a
    retry of a frame we have, even after stop). Session closed → 409 ``SESSION_CLOSED``.
@@ -17,7 +19,10 @@ Order of checks for one upload (multipart ``session_id, frame_id, captured_at, i
      screened, 202 ``skipped_duplicate``, never 415;
    - rejected → 202 ``skipped_blurry`` / ``skipped_duplicate`` with ``is_anchor``
      false (a blurry frame in a due anchor slot is not an anchor);
-   - undecodable bytes (screening raises) → 415 ``INVALID_MEDIA``;
+   - undecodable bytes (screening raises ``ValueError``) → 415 ``INVALID_MEDIA``;
+   - any other screening error → the claim is released and the error becomes 500
+     ``INTERNAL``, so a retry of the same frame is screened again instead of
+     answering ``already_received`` for a frame that is in no queue;
    - selected → bounded queue → 202 ``queued`` or ``dropped_queue_full`` (frames the
      queue pushes out are marked too).
 
@@ -218,6 +223,9 @@ async def upload_frame(
     except UndecodableImage:
         store.set_frame_status(fid, "failed", is_anchor=False)
         raise ApiError("INVALID_MEDIA", "image: cannot be decoded") from None
+    except Exception:
+        store.release_frame(fid)  # nothing was queued: let a retry try again
+        raise
     if not decision.selected:
         status = "skipped_blurry" if decision.reason == "blurry" else "skipped_duplicate"
         store.set_frame_status(fid, status, is_anchor=False)
