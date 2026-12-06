@@ -34,7 +34,7 @@ The long pole is the GPU runtime (vLLM ≥ 0.11 with Qwen3-VL); it starts in M1 
 | ID | Checkpoint | Who approves | Unblocks |
 |---|---|---|---|
 | C1 | Contracts v0.1 and architecture approved (**reached 2026-12-05, PR #6**) | Vision, Text, Integration | Fixtures, mocks, pure logic in all three workstreams |
-| C2 | Contracts v1.0 frozen: every fixture and mock passes contract tests; O4 decided | All three | Backend wiring against mocks; app type generation |
+| C2 | Contracts v1.0 frozen: every fixture and mock passes contract tests; O4 decided (**reached 2026-12-06, PR #74**) | All three | Backend wiring against mocks; app type generation |
 | C3 | Typed recall end-to-end on seeded data (real parser + composer, mock vision) | Integration + Text | Live vision integration |
 | C4 | Live walkthrough end-to-end on deployed stack | All three | Experiments and tuning |
 | C5 | Release baseline tagged; demo script passes twice | All three | Demo |
@@ -68,7 +68,7 @@ The long pole is the GPU runtime (vLLM ≥ 0.11 with Qwen3-VL); it starts in M1 
 | **Workstreams** | Integration (most); Vision (fixtures, mock); Text (fixtures, mock) |
 | **Prerequisites** | C1 |
 | **Dependencies** | Contracts (M1-INT-01) before fixtures validate; migration before DB-backed routes |
-| **Deliverables** | `shared/secondlook_shared/contracts/*`; `vision/mock.py`; `text/mock.py`; `shared/fixtures/{vision,text}/`; `db/migrations/0001_init.sql`; `backend/` skeleton deployed; `app/` shell; `tests/contracts/`; runtime report in tracker notes |
+| **Deliverables** | `shared/secondlook_shared/contracts/*`; `vision/secondlook_vision/mock.py`; `text/secondlook_text/mock.py`; `shared/secondlook_shared/fixtures/{vision,text}/`; `db/migrations/0001_init.sql`; `backend/` skeleton deployed; `app/` shell; `tests/contracts/`; runtime report in tracker notes |
 | **Acceptance criteria** | Contract tests pass for every fixture and mock; `GET /api/v1/health` returns 200 on Modal; app calls health from Expo Go; runtime report lists versions, GPU memory, load times, warm latencies; $0 spend limit verified |
 | **Testing** | Unit tests for contracts (valid and invalid examples); contract tests in CI; migration applied to a fresh test schema twice (idempotent reset) |
 | **Definition of Done** | C2 approved by all three owners; M1 P0 tasks COMPLETED |

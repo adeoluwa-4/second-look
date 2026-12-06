@@ -192,10 +192,12 @@ async def upload_frame(
     data = await _read_limited(image)
 
     store: SessionStore = store_of(request)
-    session = store.get_session(sid)
+    # Store calls run in the threadpool: the Postgres store is synchronous and must not
+    # block the event loop (#147), so /health and other uploads keep answering.
+    session = await run_in_threadpool(store.get_session, sid)
     if session is None:
         raise ApiError("NOT_FOUND", "unknown session")
-    existing = store.get_frame(fid)
+    existing = await run_in_threadpool(store.get_frame, fid)
     if existing is not None:
         return FrameAccepted(frame_id=fid, status="already_received", is_anchor=existing.is_anchor)
     if not session.is_open:
@@ -208,8 +210,10 @@ async def upload_frame(
         status="queued",
         captured_at_flagged=taken < session.started_at - EARLY_FLAG,
     )
-    if not store.claim_frame(record):  # lost a race with a concurrent retry
-        claimed = store.get_frame(fid)
+    if not await run_in_threadpool(
+        store.claim_frame, record
+    ):  # lost a race with a concurrent retry
+        claimed = await run_in_threadpool(store.get_frame, fid)
         return FrameAccepted(
             frame_id=fid, status="already_received", is_anchor=bool(claimed and claimed.is_anchor)
         )
@@ -218,17 +222,19 @@ async def upload_frame(
     try:
         decision = await run_in_threadpool(screening.screen, sid, data, taken)
     except OutOfOrder:
-        store.set_frame_status(fid, "skipped_duplicate", is_anchor=False)
+        await run_in_threadpool(store.set_frame_status, fid, "skipped_duplicate", is_anchor=False)
         return FrameAccepted(frame_id=fid, status="skipped_duplicate", is_anchor=False)
     except UndecodableImage:
-        store.set_frame_status(fid, "failed", is_anchor=False)
+        await run_in_threadpool(store.set_frame_status, fid, "failed", is_anchor=False)
         raise ApiError("INVALID_MEDIA", "image: cannot be decoded") from None
     except Exception:
-        store.release_frame(fid)  # nothing was queued: let a retry try again
+        await run_in_threadpool(
+            store.release_frame, fid
+        )  # nothing was queued: let a retry try again
         raise
     if not decision.selected:
         status = "skipped_blurry" if decision.reason == "blurry" else "skipped_duplicate"
-        store.set_frame_status(fid, status, is_anchor=False)
+        await run_in_threadpool(store.set_frame_status, fid, status, is_anchor=False)
         return FrameAccepted(frame_id=fid, status=status, is_anchor=False)
 
     admission = queue_of(request).admit(
@@ -242,9 +248,11 @@ async def upload_frame(
         )
     )
     for evicted in admission.evicted:
-        store.set_frame_status(evicted.frame_id, "dropped_queue_full", is_anchor=False)
+        await run_in_threadpool(
+            store.set_frame_status, evicted.frame_id, "dropped_queue_full", is_anchor=False
+        )
     kept_anchor = decision.is_anchor and admission.status == "queued"
-    store.set_frame_status(fid, admission.status, is_anchor=kept_anchor)
+    await run_in_threadpool(store.set_frame_status, fid, admission.status, is_anchor=kept_anchor)
     return FrameAccepted(frame_id=fid, status=admission.status, is_anchor=kept_anchor)
 
 

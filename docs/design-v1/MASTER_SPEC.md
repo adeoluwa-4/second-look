@@ -25,14 +25,14 @@ All three owners approved this spec at checkpoint C1 (PR #6; decisions in `signo
 
 ### Reference implementation
 
-The reference is the `integration_feedback` snapshot: `main` at commit `4f49232` ("Integration planning complete", adds `docs/INTEGRATION_FEEDBACK.md`), merged as `36985ea`. **It contains design documents only. No application code, dependencies, configuration or tests exist in the reference or in the new codebase.** Nothing below is implemented yet.
+The reference is the `integration_feedback` snapshot: `main` at commit `4f49232` ("Integration planning complete", adds `docs/INTEGRATION_FEEDBACK.md`), merged as `36985ea`. **It contains design documents only: no application code, dependencies, configuration or tests.** What the new codebase implements is tracked in `TASK_TRACKER.md`, not in this spec.
 
 | Reference document | Workstream | Role in this spec |
 |---|---|---|
 | `docs/COMPUTER_VISION.md` | Vision | Primary source for vision behavior |
 | `docs/VOICE_AUDIO.md` | Text (voice/audio) | Primary source for question, speech and answer behavior |
 | `docs/INTEGRATION_DESIGN.md` (rev 1 on `main`; rev 2 in PR #2) | Integration | Hosting, API, storage, measured benchmarks |
-| `docs/INTEGRATION_REVIEW_RESPONSE.md` (PR #2) | Integration | Proposed resolutions to the integration review |
+| `docs/INTEGRATION_REVIEW_RESPONSE.md` (PR #2; not on `main`) | Integration | Proposed resolutions to the integration review |
 | `docs/INTEGRATION_FEEDBACK.md` | Vision reviewer | Replies to the response (Agree/Modify per item) |
 
 Where the reference docs conflict, this spec states the resolution and its label. Superseded proposals are listed in §14.3.
@@ -162,7 +162,7 @@ POST /vision/sessions/{id}/stop → queued work still finishes
 
 **C. Question**
 ```
-text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
+text (keyboard dictation or typing; audio → text.transcribe is deferred, not in demo) → text.parse_question → ParsedQuestion
   find_item     → search (attributes, then last_seen_at, fixed tie-break) → new active search
   reject_match  → next unoffered, non-repeat entry of the active search
   identify_person / unknown → unsupported / clarification
@@ -188,10 +188,14 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 | Source | `.env` (gitignored; `.env.example` committed) | Modal secrets |
 | `VISION_PROVIDER`, `TEXT_PROVIDER`, `STT_PROVIDER` | `mock` | `modal` |
 | `DATABASE_URL` / `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | test schema | Modal secret `second-look-supabase` |
+| `VISION_DB_URL` | unset (vision worker only) | Modal secret `second-look-vision-db`: DSN of the read-only role `secondlook_vision_ro` (§5.1 read-only exception, #126) |
 | `QWEN_CAP_PER_MIN` | 10 | 10 (cap test: 5, 3) |
 | `PARSER_TIMEOUT_S` | 1.5 | 1.5 (> 0 and ≤ 10) |
+| `QUEUE_MAX_DEPTH`, `QUEUE_EXPIRY_S`, `QUEUE_FULL_POLICY` | 10, 90, `drop_oldest` | same (O5 starting values, §6.1) |
+| `QUEUE_MAX_IN_FLIGHT`, `WORKER_TIMEOUT_S` | 2, 60 | same |
+| `VISION_CALL_TIMEOUT_S` | 50 | same; must be below `WORKER_TIMEOUT_S` (checked at startup with the modal vision provider, #111) |
 | `HOUSEHOLD_TZ` | America/Chicago | America/Chicago |
-| `DEMO_TOKEN` | dev value | Modal secret; treated as public (§10) |
+| `DEMO_TOKEN` | dev value | Modal secret `second-look-demo`; treated as public (§10) |
 | `VISION_MODEL` | — | `Qwen/Qwen3-VL-4B-Instruct` (contingency per ADR-0002) |
 | App | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_TOKEN` | — |
 
@@ -206,7 +210,7 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 | Aspect | Specification |
 |---|---|
 | **Responsibilities** | Frame screening and selection logic; room reference embeddings and room matching; item discovery and placement via VLM; normalization to the shared `FrameAnalysis` contract; the merge-rule specification and its fixtures |
-| **Owns** | `vision/` package, `infra/modal_vision.py` worker body, `shared/fixtures/vision/` |
+| **Owns** | `vision/` package, `infra/modal_vision.py` worker body, `shared/secondlook_shared/fixtures/vision/` |
 | **Inputs** | JPEG frame bytes (~640 px) with `frame_id`, `session_id`, `captured_at` and `refs_version`; reference image batches. The current room reference set is read by the worker itself, read-only, when `refs_version` goes up (#58): `reference_state` and `room_references` as role `secondlook_vision_ro` (`VISION_DB_URL`). If the database still holds an older version, the worker keeps the sightings without room evidence (`room_id` null, `room_tentative` false, `room_match_score` null), reports the version it used, logs `reason=stale_refs` and re-reads at most every 10 s; it never rolls back. |
 | **Outputs** | `ScreeningDecision`; `FrameAnalysis`; embeddings (384-float) |
 | **Internal processing** | (1) Screening on small copies: sharpness, whole-scene and regional change, near-duplicate grouping, fixed 10 s anchor schedule (extra views never reset it). (2) DINOv2 ViT-S/14 embedding; cosine similarity vs references; best room vs next-best *different* room; agreement across recent views; else unknown. (3) Qwen3-VL-4B-Instruct with schema-forced JSON: per visible portable item → type, visible detail, most specific supported location; omit unsupported room/placement. (4) Join room evidence and items by frame; validate; return. |
@@ -278,7 +282,7 @@ On representative phone captures, compare the baseline with contrast normalizati
 
 ## 7. Shared interfaces and data contracts [AGREED at C1; frozen as v1.0 at C2]
 
-All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.2.0"` (0.2.0 adds `ParsedQuestion.suggested_item`, #8). TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
+All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.2.0"` (0.2.0 adds `ParsedQuestion.suggested_item`, #8). "v1.0" (C2) is the name of the frozen contract set, not a version number: the frozen set is `CONTRACT_VERSION` 0.2.0, which `/health` reports (#74). TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
 
 ### 7.1 Conventions
 
@@ -297,7 +301,7 @@ All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 model
 
 | # | Method · Path | Request | Response |
 |---|---|---|---|
-| 1 | `GET /health` | — | `{status, db, workers: {vision, text, stt}, contract_version, config: {cap_per_min, vision_model}}` |
+| 1 | `GET /health` | — | `{status, db, db_ping, db_ping_ms, workers: {vision, text, stt, vision_state, text_state}, contract_version, config: {cap_per_min, vision_model}}`. Live state (#142): `db_ping` is a `SELECT 1` bounded to 1 s (`ok`/`timeout`/`unreachable`/`not_configured`); `vision_state` is `warm`/`cold` from the deployed worker's container count (never a worker call), `not_deployed` if Modal has no such app, `unknown` if Modal does not answer in 1 s, `mock` on mocks; `text_state` is the same for the parser worker (#139; undeployed means the rules parser answers). Cached 5 s; no error details or secrets |
 | 2 | `POST /rooms` | `{name}` | `Room` |
 | 3 | `GET /rooms` | — | `Room[]` with `reference_count` |
 | 4 | `PATCH /rooms/{room_id}` | `{name}` | `Room` |
@@ -311,7 +315,7 @@ All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 model
 | 12 | `GET /vision/status` | — | `{queue_depth, running, calls_last_min, latest_completed_captured_at}` |
 | 13 | `GET /observations` | `item, attributes, limit, cursor` | `SightingView[]` + `next_cursor` (debug/caretaker view) |
 | 14 | `GET /observations/{sighting_id}` | — | `SightingView` |
-| 15 | `POST /assistant/query` | JSON `QueryText` or multipart `audio`, `conversation_id` | `AssistantResponse` |
+| 15 | `POST /assistant/query` | JSON `QueryText` (`conversation_id` in the body); multipart `audio` is DEFERRED (ADR-0004) | `AssistantResponse` |
 | 16 | `GET /conversations/{id}/messages` | — | message list (stretch) |
 
 Not public, by decision ADR-0003: room identification, item description, observation writes.
@@ -443,7 +447,7 @@ def compose_answer(view: SightingView | None, outcome: Outcome,
                    # "I don't have another match." after "Those aren't mine" (§7.7, #50, #86)
 ```
 
-Each function ships with a mock in the same package (`vision/mock.py`, `text/mock.py`) returning fixture data. The backend selects implementations through `backend/providers.py` based on config.
+Each function ships with a mock in the same package (`vision/secondlook_vision/mock.py`, `text/secondlook_text/mock.py`) returning fixture data. The backend selects implementations through `backend/secondlook_api/providers.py` based on config.
 
 ### 7.5 Validation requirements
 
@@ -552,14 +556,15 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 
 | Topic | Requirement |
 |---|---|
-| Images | Not stored by Second Look: server memory only; released after skip, expiry, completion or failure; never in our logs, DB or disk retries. Modal may retain function inputs (frame bytes sent with `.remote()`) for up to 7 days, encrypted, then deletes them ([security guide](https://modal.com/docs/guide/security)) |
+| Images | Not stored by Second Look: server memory only; released after skip, expiry, completion or failure; never in our logs, DB or disk retries. Modal may keep each image at both stages, including retries, for up to 7 days, encrypted, then deletes it: as the upload request to our `asgi_app` (a Web Function) and as each worker input sent with `.spawn()` (a retried call is another input). See "Modal retention (#145)" below |
 | Phone cache | Delete after any 202 or 4xx, and after the final failed upload retry; clean up on interruption and app restart; same for reference uploads |
 | Audio | The app records no audio. Questions arrive as text from iPhone keyboard dictation or typing; iOS controls dictation and may process speech on Apple's servers depending on device settings. If a server speech path is ever re-enabled: disclosed to the user, not stored by Second Look server-side (Modal may retain function inputs up to 7 days, as for images), phone temp file deleted after the attempt |
-| Question text | Stored in Supabase for the demo (transcripts). Text sent to the parser LLM on Modal may also be retained as a function input for up to 7 days, encrypted; no media, so no change to the privacy position |
+| Question text | Stored in Supabase for the demo (transcripts). Also part of the `POST /assistant/query` request, and the answer part of its response, on our `asgi_app` Web Function, so Modal may keep both for up to 7 days, encrypted ("Modal retention (#145)" below). Sent to the parser worker (`complete_json` via `.spawn()`, a Function input, up to 7 days) only when the Text app `second-look-text` is deployed; otherwise the backend answers by rules and no question text goes to a Function. No media, so no change to the privacy position |
 | Secrets | Supabase secret key only in Modal secrets/local `.env`; never in app, repo or chat |
 | Demo token | Treated as **public**. Restricted to this API, rate limited, rotated after the event, used only with staged demo data from consenting team members |
 | Hosting permission | Modal [terms](https://modal.com/legal/terms) allow transient household frames, checked in #38. Conditions: staged rooms and consenting team members only; no health or patient data (no BAA); no face or person recognition or embeddings; never log image bytes or base64, including in tracebacks; no frames in Modal Dicts, Queues or Volumes; rotate the demo token after the event |
-| Zero-retention option | Later choice for M2-VIS-04 / M2-INT-03: send frames to the vLLM server over HTTP, which the [security guide](https://modal.com/docs/guide/security) lists as zero-retention. **Unverified:** whether our FastAPI `asgi_app` upload route is retained as a Web Function (up to 7 days) or an Endpoint (none) |
+| Modal retention (#145) | **Verified 2026-12-06 from Modal's docs.** Modal's [security guide](https://modal.com/docs/guide/security) (Data privacy > Data retention) keeps "Inputs and outputs" of Functions (`.remote`, `.spawn`, `.map`), **Web Functions** and Scheduled Functions for up to 7 days, encrypted at rest, then deletes them. Only Servers (`@app.server()`), Endpoints and Model APIs are zero-retention: their request and response payloads are proxied to the container and never written to disk. [`modal.asgi_app`](https://modal.com/docs/reference/modal.asgi_app) is "Decorator for registering an ASGI app as a Web Function", and the [Web Functions guide](https://modal.com/docs/guide/webhooks) covers `asgi_app`, `wsgi_app`, `web_server` and `fastapi_endpoint`. So our backend (`infra/modal_app.py`, `@modal.asgi_app`) is a Web Function: the bodies of `POST /vision/frames` and `POST /rooms/{room_id}/reference-frames` (JPEGs, at most 300 KB each) may be kept up to 7 days. The docs do not say in so many words that a Web Function's HTTP body is its "input"; we read it that way to be safe. Second Look then sends the same bytes to the vision worker with `ModalVisionClient` (`analyze_frame` / `embed_images` via `.spawn()`), which are Function inputs: up to 7 days, once per call, so a frame retried under §7.6.3 is kept once per attempt. Worker outputs are JSON sightings and vectors, no image bytes. Inside our backend the bytes stay in memory: the body limit buffers at most 300 KB per part before parsing, so Starlette never spools an upload to disk (its spool threshold is 1 MB), and the queue and reference route drop the bytes after the call. App and container logs are kept 1 day (Starter) or 30 days (Team) on every product, so no image bytes or base64 in stdout, stderr or tracebacks (rule above) |
+| Zero-retention option | Follow-up, not built (#145): (1) serve the FastAPI app from an `@app.server()` class (uvicorn on port 8000) instead of `@modal.asgi_app`, so upload bodies are not stored. Servers need `unauthenticated=True` (we keep `DEMO_TOKEN`), return 503 instead of queueing while scaled to zero, and need `target_concurrency`; check the pinned `modal` version supports them. (2) Send frames to the vision worker over HTTP to a Server (e.g. the vLLM server) instead of `.spawn()`. Both are needed for no Modal-side copy; until then the 7-day encrypted retention above applies and is accepted for the staged demo (Hosting permission row) |
 | Beocat | Not used; its policy excludes identifiable data |
 | Data scope | One household; demo data from consenting participants only |
 
@@ -602,7 +607,7 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 7. Typed vs spoken same question → identical `answer`.
 8. Storage down → `storage_unavailable`; empty history → `no_match`.
 9. Worker crash → `failed`, not empty.
-10. Doorway item → `room_id` null, answer says room unknown.
+10. Doorway item → `room_id` null; the answer gives the landmark and omits the room (§8: missing room is left out with its connecting words).
 
 ### 12.3 Synthetic data only
 Fixtures are synthetic or from consenting participants; no real household images committed.

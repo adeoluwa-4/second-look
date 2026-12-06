@@ -331,6 +331,56 @@ def test_stale_reload_logs_once_per_read_not_per_frame(caplog):
     assert "0.0" not in caplog.text
 
 
+FAKE_DSN = "postgresql://secondlook_vision_ro.abc:hunter2@db.example.com:5432/postgres"
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_reference_read_failure_logs_class_name_once_per_read(caplog):
+    clock = FakeClock()
+    worker = pipeline(
+        references=_raises(OperationalError(f'connection to "{FAKE_DSN}" failed')), clock=clock
+    )
+
+    with caplog.at_level(logging.INFO, logger="secondlook_vision.worker"):
+        first = analyze(worker, refs_version=2)
+        clock.now += 5
+        in_cooldown = analyze(worker, refs_version=2)  # no read, so no second warning
+        clock.now += 5
+        analyze(worker, refs_version=2)  # cooldown over: a new read, a new warning
+
+    assert first.error == in_cooldown.error == "room references unavailable"
+    assert (
+        _warnings(caplog)
+        == ["room references read failed: error=OperationalError retry_in_s=10"] * 2
+    )
+
+
+def test_reference_read_failure_log_never_contains_the_message(caplog):
+    worker = pipeline(references=_raises(OperationalError(f'connection to "{FAKE_DSN}" failed')))
+
+    with caplog.at_level(logging.INFO, logger="secondlook_vision.worker"):
+        analyze(worker, refs_version=2)
+
+    assert _warnings(caplog)
+    for secret in ("hunter2", "db.example.com", "postgresql://", "secondlook_vision_ro"):
+        assert secret not in caplog.text
+    assert all(r.exc_info is None for r in caplog.records)
+
+
+def test_room_embedding_failure_logs_class_name_only(caplog):
+    worker = pipeline(embedder=FakeEmbedder(RuntimeError(f"cuda oom while reading {FAKE_DSN}")))
+
+    with caplog.at_level(logging.INFO, logger="secondlook_vision.worker"):
+        result = analyze(worker)
+
+    assert result.error == "room embedding failed"
+    assert "room embedding failed: error=RuntimeError" in _warnings(caplog)
+    assert "hunter2" not in caplog.text and "cuda oom" not in caplog.text
+
+
 def test_reference_load_logs_counts_only(caplog):
     references = FakeReferences(
         version=3, references={KITCHEN: [vec(1.0, 0.0), vec(0.9, 0.1)], BEDROOM: [vec(0.0, 1.0)]}

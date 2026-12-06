@@ -27,6 +27,12 @@ parse as a ``FrameAnalysis``, or when it is a ``failed`` analysis with the error
 ``"invalid vision model output"`` (the model's own JSON was malformed, #103). Any other failed
 analysis (for example ``"vision model request failed"``) is a failed analysis, counted under
 ``failed_frames`` and not as a JSON failure. A failed analysis finds nothing, for recall.
+
+Since #141 a frame whose JSON is valid but has *some* malformed entries completes with those
+entries dropped, so it counts as valid here and the drops show up only as lower recall (a
+frame whose entries are *all* malformed still fails and counts as invalid). The worker logs each drop as one
+``dropped invalid sighting entries: dropped=N`` line; report the sum of ``N`` from the run's
+worker logs next to this metric (see README.md).
 """
 
 import argparse
