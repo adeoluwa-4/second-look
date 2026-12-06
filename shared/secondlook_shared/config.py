@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     household_tz: str = "America/Chicago"
     demo_token: SecretStr | None = None  # treated as public (§10) but kept out of logs
     vision_model: str = Field(default="Qwen/Qwen3-VL-4B-Instruct", min_length=1)
+    # LLM parser wait before the rules parser answers instead (#50, §11 "Parser LLM down").
+    # Well under the app's 15 s request timeout; a cold worker (90-100 s) falls back.
+    parser_timeout_s: float = Field(default=3.0, gt=0, le=15)
 
     @field_validator(*_PROVIDER_FIELDS, mode="before")
     @classmethod
