@@ -313,9 +313,10 @@ def clear_session_data(conn, schema: str | None = None) -> None:
 
 
 def _run(schema: str, action) -> int:
+    url = database_url()
+    # The driver is imported after the DATABASE_URL check, so it runs without the api extra.
     import psycopg
 
-    url = database_url()
     try:
         with connect(url) as conn:
             result = action(conn)
