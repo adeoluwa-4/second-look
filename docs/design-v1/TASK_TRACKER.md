@@ -20,7 +20,7 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
 | M2 Independent development | 20 | 12 | 1 | 0 | — |
-| M3 Component integration | 6 | 0 | 1 | 0 | C3, C4 not reached |
+| M3 Component integration | 6 | 0 | 2 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
 
@@ -135,7 +135,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4 |
-| M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | NOT_STARTED | Each row of §11 has a passing test or a documented manual check | tests/integration/ | | |
+| M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | IN_REVIEW | Each row of §11 has a passing test or a documented manual check | tests/api/test_error_paths.py, docs/design-v1/ERROR_PATHS.md | PR_TBD | Issue #108. Branch integration/error-paths (base main). Intake and worker rows skip until #79 and #102 merge; all 30 pass on a local merge of both |
 | M3-INT-04 | Privacy audit: no image/audio bytes in DB, logs or server disk | INT | P0 | M3-ALL-02 | NOT_STARTED | Audit script and result recorded | scripts/privacy_audit.py | | |
 
 ### M4 — Validation and refinement
