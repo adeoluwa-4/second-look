@@ -15,7 +15,7 @@ from secondlook_shared.config import Settings, SettingsError, get_settings
 from secondlook_shared.contracts import CONTRACT_VERSION
 
 from .assistant import router as assistant_router
-from .body_limit import MULTIPART_OVERHEAD, BodyLimit
+from .body_limit import MULTIPART_OVERHEAD, PART_OVERHEAD, BodyLimit
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
 from .health import router as health_router
 from .intake import MAX_FRAME_BYTES, SessionScreening, default_screening
@@ -103,10 +103,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.query_stores = app.state.database.stores
     install_error_handlers(app)
     # Added before request_context, so it runs inside it (request ID and logging apply).
-    # Frame bodies are capped before multipart parsing, so they never reach disk (§10).
+    # Upload bodies are capped before multipart parsing (§7.1, §10).
     app.add_middleware(
         BodyLimit,
-        limits={("POST", f"{API_PREFIX}/vision/frames"): MAX_FRAME_BYTES + MULTIPART_OVERHEAD},
+        limits={
+            ("POST", f"{API_PREFIX}/vision/frames"): MAX_FRAME_BYTES + MULTIPART_OVERHEAD,
+            ("POST", f"{API_PREFIX}/rooms/{{room_id}}/reference-frames"): (
+                rooms.MAX_REFERENCE_BATCH * (rooms.MAX_REFERENCE_BYTES + PART_OVERHEAD)
+                + MULTIPART_OVERHEAD
+            ),
+        },
+        # Per photo: a single oversized part never reaches the parser (#107).
+        part_limits={
+            ("POST", f"{API_PREFIX}/rooms/{{room_id}}/reference-frames"): (
+                rooms.MAX_REFERENCE_BYTES
+            ),
+        },
     )
 
     @app.middleware("http")

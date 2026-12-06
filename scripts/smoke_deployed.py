@@ -230,10 +230,12 @@ def run_script(
     token: str,
     conversations: list[dict],
     when_for: Mapping[str, str] | None = None,
+    strict: bool = False,
 ) -> tuple[bool, list[str]]:
     """Run every scripted conversation. Returns (all passed, one line per conversation).
 
-    A 404/405 on the first request means the route is not deployed: one SKIP line, passed.
+    A 404/405 on the first request means the route is not deployed: one SKIP line, passed,
+    unless ``strict`` (``--strict``, used by ``demo_check.py``), where it is one FAIL line.
     """
     headers = {
         "Accept": "application/json",
@@ -251,6 +253,8 @@ def run_script(
                 body["conversation_id"] = conversation_id
             status, raw = send("POST", f"{base}{QUERY_PATH}", headers, json.dumps(body).encode())
             if index == 0 and n == 1 and status in (404, 405):
+                if strict:
+                    return False, [f"FAIL script: query route not deployed (HTTP {status})"]
                 return True, ["SKIP script: query route not deployed yet"]
             data = _json(raw)
             if status != 200:
@@ -279,12 +283,13 @@ def run(
     send: Transport,
     expected_version: str | None,
     script: Path | None = None,
+    strict: bool = False,
 ) -> int:
     base = base.rstrip("/")
     failed = False
 
     def scripted() -> str:
-        ok, lines = run_script(base, send, token, load_script(script))
+        ok, lines = run_script(base, send, token, load_script(script), strict=strict)
         if not ok:
             nonlocal failed
             failed = True
@@ -321,6 +326,11 @@ def main(argv: list[str] | None = None, send: Transport | None = None) -> int:
         default=None,
         help="run the scripted typed-recall conversations (default: the C3 fixture)",
     )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="with --script, fail (not skip) when the query route returns 404/405",
+    )
     args = parser.parse_args(argv)
     if (problem := validate_url(args.url)) is not None:
         parser.error(problem)
@@ -335,6 +345,7 @@ def main(argv: list[str] | None = None, send: Transport | None = None) -> int:
         send or urllib_transport(args.timeout),
         expected_contract_version(),
         args.script,
+        strict=args.strict,
     )
 
 
