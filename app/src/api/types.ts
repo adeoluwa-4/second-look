@@ -56,6 +56,9 @@ export interface RoomCreate {
   name: string;
 }
 
+// §7.2 #4 PATCH /rooms/{room_id}
+export type RoomRename = RoomCreate;
+
 // §7.2 #6, #7 reference frames
 export interface ReferenceFramesResult {
   room_id: UUID;
@@ -75,6 +78,24 @@ export interface SessionStopped {
   ended_at: IsoDateTime;
   frames_received: number;
   frames_analyzed: number;
+}
+
+// §7.2 #10 GET /vision/sessions/{id}: "session status + counts". The spec does not fix the
+// fields; this shape is provisional until the backend route (M2-INT-02) lands.
+export interface SessionInfo {
+  session_id: UUID;
+  started_at: IsoDateTime;
+  ended_at: IsoDateTime | null;
+  frames_received: number;
+  frames_analyzed: number;
+}
+
+// §7.2 #11 POST /vision/frames (multipart). `uri` is the cached JPEG on the phone.
+export interface FrameUpload {
+  session_id: UUID;
+  frame_id: UUID; // client-generated UUID v4
+  captured_at: IsoDateTime;
+  uri: string;
 }
 
 // §7.3 FrameAccepted (202 body of POST /vision/frames)
