@@ -12,8 +12,10 @@ else:
     pytest.importorskip("fastapi")
     pytest.importorskip("starlette.testclient")
 
+import starlette.formparsers as starlette_formparsers
 from fastapi.testclient import TestClient
 from secondlook_api.app import API_PREFIX, create_app
+from secondlook_api.body_limit import BodyLimit
 from secondlook_api.routes.rooms import MAX_REFERENCE_BATCH, MAX_REFERENCE_BYTES
 from secondlook_shared.config import load_settings
 from secondlook_shared.contracts import Room
@@ -237,3 +239,89 @@ def test_photo_bytes_are_not_kept(client: TestClient) -> None:
     client.post(url(f"/rooms/{rid}/reference-frames"), files=photos(3), headers=AUTH)
     record = client.app.state.room_store.get_room(UUID(rid))
     assert all(isinstance(x, float) for v in record.references for x in v)
+
+
+# --- Request body cap before multipart parsing (#94) ---------------------------
+
+
+class _SpoolSpy:
+    """Counts the temporary files Starlette's multipart parser creates and rollovers."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.created = 0
+        self.rolled = 0
+        spy = self
+        base = starlette_formparsers.SpooledTemporaryFile
+
+        class Spied(base):  # type: ignore[misc, valid-type]
+            def __init__(self, *args, **kwargs) -> None:
+                spy.created += 1
+                super().__init__(*args, **kwargs)
+
+            def rollover(self) -> None:
+                spy.rolled += 1
+                super().rollover()
+
+        monkeypatch.setattr(starlette_formparsers, "SpooledTemporaryFile", Spied)
+
+
+def _multipart(parts: list[bytes], boundary: str = "b0undary") -> tuple[bytes, dict]:
+    body = b""
+    for i, data in enumerate(parts):
+        body += (
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="images"; filename="ref-{i}.jpg"\r\n'
+                "Content-Type: image/jpeg\r\n\r\n"
+            ).encode()
+            + data
+            + b"\r\n"
+        )
+    body += f"--{boundary}--\r\n".encode()
+    return body, {**AUTH, "Content-Type": f"multipart/form-data; boundary={boundary}"}
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_oversized_reference_body_is_413_before_parsing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, chunked: bool
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    big = JPEG[:4] + b"x" * (8 * 1024 * 1024)  # more than a whole batch of 20 photos
+    body, headers = _multipart([big])
+    # Without Content-Length the cap is enforced while the body is read.
+    step = 256 * 1024
+    content = (body[i : i + step] for i in range(0, len(body), step)) if chunked else body
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"), content=content, headers=headers
+    )
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert r.headers["X-Request-ID"] == r.json()["error"]["request_id"]
+    assert spy.created == 0 and spy.rolled == 0
+    assert client.get(url("/rooms"), headers=AUTH).json()[0]["reference_count"] == 0
+
+
+def test_full_batch_of_largest_photos_fits_the_cap_and_stays_in_memory(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spy = _SpoolSpy(monkeypatch)
+    room = create(client)
+    biggest = JPEG[:4] + b"x" * (MAX_REFERENCE_BYTES - 4)
+    r = client.post(
+        url(f"/rooms/{room['room_id']}/reference-frames"),
+        files=photos(MAX_REFERENCE_BATCH, biggest[:-1]),
+        headers=AUTH,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["added"] == MAX_REFERENCE_BATCH
+    assert spy.created == MAX_REFERENCE_BATCH and spy.rolled == 0
+
+
+def test_body_cap_applies_only_to_upload_routes() -> None:
+    # Path templates match one segment per {param}; other routes are not capped.
+    limit = BodyLimit(None, {("POST", "/api/v1/rooms/{room_id}/reference-frames"): 10})
+    assert limit._limit_for("POST", "/api/v1/rooms/abc/reference-frames") == 10
+    assert limit._limit_for("DELETE", "/api/v1/rooms/abc/reference-frames") is None
+    assert limit._limit_for("POST", "/api/v1/rooms/a/b/reference-frames") is None
+    assert limit._limit_for("POST", "/api/v1/rooms/abc/reference-frames/x") is None
+    assert limit._limit_for("POST", "/api/v1/rooms") is None
