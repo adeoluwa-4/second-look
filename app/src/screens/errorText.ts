@@ -80,9 +80,36 @@ function readApiErrorCode(e: unknown): string | null {
   return null;
 }
 
+/** Backend message for POST/PATCH /rooms when another room has the name (ignoring case). */
+const ROOM_NAME_TAKEN = /another room already has this name/i;
+
+export const ROOM_NAME_TAKEN_EXPLANATION: ErrorExplanation = {
+  text: 'A room with that name already exists, so use a different name or take photos in the existing room.',
+  retryable: false,
+};
+
+/** Same rule as the backend: trim, collapse inner whitespace, compare ignoring case. */
+export function normalizeRoomName(name: string): string {
+  return name.split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+}
+
+/** True when another room (not `exceptRoomId`) already has this name, so POST/PATCH would 400. */
+export function isRoomNameTaken(
+  rooms: ReadonlyArray<{ room_id: string; name: string }> | null,
+  name: string,
+  exceptRoomId?: string,
+): boolean {
+  const wanted = normalizeRoomName(name);
+  return (rooms ?? []).some((r) => r.room_id !== exceptRoomId && normalizeRoomName(r.name) === wanted);
+}
+
 /** Map an API or unexpected error to one plain sentence and whether retrying can help. */
 export function explainError(e: unknown): ErrorExplanation {
   const code = readApiErrorCode(e);
+  if (code === 'INVALID_INPUT') {
+    const message = (e as { message?: unknown }).message;
+    if (typeof message === 'string' && ROOM_NAME_TAKEN.test(message)) return ROOM_NAME_TAKEN_EXPLANATION;
+  }
   if (code !== null && Object.prototype.hasOwnProperty.call(ERROR_EXPLANATIONS, code)) {
     return ERROR_EXPLANATIONS[code as AppErrorCode];
   }

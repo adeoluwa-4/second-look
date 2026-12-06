@@ -13,7 +13,7 @@ import { deleteCached, purgeCache } from '../camera/frameCache';
 import { MAX_REFERENCE_BATCH, uploadThenDiscard, uuidV4 } from '../camera/uploadPolicy';
 import { formatPhotoCount } from '../voice/announce';
 import { announceChange } from '../voice/announceNative';
-import { formatActionError, isNotFoundError } from './errorText';
+import { formatActionError, isNotFoundError, isRoomNameTaken, ROOM_NAME_TAKEN_EXPLANATION } from './errorText';
 import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
 import { colors } from '../theme';
 
@@ -114,12 +114,16 @@ export default function SetupRoomsScreen() {
       <Button
         label="Add room"
         disabled={busy || trimmed.length === 0}
-        onPress={() =>
+        onPress={() => {
+          if (isRoomNameTaken(rooms, trimmed)) {
+            setMessage(`Could not add the room. ${ROOM_NAME_TAKEN_EXPLANATION.text}`);
+            return;
+          }
           void run('Could not add the room', async () => {
             await api.createRoom({ name: trimmed });
             setNewName('');
-          })
-        }
+          });
+        }}
       />
 
       {message && (
@@ -150,12 +154,16 @@ export default function SetupRoomsScreen() {
               <Button
                 label="Save name"
                 disabled={busy || renaming.name.trim().length === 0}
-                onPress={() =>
+                onPress={() => {
+                  if (isRoomNameTaken(rooms, renaming.name, room.room_id)) {
+                    setMessage(`Could not rename the room. ${ROOM_NAME_TAKEN_EXPLANATION.text}`);
+                    return;
+                  }
                   void run('Could not rename the room', async () => {
                     await api.renameRoom(room.room_id, { name: renaming.name.trim() });
                     setRenaming(null);
-                  })
-                }
+                  });
+                }}
               />
               <Button label="Cancel" onPress={() => setRenaming(null)} />
             </>
