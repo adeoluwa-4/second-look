@@ -214,6 +214,28 @@ def test_worker_class_scales_to_zero_on_a_gpu() -> None:
     assert _constant(tree, "CALL_TIMEOUT_S") >= load_settings().vision_call_timeout_s
 
 
+def test_image_ships_the_infra_package() -> None:
+    # The module imports infra.images at load time, so the container needs the package.
+    # Without it the first deploy crash-looped with "No module named 'infra'" (#58).
+    tree = _scaffold_tree()
+    image_steps = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr.startswith("add_local_")
+    ]
+    infra = [
+        node
+        for node in image_steps
+        if node.func.attr == "add_local_python_source"
+        and [ast.literal_eval(arg) for arg in node.args] == ["infra"]
+    ]
+    assert infra, "infra/modal_vision.py must add_local_python_source('infra')"
+    # Local files are the last image steps; the infra package comes after the local dirs.
+    assert max(n.lineno for n in image_steps) == infra[0].lineno
+
+
 def test_worker_methods_use_the_contract_signatures() -> None:
     methods = {
         n.name: [a.arg for a in n.args.args]

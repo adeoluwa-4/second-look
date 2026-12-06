@@ -8,7 +8,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
+Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109)
 
 ---
 
@@ -19,8 +19,8 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
-| M2 Independent development | 20 | 13 | 4 | 0 | — |
-| M3 Component integration | 6 | 0 | 1 | 0 | C3, C4 not reached |
+| M2 Independent development | 20 | 13 | 5 | 0 | — |
+| M3 Component integration | 6 | 1 | 0 | 0 | C3 reached 2026-12-06; C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
 
@@ -30,14 +30,14 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | Vision | 11 | 7 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
 | Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
 | Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
-| Shared (ALL) | 8 | 2 | C3 typed recall E2E (M3-ALL-01) |
+| Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
 
 ### Checkpoint approvals
 | Checkpoint | Vision | Text | Integration | Date |
 |---|---|---|---|---|
 | C1 contracts v0.1 + architecture | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-05 (PR #6) |
 | C2 contracts v1.0 frozen | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-06 (PR #74, merged aa9cf25; sign-offs on #36) |
-| C3 typed recall E2E | — | ☐ | ☐ | |
+| C3 typed recall E2E | — | ☑ Ade | ☑ Chipo | 2026-12-06 (deployed run on `ceec632`, rules-parser fallback + real composer; Text sign-off on #109) |
 | C4 live walkthrough E2E | ☐ | ☐ | ☐ | |
 | C5 release baseline | ☐ | ☐ | ☐ | |
 
@@ -103,7 +103,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-VIS-02 | Room embedding + matcher (cosine, margin over next different room, smoothing, unknown) | VIS | P0 | C1 | COMPLETED | Tests on stored vectors: return visit matches; ambiguous → unknown | vision/secondlook_vision/rooms.py | #84 | Merged f715254 (#84); issue #56 closed. Issue #56. Stored-vector tests pass. Calibration in #60. |
 | M2-VIS-03 | Qwen3-VL description: prompt, guided JSON, normalization → FrameAnalysis | VIS | P0 | C2 | COMPLETED | Output validates; failure ≠ empty; unsupported room/location → null | vision/secondlook_vision/describe.py, normalize.py, prompts/ | #103 | Merged (#103); issue #57 closed |
 | M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | IN_REVIEW | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | #119 | Issue #58. Branch vision/modal-worker, stacked on #111 and #103. Reads references with the read-only role (#58, option A); needs Integration's role migration, the second-look-vision-db secret and a Postgres room store. Not yet run on a GPU. Blocked by B2 |
-| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | NOT_STARTED | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | | Photos stay local; Images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
+| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | IN_PROGRESS | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | #138 | Issue #59. Branch vision/proof-run. Scorer and labels format merged (#112). Labels for 20 photos and the Modal provider in (#138); real-model run pending. Photos stay local; images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
 | M2-VIS-06 | Decide O5: thresholds, reference counts, refresh limits, queue depth/expiry | VIS | P0 | M2-VIS-02 | COMPLETED | Values recorded in MASTER_SPEC | docs/design-v1/MASTER_SPEC.md | #87 | Merged 099b4f8 (#87); issue #60 closed. Issue #60. Starting settings in MASTER_SPEC §6.1, including M2-INT-03 queue policy. Phone, DINOv2, and cap calibration pending. |
 
 #### Text
@@ -119,7 +119,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | COMPLETED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | #83 | Merged c4f26d6 (#83); issue #63 closed. Issue #63. Branch integration/rooms-routes; in-memory store until the Postgres store; multipart field `images`; mock embeds once #75 merges |
+| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | COMPLETED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | #83 | Merged c4f26d6 (#83); issue #63 closed. Issue #63. Branch integration/rooms-routes; multipart field `images`; mock embeds once #75 merges. Postgres room store (vectors and `refs_version` in one transaction): #125, PR #129 |
 | M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | IN_REVIEW | Duplicate → `already_received`; closed session → 409; future time rejected | backend/secondlook_api/sessions.py, intake.py | #79 | Issue #64. Branch integration/intake (targets main; #78 merged); in-memory session store until M2-INT-04; screening stand-in until #73 |
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | COMPLETED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | #78 | Issue #65. Branch integration/queue, stacked on #76. In-flight cap 2 and worker deadline 60 s (Ade, #65). Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | IN_REVIEW | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/secondlook_api/store/, worker.py | #102 | Issue #66. Branch integration/write-path (base main since #79 merged); Postgres stores when DATABASE_URL is set; live test tests/db/test_write_path_live.py |
@@ -131,7 +131,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M3 — Component integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | IN_REVIEW | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 | Checkpoint C3. Issue #109. Branch integration/e2e-typed-recall, stacked on #95. 13 conversations in fixtures/e2e/typed_recall.json pass in-process (CI); deployed run (`smoke_deployed.py --script`) pending the #95 deploy |
+| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | COMPLETED | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 (085d02e) | Checkpoint C3. Issue #109. 13 conversations (19 steps) in fixtures/e2e/typed_recall.json pass in-process in CI. Deployed run 2026-12-06 ~08:25 UTC on main `ceec632`: PASS health + 13/13 PASS script (evidence on #109). Providers: `TEXT_PROVIDER=modal` with no text worker deployed, so the rules-parser fallback (#75) plus the real composer; the LLM parser path is not yet run E2E. Text signed off C3 on #109 (Ade, 2026-12-06), accepting this rules-parser run for C3; the deployed LLM-parser path stays a separate validation |
 | M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4 |
