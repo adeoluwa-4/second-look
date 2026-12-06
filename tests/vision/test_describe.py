@@ -235,14 +235,59 @@ def test_drop_log_carries_the_count_only(caplog):
     assert all(not r.args or r.args == (2,) for r in caplog.records)
 
 
-def test_every_entry_invalid_completes_with_no_sightings(caplog):
+@pytest.mark.parametrize("raw", ['{"sightings":[{}]}', '{"sightings":[{}, null, {"item": ""}]}'])
+def test_every_entry_malformed_is_a_failure(raw):
+    # Ali (#161): a wholly malformed list is not an empty scan (§11: failed is not empty).
+    result = analyze(Mock(complete_json=Mock(return_value=raw)))
+
+    assert result.status == "failed"
+    assert result.sightings == []
+    assert result.error == "invalid vision model output"
+
+
+def test_well_formed_entries_without_a_useful_location_still_complete_empty(caplog):
     with caplog.at_level(logging.INFO, logger="secondlook_vision.describe"):
-        result = analyze(response({}, None, {"item": ""}))
+        result = analyze(response({**GOOD, "location": "Kitchen"}, {**GOOD, "location": None}))
 
     assert result.status == "completed"
     assert result.error is None
     assert result.sightings == []
-    assert "dropped=3" in caplog.text
+    assert caplog.records == []
+
+
+def test_malformed_and_filtered_entries_complete_empty():
+    # One malformed entry plus one filtered by location: not every entry is malformed.
+    result = analyze(response({}, {**GOOD, "location": "Kitchen"}))
+
+    assert result.status == "completed"
+    assert result.sightings == []
+
+
+DOTTED_I = "\u0130"  # lowercases to two characters, so lowercasing can break a length cap
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"item": "mug", "detail": DOTTED_I * 80, "location": "on the desk"},
+        {"item": DOTTED_I * 40, "detail": None, "location": "on the desk"},
+    ],
+)
+def test_entry_that_breaks_a_cap_when_normalized_is_dropped(bad, caplog):
+    # Ali (#161): normalizing happens inside the per-entry guard, so this cannot escape.
+    with caplog.at_level(logging.INFO, logger="secondlook_vision.describe"):
+        result = analyze(response(bad, {**GOOD, "item": "keys"}))
+
+    assert result.status == "completed"
+    assert [s.item for s in result.sightings] == ["keys"]
+    assert "dropped=1" in caplog.text
+
+
+def test_only_entry_breaking_a_cap_when_normalized_is_a_failure():
+    result = analyze(response({"item": "mug", "detail": DOTTED_I * 80, "location": "on the desk"}))
+
+    assert result.status == "failed"
+    assert result.error == "invalid vision model output"
 
 
 def test_valid_frame_logs_nothing(caplog):

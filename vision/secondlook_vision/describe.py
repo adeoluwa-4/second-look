@@ -6,10 +6,9 @@ from importlib.resources import files
 from typing import Any, Protocol
 from uuid import UUID
 
-from pydantic import ValidationError
 from secondlook_shared.contracts import FrameAnalysis
 
-from .normalize import FrameDescription, parse_description
+from .normalize import FrameDescription, InvalidDescription, parse_description
 
 logger = logging.getLogger(__name__)
 
@@ -49,11 +48,10 @@ def describe_frame(
         error = "vision model request failed"
     else:
         try:
-            description, dropped = parse_description(raw)
-        except ValidationError:
+            sightings, dropped = parse_description(raw)
+        except InvalidDescription:
             error = "invalid vision model output"
         else:
-            sightings = description.to_sightings()
             if dropped:
                 # The count only: never the entry, which is model output about the image.
                 logger.warning("dropped invalid sighting entries: dropped=%d", dropped)

@@ -87,22 +87,30 @@ class _DescribedItem(ContractModel):
     location: str | None = Field(max_length=LOCATION_MAX_LENGTH)
 
 
+def _to_sighting(described: _DescribedItem) -> VisionSighting | None:
+    """The shared sighting, or None when the location is not a useful placement.
+
+    Raises ``ValidationError`` when normalizing breaks a contract cap (for example a
+    detail that grows past its limit when lowercased).
+    """
+    if not _is_useful_location(described.location):
+        return None
+    return VisionSighting(
+        item=_canonical_item(described.item),
+        detail=described.detail.lower() if described.detail else None,
+        location=described.location,
+        room_id=None,
+    )
+
+
 class FrameDescription(ContractModel):
-    """The model supplies visual evidence only."""
+    """The model supplies visual evidence only. Its JSON schema constrains Qwen's decoding."""
 
     sightings: list[_DescribedItem] = Field(max_length=MAX_SIGHTINGS)
 
-    def to_sightings(self) -> list[VisionSighting]:
-        return [
-            VisionSighting(
-                item=_canonical_item(sighting.item),
-                detail=sighting.detail.lower() if sighting.detail else None,
-                location=sighting.location,
-                room_id=None,
-            )
-            for sighting in self.sightings
-            if _is_useful_location(sighting.location)
-        ]
+
+class InvalidDescription(ValueError):
+    """The model's output is unusable, so the frame fails with "invalid vision model output"."""
 
 
 class _RawDescription(ContractModel):
@@ -111,18 +119,31 @@ class _RawDescription(ContractModel):
     sightings: list[Any] = Field(max_length=MAX_SIGHTINGS)
 
 
-def parse_description(raw: str) -> tuple[FrameDescription, int]:
-    """Parse Qwen's JSON, dropping entries that fail validation (#141).
+def parse_description(raw: str) -> tuple[list[VisionSighting], int]:
+    """Parse Qwen's JSON into shared sightings, dropping malformed entries (#141).
 
-    Returns the description built from the valid entries and the number dropped. Raises
-    ``ValidationError`` when the JSON itself is invalid, the top level is not exactly
-    ``{"sightings": [...]}``, or there are more than ``MAX_SIGHTINGS`` entries.
+    Each entry is validated and normalized on its own; one that fails either step is
+    dropped and counted. Entries without a useful location are filtered out, not counted.
+    Returns the sightings and the number dropped.
+
+    Raises ``InvalidDescription`` when the JSON is invalid, the top level is not exactly
+    ``{"sightings": [...]}``, there are more than ``MAX_SIGHTINGS`` entries, or the list is
+    non-empty and every entry is malformed (§11: failed is not empty).
     """
-    envelope = _RawDescription.model_validate_json(raw)
-    kept: list[_DescribedItem] = []
+    try:
+        envelope = _RawDescription.model_validate_json(raw)
+    except ValidationError:
+        raise InvalidDescription from None
+    sightings: list[VisionSighting] = []
+    dropped = 0
     for entry in envelope.sightings:
         try:
-            kept.append(_DescribedItem.model_validate(entry))
+            sighting = _to_sighting(_DescribedItem.model_validate(entry))
         except ValidationError:
-            pass
-    return FrameDescription(sightings=kept), len(envelope.sightings) - len(kept)
+            dropped += 1
+            continue
+        if sighting is not None:
+            sightings.append(sighting)
+    if envelope.sightings and dropped == len(envelope.sightings):
+        raise InvalidDescription
+    return sightings, dropped
