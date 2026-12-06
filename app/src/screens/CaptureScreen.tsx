@@ -18,6 +18,7 @@ import {
   uuidV4,
 } from '../camera/uploadPolicy';
 import type { ScreenProps } from '../navigation';
+import { resetConversation } from '../voice/conversation';
 import { Body, Button, Screen } from './ui';
 
 /** What happened to each frame on the phone: a 202 intake status, or a phone-side outcome. */
@@ -126,6 +127,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
         return;
       }
       sessionRef.current = s.session_id;
+      resetConversation(); // a new capture session starts a new Ask conversation (§7.7)
       const loop = new CaptureLoop<PendingFrame>({
         intervalMs: CAPTURE_INTERVAL_MS,
         maxInFlight: MAX_IN_FLIGHT,
