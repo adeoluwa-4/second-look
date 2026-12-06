@@ -245,6 +245,32 @@ def test_clarify_then_yes_searches_the_pending_item(h: Harness) -> None:
     assert h.pending is None and h.search.calls == [("find_item", "keys", [])]
 
 
+def test_retry_of_yes_after_storage_failure_still_searches_the_pending_item(h: Harness) -> None:
+    """yosief2007 on #95: a failed lookup must keep the confirmation context."""
+    suggest_keys(h)
+    real = h.search.find_item
+    failures = [StorageUnavailable("OperationalError")]
+
+    def flaky(*args):
+        if failures:
+            raise failures.pop()
+        return real(*args)
+
+    h.search.find_item = flaky
+    first = h.ask("yes")
+    assert first["outcome"] == "storage_unavailable" and h.pending == "keys"
+    retry = h.ask("yes")
+    assert retry["outcome"] == "answered" and retry["item"] == "keys"
+    assert h.pending is None
+
+
+def test_named_item_failure_keeps_the_pending_item_until_a_search_succeeds(h: Harness) -> None:
+    suggest_keys(h)
+    h.search.find_item = lambda *a: (_ for _ in ()).throw(StorageUnavailable("x"))
+    assert h.ask("No, the wallet")["outcome"] == "storage_unavailable"
+    assert h.pending == "keys"
+
+
 def test_new_item_request_clears_the_pending_item(h: Harness) -> None:
     suggest_keys(h)
     h.ask("Where's the remote?")

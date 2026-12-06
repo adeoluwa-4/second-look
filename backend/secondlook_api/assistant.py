@@ -96,25 +96,31 @@ def decide(
     search: SearchPort,
     conversations: ConversationStore,
 ) -> Decision:
-    """Apply the §7.7 rules (module docstring) and update the conversation state."""
+    """Apply the §7.7 rules (module docstring) and update the conversation state.
+
+    The pending item is cleared only **after** the search it leads to has succeeded.
+    If storage fails mid-way, the suggestion survives, so the phone's retry of the
+    same "yes" still searches the confirmed item (yosief2007 on #95).
+    """
     pending = conversations.get_pending(conversation_id)
 
     def clear() -> None:
         if pending is not None:
             conversations.set_pending(conversation_id, None)
 
+    def then_clear(result: SearchResult) -> Decision:
+        clear()
+        return _from_search(result)
+
     if parsed.intent == "identify_person":
         clear()
         return Decision("unsupported")
     if parsed.intent == "reject_match":
-        clear()
-        return _from_search(search.reject_match(conversation_id))
+        return then_clear(search.reject_match(conversation_id))
     if parsed.item:
-        clear()
-        return _from_search(search.find_item(conversation_id, parsed.item, parsed.attributes))
+        return then_clear(search.find_item(conversation_id, parsed.item, parsed.attributes))
     if parsed.reply == "yes" and pending is not None:
-        clear()
-        return _from_search(search.find_item(conversation_id, pending, []))
+        return then_clear(search.find_item(conversation_id, pending, []))
     if parsed.reply is not None:
         clear()
         return ASK
