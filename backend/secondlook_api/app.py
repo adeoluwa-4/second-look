@@ -29,6 +29,7 @@ from .sessions import router as sessions_router
 from .store.db import Database
 from .store.frames import PgSessionStore
 from .store.pg import Pg
+from .store.rooms import DINOV2_MODEL, PgRoomStore
 from .store.writes import MemoryWriteStore, PgWriteStore
 from .worker import worker_lifespan
 
@@ -76,21 +77,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=worker_lifespan,
     )
     app.state.settings = settings
-    # Rooms (M2-INT-01): in memory until the Postgres room store lands. The vision mock
-    # maps its fixture rooms onto these (#51); refs_version goes to every frame (§7.4).
-    app.state.room_store = rooms.MemoryRoomStore()
-    app.state.vision = get_vision_provider(settings, room_ids=app.state.room_store.room_ids)
-    app.state.refs_version = lambda: app.state.room_store.refs_version
-    # Capture state and write path (M2-INT-02..04). Postgres when DATABASE_URL is set,
-    # else in memory (local runs and tests).
+    # Rooms (M2-INT-01, #125), capture state and write path (M2-INT-02..04): Postgres
+    # when DATABASE_URL is set, on one shared connection; else in memory (local runs and
+    # tests). The vision mock maps its fixture rooms onto these rooms (#51);
+    # refs_version goes to every frame (§7.4).
     if settings.database_url is not None:
         pg = Pg(settings.database_url)
+        embed_model = "mock" if settings.vision_provider == "mock" else DINOV2_MODEL
+        app.state.room_store = PgRoomStore(pg, embed_model)
         app.state.session_store = PgSessionStore(pg)
         app.state.write_store = PgWriteStore(pg)
     else:
+        app.state.room_store = rooms.MemoryRoomStore()
         memory = MemorySessionStore()
         app.state.session_store = memory
-        app.state.write_store = MemoryWriteStore(memory)
+        app.state.write_store = MemoryWriteStore(memory, room_ids=app.state.room_store.room_ids)
+    app.state.vision = get_vision_provider(settings, room_ids=app.state.room_store.room_ids)
+    app.state.refs_version = lambda: app.state.room_store.refs_version
     app.state.frame_queue = FrameQueue.from_settings(settings)
     app.state.screening = SessionScreening(*default_screening())
     # /assistant/query (M2-INT-06): text provider and database stores; it reads the

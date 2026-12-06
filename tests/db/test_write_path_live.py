@@ -95,3 +95,24 @@ def test_cases_2_to_5_and_9(stores) -> None:
     assert writes.fail_stale(datetime.now(UTC) - timedelta(hours=1)) == 0
     assert writes.fail_stale(datetime.now(UTC) + timedelta(seconds=1)) == 1
     assert sessions.get_frame(e.frame_id).status == "failed"
+
+
+def test_room_deleted_during_analysis_keeps_the_frame(stores) -> None:
+    """Yosief on #129: a result naming a room deleted after analysis started still
+    completes; that sighting's room is unset and other sightings are kept."""
+    pg, sessions, writes, sid, room = stores
+    f = frame(sessions, sid, 0)
+    with pg.connection() as c:
+        c.execute("DELETE FROM rooms WHERE room_id = %(r)s", {"r": room})
+    keys = VisionSighting(item="keys", room_id=room, room_tentative=True, location="on the couch")
+    wallet = VisionSighting(item="wallet", room_id=None, location="by the door")
+    assert writes.record_analysis(done(f, keys, wallet), 5)
+    with pg.connection() as c:
+        got = c.execute(
+            "SELECT item, room_id, room_tentative FROM sightings ORDER BY item"
+        ).fetchall()
+        status = c.execute(
+            "SELECT status::text FROM frames WHERE frame_id = %(f)s", {"f": f.frame_id}
+        ).fetchone()[0]
+    assert got == [("keys", None, False), ("wallet", None, False)]
+    assert status == "completed"
