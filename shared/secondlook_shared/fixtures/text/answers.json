@@ -20,6 +20,24 @@
       "expected": "I last saw the brown leather wallet on the couch in the living room at 3:10 PM."
     },
     {
+      "id": "room-name-as-typed",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "wallet",
+        "detail": "brown leather",
+        "room_name": "Living room",
+        "room_tentative": false,
+        "location": "on the nightstand",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the brown leather wallet on the nightstand in the Living room at 3:10 PM."
+    },
+    {
       "id": "with-detail",
       "view": {
         "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
@@ -421,6 +439,27 @@
       "still_processing": true,
       "expected": "I haven't seen the wallet yet. I'm still processing some recent views.",
       "item": "wallet"
+    },
+    {
+      "id": "exhausted",
+      "view": null,
+      "outcome": "no_match",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "exhausted": true,
+      "expected": "I don't have another match.",
+      "item": "remote"
+    },
+    {
+      "id": "exhausted-processing",
+      "view": null,
+      "outcome": "no_match",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": true,
+      "exhausted": true,
+      "expected": "I don't have another match. I'm still processing some recent views."
     },
     {
       "id": "no-match-no-item",
