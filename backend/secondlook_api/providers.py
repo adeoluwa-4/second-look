@@ -9,7 +9,8 @@ Both sides are stand-ins for now and raise ``NotImplementedError`` naming the
 task that replaces them:
 
 - mock: the package mocks (``secondlook_vision.mock`` M1-VIS-01 #34,
-  ``secondlook_text.mock`` M1-TXT-01 #35) replace the ``_Mock*StandIn`` classes;
+  ``secondlook_text.mock`` M1-TXT-01 #35) replace the vision and text stand-ins; STT
+  stays a stand-in while server speech is deferred (ADR-0004);
 - modal: the Modal clients call the deployed workers (M2-VIS-04, M2-TXT-02,
   M2-TXT-04). These stubs never import ``modal`` and never spend credits.
 """
@@ -93,10 +94,10 @@ class _MockTextStandIn:
 
 
 class _MockSttStandIn:
-    """STAND-IN until ``secondlook_text.mock`` lands (M1-TXT-01, #35)."""
+    """STAND-IN: server speech is deferred (ADR-0004, M2-TXT-04), so no STT mock is planned."""
 
     def transcribe(self, audio, mime):
-        raise NotImplementedError("STT mock not implemented yet: M1-TXT-01 (#35)")
+        raise NotImplementedError("server speech is deferred: ADR-0004, M2-TXT-04")
 
 
 # --- Modal clients (stubs; no Modal calls, no credits) ------------------------
