@@ -127,6 +127,8 @@ def test_placement_naming_a_room_is_kept():
         ("coffee mug", "mug"),
         ("billfold", "wallet"),
         ("book", "book"),
+        ("controller", "controller"),
+        ("cup", "cup"),
     ],
 )
 def test_demo_item_names_are_pinned(raw_item, item):

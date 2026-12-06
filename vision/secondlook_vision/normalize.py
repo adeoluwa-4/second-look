@@ -22,7 +22,6 @@ ITEM_ALIASES = {
     "house keys": "keys",
     "tv remote": "remote",
     "remote control": "remote",
-    "controller": "remote",
     "clicker": "remote",
     "cell phone": "phone",
     "cellphone": "phone",
@@ -33,7 +32,6 @@ ITEM_ALIASES = {
     "spectacles": "glasses",
     "reading glasses": "glasses",
     "coffee mug": "mug",
-    "cup": "mug",
     "billfold": "wallet",
 }
 
