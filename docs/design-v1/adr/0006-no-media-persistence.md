@@ -29,4 +29,4 @@ Images are not stored by Second Look (no DB, logs or disk). Modal may retain fun
 ## History
 - **2026-12-05:** accepted.
 - **2026-12-06 (#42, from the #38 terms check):** corrected the retention fact. The decision is unchanged: Second Look stores no images or audio. Modal keeps function inputs for up to 7 days, so "never stored" holds for our code only, not for Modal.
-- **2026-12-06 (#145):** checked Modal's docs: `@modal.asgi_app` is a Web Function, so upload request bodies are also kept up to 7 days, besides the `.spawn()` worker inputs. Decision unchanged; the zero-retention follow-up is in MASTER_SPEC §10.
+- **2026-12-06 (#145):** checked Modal's docs: `@modal.asgi_app` is a Web Function, so upload request bodies may also be retained for up to 7 days (Modal's docs do not say outright that the HTTP body is the Web Function's input; we assume it is), besides each `.spawn()` worker input, including retries. Decision unchanged; the zero-retention follow-up is in MASTER_SPEC §10.
