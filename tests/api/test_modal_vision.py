@@ -291,6 +291,12 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr("secondlook_vision.rooms.DinoV2Embedder", FakeEmbedder)
     monkeypatch.setattr("secondlook_vision.qwen_client.QwenClient", FakeQwen)
+    # load() sets up container logging (#172); record the call instead of changing the
+    # test session's logging.
+    logging_setups: list[tuple] = []
+    monkeypatch.setattr(
+        "secondlook_vision.logs.configure_logging", lambda *a: logging_setups.append(a)
+    )
     refs = types.SimpleNamespace(version=4)
     monkeypatch.setattr(
         "secondlook_vision.references.PostgresReferenceSource",
@@ -303,6 +309,7 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
     worker = getattr(module, module.CLASS_NAME)()
     worker.load()
     worker.fake_refs = refs
+    worker.logging_setups = logging_setups
     return worker
 
 
@@ -316,6 +323,10 @@ def test_stub_returns_a_contract_valid_analysis(scaffold, image) -> None:
         NOW,
         4,
     )
+
+
+def test_load_sets_up_container_logging_once(scaffold) -> None:
+    assert scaffold.logging_setups == [()]
 
 
 def test_stub_never_rolls_back_refs_version(scaffold) -> None:
@@ -367,23 +378,24 @@ def test_a_retry_loop_that_checks_is_retriable_stays_inside_the_deadline() -> No
     # Scaled by 1/100 like Ade's reproduction: call timeout 0.5 s, worker deadline 0.6 s,
     # two attempts as in #102's worker. The never-answering worker is spawned once, and
     # the client returns (and cancels) before the deadline, so no call outlives its slot.
-    import time
-
+    # Fake clock (Ali on #159): ``get`` advances it by the timeout instead of sleeping,
+    # while the real client still translates the Modal timeout and cancels once.
+    clock = [0.0]
     spawned: list[float] = []
     cancelled: list[float] = []
-    start = time.monotonic()
+    errors: list[BaseException] = []
 
     class Hanging:
         def spawn(self, *args):
-            spawned.append(time.monotonic() - start)
+            spawned.append(clock[0])
             return self
 
         def get(self, timeout):
-            time.sleep(timeout)
+            clock[0] += timeout
             raise ModalTimeoutError("slow")
 
         def cancel(self):
-            cancelled.append(time.monotonic() - start)
+            cancelled.append(clock[0])
 
     client = providers.ModalVisionClient(
         timeout_s=0.5, worker=types.SimpleNamespace(analyze_frame=Hanging())
@@ -392,9 +404,11 @@ def test_a_retry_loop_that_checks_is_retriable_stays_inside_the_deadline() -> No
         try:
             client.analyze_frame(b"img", uuid4(), uuid4(), NOW, 1)
         except Exception as exc:  # noqa: BLE001 - the retry loop sees any worker error
+            errors.append(exc)
             if not providers.is_retriable(exc):
                 break
-    assert len(spawned) == 1 and len(cancelled) == 1
+    assert [type(e) for e in errors] == [providers.VisionCallTimeout]
+    assert spawned == [0.0] and cancelled == [0.5]
     assert cancelled[0] < 0.6
 
 
@@ -414,24 +428,24 @@ def test_retry_fits_only_with_a_full_call_and_cancel_left() -> None:
 
 def _retry_loop(fail_after_s: float, call_timeout_s: float, deadline_s: float, margin_s: float):
     """Two attempts as in #102's handler, gated by may_retry. Each call fails with a
-    non-timeout RuntimeError after ``fail_after_s``. Returns spawn and cancel times."""
-    import time
-
+    non-timeout RuntimeError after ``fail_after_s`` on a **fake clock**: ``get`` advances
+    the clock instead of sleeping, so the result never depends on machine load (the
+    wall-clock version flaked on a loaded runner). Returns spawn and cancel times."""
+    clock = [0.0]
     spawned: list[float] = []
     cancelled: list[float] = []
-    start = time.monotonic()
 
     class Failing:
         def spawn(self, *args):
-            spawned.append(time.monotonic() - start)
+            spawned.append(clock[0])
             return self
 
         def get(self, timeout):
-            time.sleep(min(fail_after_s, timeout))
+            clock[0] += min(fail_after_s, timeout)
             raise RuntimeError("container crashed")
 
         def cancel(self):
-            cancelled.append(time.monotonic() - start)
+            cancelled.append(clock[0])
 
     client = providers.ModalVisionClient(
         timeout_s=call_timeout_s, worker=types.SimpleNamespace(analyze_frame=Failing())
@@ -440,8 +454,7 @@ def _retry_loop(fail_after_s: float, call_timeout_s: float, deadline_s: float, m
         try:
             client.analyze_frame(b"img", uuid4(), uuid4(), NOW, 1)
         except Exception as exc:  # noqa: BLE001 - the retry loop sees any worker error
-            elapsed = time.monotonic() - start
-            if not providers.may_retry(exc, elapsed, deadline_s, call_timeout_s, margin_s):
+            if not providers.may_retry(exc, clock[0], deadline_s, call_timeout_s, margin_s):
                 break
     return spawned, cancelled
 
@@ -450,11 +463,20 @@ def test_late_non_timeout_failure_does_not_start_a_retry() -> None:
     # Yosief's scenario, scaled: attempt 1 raises RuntimeError at 0.19 s, deadline 0.24 s.
     # No second call starts, so nothing outlives the queue slot.
     spawned, cancelled = _retry_loop(0.19, call_timeout_s=0.2, deadline_s=0.24, margin_s=0.02)
-    assert len(spawned) == 1 and len(cancelled) == 1
-    assert cancelled[0] < 0.24
+    assert spawned == [0.0] and cancelled == [0.19]
 
 
 def test_early_failure_still_gets_its_retry_inside_the_deadline() -> None:
-    spawned, cancelled = _retry_loop(0.0, call_timeout_s=0.1, deadline_s=0.5, margin_s=0.05)
-    assert len(spawned) == 2 and len(cancelled) == 2
+    # Attempt 1 fails at 0.01 s: 0.49 s left covers 0.1 s + 0.05 s, so one retry starts,
+    # and it is cancelled at 0.02 s, well inside the 0.5 s deadline.
+    spawned, cancelled = _retry_loop(0.01, call_timeout_s=0.1, deadline_s=0.5, margin_s=0.05)
+    assert spawned == [0.0, 0.01] and cancelled == [0.01, 0.02]
     assert cancelled[-1] < 0.5
+
+
+def test_retry_boundary_on_the_fake_clock() -> None:
+    # Binary-exact values: exactly call + margin left (0.75 s) retries; any less does not.
+    spawned, _ = _retry_loop(0.25, call_timeout_s=0.5, deadline_s=1.0, margin_s=0.25)
+    assert len(spawned) == 2
+    spawned, _ = _retry_loop(0.375, call_timeout_s=0.5, deadline_s=1.0, margin_s=0.25)
+    assert len(spawned) == 1

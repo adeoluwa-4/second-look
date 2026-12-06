@@ -84,7 +84,12 @@ export interface HttpClientOptions {
 export class HttpApiClient implements ApiClient {
   readonly mode = 'real' as const;
 
-  constructor(private readonly opts: HttpClientOptions) {}
+  // A plain field, not a parameter property: node --experimental-strip-types (npm test) cannot run those.
+  private readonly opts: HttpClientOptions;
+
+  constructor(opts: HttpClientOptions) {
+    this.opts = opts;
+  }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const controller = new AbortController();
@@ -116,7 +121,9 @@ export class HttpApiClient implements ApiClient {
       if (controller.signal.aborted) {
         throw new ApiError('TIMEOUT', `No response after ${this.opts.timeoutMs / 1000} s`);
       }
-      throw new ApiError('NETWORK', `Cannot reach the backend: ${(e as Error).message}`);
+      // fetch may reject with a non-Error; reading .message off undefined would escape as a TypeError.
+      const reason = e instanceof Error ? e.message : typeof e === 'string' ? e : 'request failed';
+      throw new ApiError('NETWORK', `Cannot reach the backend: ${reason}`);
     } finally {
       clearTimeout(timer);
     }
