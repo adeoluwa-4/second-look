@@ -1,0 +1,166 @@
+"""scripts/demo_check.py (M5-INT-02 prep, #120), offline: a fake transport stands in for
+HTTP; no real URL, no Modal call, no deploy."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("demo_check", ROOT / "scripts/demo_check.py")
+dc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(dc)
+
+BASE = "https://example.invalid"
+TOKEN = "tok-SECRET-456"
+VERSION = dc._load_smoke().expected_contract_version()
+HEALTH = {"status": "ok", "contract_version": VERSION, "db": "configured"}
+WHO = {
+    "outcome": "unsupported",
+    "answer": "Sorry, I can't recognize people yet.",
+    "sources": [],
+    "conversation_id": "c1",
+    "has_more_matches": False,
+    "still_processing": False,
+}
+
+
+class FakeTransport:
+    def __init__(self, routes) -> None:
+        self.routes = routes
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, method, url, headers, body):
+        self.calls.append((method, url.removeprefix(BASE)))
+        status, payload = self.routes.get((method, url.removeprefix(BASE)), (404, {}))
+        if isinstance(payload, Exception):
+            raise payload
+        return status, json.dumps(payload).encode()
+
+
+@pytest.fixture
+def token_file(tmp_path: Path) -> Path:
+    p = tmp_path / ".env.demo"
+    p.write_text(f"DEMO_TOKEN={TOKEN}\n", encoding="utf-8")
+    return p
+
+
+@pytest.fixture
+def script(tmp_path: Path) -> Path:
+    p = tmp_path / "s.json"
+    step = {"say": "Who is this?", "outcome": "unsupported", "answer": WHO["answer"]}
+    p.write_text(json.dumps({"conversations": [{"id": "who", "steps": [step]}]}), "utf-8")
+    return p
+
+
+def _run(token_file, script, fake, *extra) -> int:
+    argv = ["--url", BASE, "--token-file", str(token_file), "--script", str(script), *extra]
+    return dc.main(argv, send=fake)
+
+
+def test_all_steps_pass_and_warn_about_cold_containers(token_file, script, capsys) -> None:
+    fake = FakeTransport(
+        {
+            ("GET", "/api/v1/health"): (200, HEALTH),
+            ("POST", "/api/v1/assistant/query"): (200, WHO),
+        }
+    )
+    assert _run(token_file, script, fake) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"PASS health: status ok, contract_version {VERSION}")
+    assert "PASS script who: 1 step(s)" in out
+    # The repo's backend scales to zero today: a warning, never a failure.
+    assert "WARN warm backend: infra/modal_app.py sets min_containers=0" in out
+    assert "WARN warm vision worker" in out
+    assert "NOTE spend: check the Modal workspace spend limit" in out
+    assert "PASS demo check with" in out
+    assert TOKEN not in out
+
+
+def test_only_get_and_query_requests_are_sent(token_file, script) -> None:
+    fake = FakeTransport(
+        {
+            ("GET", "/api/v1/health"): (200, HEALTH),
+            ("POST", "/api/v1/assistant/query"): (200, WHO),
+        }
+    )
+    _run(token_file, script, fake)
+    assert {c for c in fake.calls} <= {
+        ("GET", "/api/v1/health"),
+        ("POST", "/api/v1/assistant/query"),
+    }
+
+
+def test_no_script_sends_only_the_health_check(token_file, script, capsys) -> None:
+    fake = FakeTransport({("GET", "/api/v1/health"): (200, HEALTH)})
+    assert _run(token_file, script, fake, "--no-script") == 0
+    assert fake.calls == [("GET", "/api/v1/health")]
+    assert "SKIP script: --no-script" in capsys.readouterr().out
+
+
+def test_health_failure_fails_the_check(token_file, script, capsys) -> None:
+    fake = FakeTransport({("GET", "/api/v1/health"): (503, {"status": "down"})})
+    assert _run(token_file, script, fake, "--no-script") == 1
+    out = capsys.readouterr().out
+    assert "FAIL health: HTTP 503" in out and out.rstrip().endswith("FAIL demo check")
+
+
+def test_network_error_names_only_the_exception(token_file, script, capsys) -> None:
+    fake = FakeTransport({("GET", "/api/v1/health"): (0, ConnectionRefusedError("x"))})
+    assert _run(token_file, script, fake, "--no-script") == 1
+    assert "FAIL health: ConnectionRefusedError" in capsys.readouterr().out
+
+
+def test_script_failure_fails_the_check(token_file, script, capsys) -> None:
+    wrong = {**WHO, "outcome": "answered"}
+    fake = FakeTransport(
+        {
+            ("GET", "/api/v1/health"): (200, HEALTH),
+            ("POST", "/api/v1/assistant/query"): (200, wrong),
+        }
+    )
+    assert _run(token_file, script, fake) == 1
+    assert "FAIL script who" in capsys.readouterr().out
+
+
+def test_bad_url_is_refused_before_any_request(token_file) -> None:
+    fake = FakeTransport({})
+    with pytest.raises(SystemExit):
+        dc.main(["--url", "http://example.invalid", "--token-file", str(token_file)], send=fake)
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("@app.cls(gpu='L4', min_containers=0)\nclass A: ...\n", [0]),
+        ("N = 1\n@app.cls(min_containers=N)\nclass A: ...\n", [1]),
+        ("@app.function(min_containers=f())\ndef a(): ...\n", [None]),
+        ("@app.function(gpu='L4')\ndef a(): ...\n", []),
+    ],
+)
+def test_min_containers_is_read_without_importing(tmp_path, source, expected) -> None:
+    p = tmp_path / "m.py"
+    p.write_text("import modal\n" + source, encoding="utf-8")  # never imported
+    assert dc.min_containers(p) == expected
+
+
+def test_warm_lines(tmp_path) -> None:
+    def file(text: str) -> Path:
+        p = tmp_path / f"f{len(list(tmp_path.iterdir()))}.py"
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    lines = dc.warm_lines(
+        [
+            ("warm one", file("app.cls(min_containers=1)\n"), "x"),
+            ("cold one", file("app.cls(min_containers=0)\n"), "first frames fail"),
+            ("missing", tmp_path / "nope.py", "x"),
+            ("unset", file("app.cls(gpu='L4')\n"), "x"),
+        ]
+    )
+    assert lines[0].startswith("PASS warm warm one:") and "min_containers=1" in lines[0]
+    assert lines[1].startswith("WARN warm cold one:") and "first frames fail" in lines[1]
+    assert lines[2].startswith("WARN warm missing:") and "not found" in lines[2]
+    assert lines[3].startswith("WARN warm unset:") and "Modal default 0" in lines[3]
