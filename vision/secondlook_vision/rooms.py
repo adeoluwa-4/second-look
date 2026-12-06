@@ -44,8 +44,15 @@ class DinoV2Embedder:
 
 @dataclass(frozen=True)
 class RoomMatch:
+    """A room for the current view, if any.
+
+    ``tentative`` marks a clear view of a room that recent views have not yet agreed on;
+    the API words it as "probably in".
+    """
+
     room_id: UUID | None
     room_match_score: float | None
+    tentative: bool = False
 
 
 def _unit_vector(vector: Sequence[float]) -> tuple[float, ...]:
@@ -106,5 +113,8 @@ class RoomMatcher:
         clear_lead = len(scores) == 1 or cosine - scores[1][0] >= self._min_margin
         candidate = winner if cosine >= self._min_cosine and clear_lead else None
         self._recent.append(candidate)
-        room_id = candidate if self._recent.count(candidate) >= self._min_agreement else None
-        return RoomMatch(room_id, (cosine + 1) / 2)
+        score = (cosine + 1) / 2
+        if candidate is None:
+            return RoomMatch(None, score)
+        agreed = self._recent.count(candidate) >= self._min_agreement
+        return RoomMatch(candidate, score, tentative=not agreed)
