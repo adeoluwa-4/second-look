@@ -384,7 +384,8 @@ def test_parser_timeout_setting_reaches_parse_question(
     monkeypatch.setattr(text_parse, "parse_question", spy)
     h = Harness(parser_timeout_s=2.5)
     h.ask("Where are my keys?")
-    assert seen == {"known_items": KNOWN_ITEMS, "timeout_s": 2.5, "llm": None}
+    expected_llm = h.app.state.text if provider == "modal" else None
+    assert seen == {"known_items": KNOWN_ITEMS, "timeout_s": 2.5, "llm": expected_llm}
 
 
 def test_exhausted_answer_is_texts_sentence(h: Harness) -> None:
