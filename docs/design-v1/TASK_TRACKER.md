@@ -15,7 +15,7 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 12 | 9 | 1 | 0 | C1 reached 2026-12-05 |
+| M0 Architecture & setup | 12 | 10 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 10 | 0 | 1 | 0 | C2 not reached |
 | M2 Independent development | 20 | 0 | 0 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
@@ -26,7 +26,7 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 1 | M0-VIS-02 datasets and test photos (#7) |
-| Text | 11 | 2 | M0-TXT-03 voice doc input paths (#22) |
+| Text | 11 | 3 | M2-TXT-01 rules parser and M2-TXT-03 answer composer (unblocked) |
 | Integration | 29 | 4 | M1-INT-01 contracts package |
 | Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
@@ -77,7 +77,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | NOT_STARTED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #7 | Feeds M2-VIS-05 |
 | M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #19 | Decision part done at C1; voice guide submitted on text/doc-sync (#13); issue #12 tracks the remaining input decision |
 | M0-TXT-02 | Name the demo phone; choose the demo voice input | TXT | P0 | — | COMPLETED | Phone and input recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #21 | Issue #12. iPhone 16, iOS 26.2; Expo Go keyboard dictation and typing |
-| M0-TXT-03 | Update VOICE_AUDIO.md input paths to keyboard dictation | TXT | P1 | M0-TXT-02 | NOT_STARTED | VOICE_AUDIO.md matches MASTER_SPEC §6.2 / §9 | docs/VOICE_AUDIO.md | #22 | |
+| M0-TXT-03 | Update VOICE_AUDIO.md input paths to keyboard dictation | TXT | P1 | M0-TXT-02 | COMPLETED | VOICE_AUDIO.md matches MASTER_SPEC §6.2 / §9 | docs/VOICE_AUDIO.md | #26 | Issue #22 |
 
 ### M1 — Shared foundations
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
@@ -88,7 +88,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | NOT_STARTED | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | | |
 | M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | NOT_STARTED | App in Expo Go shows health status from the deployed backend | app/ | | |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | | O4 closed at C1 |
-| M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped |
+| M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | NOT_STARTED | CI fails on any contract drift; O4 decided | tests/contracts/ | | Checkpoint C2 |
 | M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | NOT_STARTED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py | | Blocker B2; long pole; run in parallel from now |
 | M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | IN_PROGRESS | Limits set and notification on; credits recorded; Modal terms checked | — | | Usage limit $35, spend limit $5, $29 credit left (2026-12-05); terms check remaining |
