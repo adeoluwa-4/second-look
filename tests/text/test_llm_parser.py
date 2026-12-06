@@ -32,7 +32,7 @@ class TableLlm:
         self.answers = {c["text"]: c["expected"] for c in cases}
         self.calls: list[tuple[str, dict, float]] = []
 
-    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float) -> str:
+    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float | None) -> str:
         self.calls.append((prompt, schema, timeout_s))
         return json.dumps(self.answers[_question(prompt)])
 
@@ -43,7 +43,7 @@ class FixedLlm:
     def __init__(self, raw: str) -> None:
         self.raw = raw
 
-    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float) -> str:
+    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float | None) -> str:
         return self.raw
 
 
@@ -59,13 +59,13 @@ class SlowLlm:
         self.seconds = seconds
         self.release = threading.Event()
 
-    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float) -> str:
+    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float | None) -> str:
         self.release.wait(self.seconds)
         return json.dumps({"intent": "unknown", "item": None, "attributes": [], "reply": None})
 
 
 class BrokenLlm:
-    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float) -> str:
+    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float | None) -> str:
         raise ConnectionError("worker down")
 
 
@@ -99,7 +99,14 @@ def test_prompt_carries_question_known_items_and_schema() -> None:
     assert 'KNOWN ITEMS: ["keys", "glasses"]' in prompt
     assert "$" not in prompt  # every placeholder was filled
     assert schema is parse.LLM_SCHEMA and "parser" not in schema["properties"]
-    assert timeout_s == parse.PARSER_TIMEOUT_S
+    assert timeout_s is None  # no limit of its own: the backend sets it (#50)
+
+
+def test_backend_timeout_is_passed_to_the_client() -> None:
+    llm = TableLlm(TABLE)
+    parsed = parse.parse_question("Where are my keys?", KNOWN, llm=llm, timeout_s=2.5)
+    assert parsed.parser == "llm"
+    assert llm.calls[0][2] == 2.5
 
 
 def test_dollar_sign_in_question_is_kept_verbatim() -> None:
