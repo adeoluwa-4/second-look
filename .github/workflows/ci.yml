@@ -12,6 +12,20 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: secondlook_ci
+          POSTGRES_PASSWORD: secondlook_ci
+          POSTGRES_DB: secondlook_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U secondlook_ci -d secondlook_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       VISION_PROVIDER: mock
       TEXT_PROVIDER: mock
@@ -36,6 +50,11 @@ jobs:
 
       - name: Test
         run: pytest -q -rs
+
+      - name: Database tests on disposable Postgres
+        env:
+          DATABASE_URL: postgresql://secondlook_ci:secondlook_ci@localhost:5432/secondlook_ci
+        run: pytest -q -rs -m db tests/db
 
   app:
     runs-on: ubuntu-latest
