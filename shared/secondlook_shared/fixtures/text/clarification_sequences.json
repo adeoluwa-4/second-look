@@ -1,0 +1,178 @@
+{
+  "description": "Two-turn clarification sequences (MASTER_SPEC §7.7). expected_parse is what the rules parser returns; backend_action and pending_after are what the backend must do (checked by the backend tests, not by the Text mock).",
+  "known_items": [
+    "keys",
+    "wallet",
+    "glasses",
+    "remote",
+    "mug",
+    "phone"
+  ],
+  "sequences": [
+    {
+      "id": "suggest-then-yes",
+      "steps": [
+        {
+          "text": "Where's the thing I open the door with?",
+          "expected_parse": {
+            "intent": "find_item",
+            "suggested_item": "keys"
+          },
+          "backend_action": {
+            "ask": "Do you mean the keys?"
+          },
+          "pending_after": "keys"
+        },
+        {
+          "text": "Yes",
+          "expected_parse": {
+            "intent": "unknown",
+            "reply": "yes"
+          },
+          "backend_action": {
+            "search": "keys"
+          },
+          "pending_after": null
+        }
+      ]
+    },
+    {
+      "id": "suggest-then-no",
+      "steps": [
+        {
+          "text": "Where's the thing I open the door with?",
+          "expected_parse": {
+            "intent": "find_item",
+            "suggested_item": "keys"
+          },
+          "backend_action": {
+            "ask": "Do you mean the keys?"
+          },
+          "pending_after": "keys"
+        },
+        {
+          "text": "No",
+          "expected_parse": {
+            "intent": "unknown",
+            "reply": "no"
+          },
+          "backend_action": {
+            "ask": "Which item are you looking for?"
+          },
+          "pending_after": null
+        }
+      ]
+    },
+    {
+      "id": "no-then-standalone-yes",
+      "steps": [
+        {
+          "text": "Where's the thing I open the door with?",
+          "expected_parse": {
+            "intent": "find_item",
+            "suggested_item": "keys"
+          },
+          "backend_action": {
+            "ask": "Do you mean the keys?"
+          },
+          "pending_after": "keys"
+        },
+        {
+          "text": "No",
+          "expected_parse": {
+            "intent": "unknown",
+            "reply": "no"
+          },
+          "backend_action": {
+            "ask": "Which item are you looking for?"
+          },
+          "pending_after": null
+        },
+        {
+          "text": "Yes",
+          "expected_parse": {
+            "intent": "unknown",
+            "reply": "yes"
+          },
+          "backend_action": {
+            "search": null
+          },
+          "pending_after": null
+        }
+      ],
+      "note": "a yes with nothing pending never searches the rejected item"
+    },
+    {
+      "id": "suggest-then-new-item",
+      "steps": [
+        {
+          "text": "Have you seen my specs?",
+          "expected_parse": {
+            "intent": "find_item",
+            "suggested_item": "glasses"
+          },
+          "backend_action": {
+            "ask": "Do you mean the glasses?"
+          },
+          "pending_after": "glasses"
+        },
+        {
+          "text": "No, the wallet",
+          "expected_parse": {
+            "intent": "find_item",
+            "item": "wallet",
+            "reply": "no"
+          },
+          "backend_action": {
+            "search": "wallet"
+          },
+          "pending_after": null
+        }
+      ]
+    },
+    {
+      "id": "unseen-description",
+      "steps": [
+        {
+          "text": "Where's the thing I open the door with?",
+          "expected_parse": {
+            "intent": "find_item"
+          },
+          "backend_action": {
+            "ask": "Which item are you looking for?"
+          },
+          "pending_after": null
+        }
+      ],
+      "known_items": [
+        "wallet"
+      ]
+    },
+    {
+      "id": "cant-find-it",
+      "steps": [
+        {
+          "text": "I can't find it.",
+          "expected_parse": {
+            "intent": "find_item"
+          },
+          "backend_action": {
+            "ask": "Which item are you looking for?"
+          },
+          "pending_after": null
+        },
+        {
+          "text": "My keys!",
+          "expected_parse": {
+            "intent": "find_item",
+            "item": "keys"
+          },
+          "backend_action": {
+            "search": "keys"
+          },
+          "pending_after": null
+        }
+      ]
+    }
+  ]
+}
