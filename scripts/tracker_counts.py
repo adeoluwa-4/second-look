@@ -7,14 +7,15 @@ hand makes almost every PR conflict, so this script owns their numeric columns:
     python scripts/tracker_counts.py --write   # rewrite the counts in place
 
 Rules (they match how the rows were counted by hand):
-- A task row is a table row in section 4 whose first cell is an ID like ``M2-VIS-01``.
+- A task row is a table row in section 4 (from ``## 4.`` to the next ``## `` heading) whose first cell is an ID like ``M2-VIS-01``.
 - Milestone = the ``Mn`` prefix; workstream = the middle code (VIS, TXT, INT, ALL).
 - "In progress / review" counts IN_PROGRESS and IN_REVIEW. DEFERRED rows still count as tasks.
 - Text columns (Checkpoint, Next task) are never changed.
 
 ``--write`` also resolves git conflict hunks that lie entirely inside the two progress tables:
-it keeps the current branch's side (the text columns) and recomputes the counts. A conflict
-anywhere else is left alone and the script exits 2.
+it keeps the first side of each hunk (the text columns) and recomputes the counts. In a
+``git merge`` that is your branch; in a rebase the sides swap, so check ``git diff`` after.
+A conflict anywhere else is left alone and the script exits 2.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ STATUSES = {"NOT_STARTED", "IN_PROGRESS", "IN_REVIEW", "BLOCKED", "COMPLETED", "
 WORKSTREAMS = {"Vision": "VIS", "Text": "TXT", "Integration": "INT", "Shared (ALL)": "ALL"}
 MILESTONE_HEADER = "### By milestone"
 WORKSTREAM_HEADER = "### By workstream"
+TASKS_HEADER = "## 4."
 CONFLICT_START, CONFLICT_MID, CONFLICT_END = "<<<<<<<", "=======", ">>>>>>>"
 
 
@@ -59,8 +61,12 @@ def count_tasks(lines: list[str]) -> tuple[Counter, Counter]:
     """Return (per-milestone, per-workstream) counters keyed by (group, bucket)."""
     by_ms: Counter = Counter()
     by_ws: Counter = Counter()
+    in_tasks = found = False
     for line in lines:
-        if not line.startswith("|"):
+        if line.startswith("## "):
+            in_tasks = line.startswith(TASKS_HEADER)
+            found = found or in_tasks
+        if not in_tasks or not line.startswith("|"):
             continue
         cells = _cells(line)
         m = TASK_ID.match(cells[0])
@@ -77,6 +83,8 @@ def count_tasks(lines: list[str]) -> tuple[Counter, Counter]:
             counter[(key, "tasks")] += 1
             if bucket:
                 counter[(key, bucket)] += 1
+    if not found:
+        raise TrackerError(f"missing a {TASKS_HEADER!r} heading")
     return by_ms, by_ws
 
 

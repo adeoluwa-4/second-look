@@ -30,6 +30,11 @@ HEAD = """# Tracker
 | Checkpoint | Vision |
 |---|---|
 
+## 3. Upcoming dependencies
+| When this completes | It unblocks |
+|---|---|
+| M0-VIS-09 | not a task row, outside section 4 |
+
 ## 4. Tasks
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance |
 |---|---|---|---|---|---|---|
@@ -94,3 +99,8 @@ def test_conflict_outside_progress_tables_is_refused() -> None:
 def test_unknown_status_is_an_error() -> None:
     with pytest.raises(tc.TrackerError, match="unknown status"):
         tc.recompute(_tracker().replace("BLOCKED", "STUCK"))
+
+
+def test_missing_tasks_section_is_an_error() -> None:
+    with pytest.raises(tc.TrackerError, match="heading"):
+        tc.recompute(_tracker().replace("## 4. Tasks", "## Tasks"))

@@ -5,6 +5,12 @@ import logging
 from uuid import UUID
 
 import pytest
+
+# The backend needs the api extra (fastapi, and httpx for the test client). Skip, don't
+# fail collection, on a `.[dev]`-only install; CI installs `.[dev,api,vision]`.
+pytest.importorskip("fastapi")
+pytest.importorskip("starlette.testclient")
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
