@@ -52,6 +52,11 @@ class WriteStore(Protocol):
     def record_analysis(self, analysis: FrameAnalysis, processing_ms: int) -> bool: ...
     def record_failure(self, frame_id: UUID, error: str, processing_ms: int | None) -> bool: ...
     def fail_stale(self, received_before: datetime) -> int: ...
+    def prune_frames(self, ended_before: datetime) -> int: ...
+
+
+# Statuses a frame never leaves; only these rows may be pruned (§7.6.7).
+PRUNABLE_EXCLUDED: frozenset[str] = WRITABLE
 
 
 # --- In memory -----------------------------------------------------------------
@@ -189,6 +194,29 @@ class MemoryWriteStore:
                 self.sessions.set_frame_status(f.frame_id, "failed")
             return len(stale)
 
+    def prune_frames(self, ended_before: datetime) -> int:
+        """Retention (§7.6.7): delete terminal frames of sessions that ended before
+        ``ended_before`` and that no sighting references (``frame_id`` or
+        ``last_frame_id``). Returns how many rows went."""
+        with self._lock:
+            referenced = {s.frame_id for s in self.sightings.values()}
+            referenced |= {s.last_frame_id for s in self.sightings.values()}
+            gone = set()
+            for f in self.sessions.all_frames():
+                session = self.sessions.get_session(f.session_id)
+                if (
+                    f.status not in PRUNABLE_EXCLUDED
+                    and f.frame_id not in referenced
+                    and session is not None
+                    and session.ended_at is not None
+                    and session.ended_at < ended_before
+                ):
+                    gone.add(f.frame_id)
+            self.sessions.forget_frames(gone)
+            for frame_id in gone:
+                self.errors.pop(frame_id, None)
+            return len(gone)
+
 
 # --- Postgres ------------------------------------------------------------------
 
@@ -242,6 +270,20 @@ FAIL_FRAME_SQL = """
 UPDATE frames
 SET status = 'failed', error = %(error)s, processing_ms = %(processing_ms)s, updated_at = now()
 WHERE frame_id = %(frame_id)s AND status IN ('queued', 'running')
+"""
+# Retention (§7.6.7): terminal frames of sessions that ended before the cutoff and that no
+# sighting references. Frames of open sessions stay, so a phone retry still gets
+# already_received and the session's counts stay put while it runs.
+PRUNE_FRAMES_SQL = """
+DELETE FROM frames f
+USING capture_sessions c
+WHERE f.session_id = c.session_id
+  AND c.ended_at < %(ended_before)s
+  AND f.status NOT IN ('queued', 'running')
+  AND NOT EXISTS (
+      SELECT 1 FROM sightings s
+      WHERE s.frame_id = f.frame_id OR s.last_frame_id = f.frame_id
+  )
 """
 FAIL_STALE_SQL = """
 UPDATE frames
@@ -350,3 +392,7 @@ class PgWriteStore:
     def fail_stale(self, received_before: datetime) -> int:
         with self.pg.connection() as c:
             return c.execute(FAIL_STALE_SQL, {"received_before": received_before}).rowcount
+
+    def prune_frames(self, ended_before: datetime) -> int:
+        with self.pg.connection() as c:
+            return c.execute(PRUNE_FRAMES_SQL, {"ended_before": ended_before}).rowcount

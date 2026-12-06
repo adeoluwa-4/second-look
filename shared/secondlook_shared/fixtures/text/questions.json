@@ -444,6 +444,61 @@
         "reply": null,
         "suggested_item": null
       }
+    },
+    {
+      "id": "reject-show-next-one",
+      "text": "Show me the next one",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-another-one",
+      "text": "Another one",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-show-another",
+      "text": "Show me another",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-what-about-another",
+      "text": "What about another?",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-next-match",
+      "text": "Next match",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
     }
   ]
 }

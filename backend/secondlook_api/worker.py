@@ -165,6 +165,13 @@ async def sweep_stale(writes: WriteStore, age: timedelta) -> int:
     return await run_in_threadpool(writes.fail_stale, datetime.now(UTC) - age)
 
 
+async def prune_frames(writes: WriteStore, age: timedelta) -> int:
+    """Retention (§7.6.7): drop terminal frame rows that no sighting references, for
+    sessions that ended more than ``age`` ago (after the retry window: nothing can still
+    be queued, running or retried for them)."""
+    return await run_in_threadpool(writes.prune_frames, datetime.now(UTC) - age)
+
+
 async def _sweep_forever(writes: WriteStore, age: timedelta, stop: asyncio.Event) -> None:
     while not stop.is_set():
         try:
@@ -173,6 +180,12 @@ async def _sweep_forever(writes: WriteStore, age: timedelta, stop: asyncio.Event
                 logger.warning("stale frames marked failed", extra={"count": n})
         except Exception as exc:  # noqa: BLE001 -- storage down: try again next round
             logger.warning("stale-frame sweep failed", extra={"error_type": type(exc).__name__})
+        try:
+            pruned = await prune_frames(writes, age)
+            if pruned:
+                logger.info("frame rows pruned", extra={"count": pruned})
+        except Exception as exc:  # noqa: BLE001 -- storage down: try again next round
+            logger.warning("frame prune failed", extra={"error_type": type(exc).__name__})
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), SWEEP_EVERY_S)
 
