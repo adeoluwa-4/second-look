@@ -59,8 +59,9 @@ def test_modal_stubs_name_their_task(monkeypatch: pytest.MonkeyPatch, modal_secr
     s = load_settings()
     with pytest.raises(NotImplementedError, match="M2-VIS-04"):
         providers.get_vision_provider(s).analyze_frame(b"", uuid4(), uuid4(), datetime.now(UTC), 1)
-    with pytest.raises(NotImplementedError, match="M2-TXT-02"):
-        providers.get_text_provider(s).parse_question("where are my keys?", [])
+    # The text client falls back to the rules parser until M2-TXT-02 (§11).
+    parsed = providers.get_text_provider(s).parse_question("where are my keys?", ["keys"])
+    assert parsed.parser == "rules" and parsed.item == "keys"
 
 
 def test_stt_mock_stays_a_stand_in() -> None:
@@ -106,8 +107,6 @@ def test_parser_timeout_setting_is_always_passed(
     monkeypatch.setenv("TEXT_PROVIDER", provider)
     p = providers.get_text_provider(load_settings())
     assert p.timeout_s == 2.5
-    if provider == "modal":
-        return  # stub until M2-TXT-02; it holds the value for that call
     seen: dict = {}
 
     def spy(text, known_items, *, llm=None, timeout_s=None):
