@@ -22,9 +22,14 @@ Decision order for one parsed question (first rule that applies):
 6. Anything else → ask which item (``needs_clarification`` without an item).
 
 A storage failure at any point → ``storage_unavailable`` (the phone keeps the question).
+Each answered exchange is recorded as one ``messages`` row (§5.5), best-effort: the
+search and pending item commit together in one transaction, and the row is written in
+its own savepoint inside it, so a failed row is logged and the answer stands (Ade on
+#114). A ``storage_unavailable`` answer has no row (the database is down).
 ``still_processing`` is true while the frame queue has queued or running frames.
 """
 
+import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -47,7 +52,7 @@ from .errors import ApiError
 from .logs import get_logger
 from .providers import TextProvider
 from .queue import FrameQueue
-from .store.conversations import ConversationStore
+from .store.conversations import ConversationStore, MessageRecord
 from .store.search import SearchResult, StorageUnavailable
 
 router = protected_router(tags=["assistant"])
@@ -75,6 +80,7 @@ class Decision:
     item: str | None = None  # the item searched, or the item named in the sentence
     has_more: bool = False
     exhausted: bool = False
+    search_id: UUID | None = None
 
 
 ASK = Decision("needs_clarification")
@@ -82,11 +88,13 @@ ASK = Decision("needs_clarification")
 
 def _from_search(result: SearchResult) -> Decision:
     if result.kind == "answered":
-        return Decision("answered", result.view, result.item, result.has_more)
+        return Decision(
+            "answered", result.view, result.item, result.has_more, search_id=result.search_id
+        )
     if result.kind == "no_match":
-        return Decision("no_match", item=result.item)
+        return Decision("no_match", item=result.item, search_id=result.search_id)
     if result.kind == "exhausted":
-        return Decision("no_match", item=result.item, exhausted=True)
+        return Decision("no_match", item=result.item, exhausted=True, search_id=result.search_id)
     return ASK  # needs_item: no active search
 
 
@@ -138,6 +146,14 @@ def decide(
     return ASK
 
 
+def _record(conversations: ConversationStore, message: MessageRecord) -> None:
+    """Best-effort ``messages`` row: a failure is logged and never fails the answer."""
+    try:
+        conversations.record_message(message)
+    except StorageUnavailable as exc:
+        logger.warning("message_not_recorded", extra={"stage": "log", "error_type": str(exc)})
+
+
 def _still_processing(queue: FrameQueue | None) -> bool:
     if queue is None:
         return False
@@ -149,46 +165,79 @@ def _still_processing(queue: FrameQueue | None) -> bool:
 def assistant_query(body: QueryText, request: Request) -> AssistantResponse:
     """Typed and native-dictation questions (JSON ``QueryText``). Server audio is
     deferred (ADR-0004)."""
+    started = time.perf_counter()
     state = request.app.state
     settings = state.settings
     text: TextProvider = state.text
     conversation_id = body.conversation_id or uuid4()
+    request_id = UUID(request.state.request_id)
 
     try:
         parsed = text.parse_question(body.text, KNOWN_ITEMS)
     except Exception as exc:  # noqa: BLE001 - parser down and no fallback: tell the phone to retry
-        logger.warning("parse_failed", extra={"stage": "parse", "error": type(exc).__name__})
+        logger.warning("parse_failed", extra={"stage": "parse", "error_type": type(exc).__name__})
         raise ApiError("MODEL_UNAVAILABLE", "could not read the question") from None
+
+    still = _still_processing(getattr(state, "frame_queue", None))
+
+    def compose(decision: Decision) -> str:
+        return text.compose_answer(
+            decision.view,
+            decision.outcome,
+            settings.household_tz,
+            datetime.now(UTC),
+            still,
+            item=decision.item,
+            exhausted=decision.exhausted,
+        )
+
+    def item_of(decision: Decision) -> str | None:
+        return decision.item if decision.item is not None else parsed.item
 
     stores: Stores = state.query_stores
     try:
         with stores() as (search, conversations):
             decision = decide(parsed, conversation_id, search, conversations)
+            answer = compose(decision)
+            view = decision.view
+            _record(
+                conversations,
+                MessageRecord(
+                    request_id=request_id,
+                    conversation_id=conversation_id,
+                    input_mode=body.input_mode,
+                    transcript=body.text,
+                    answer=answer,
+                    outcome=decision.outcome,
+                    intent=parsed.intent,
+                    search_id=decision.search_id,
+                    item=item_of(decision),
+                    attributes=list(parsed.attributes),
+                    reply=parsed.reply,
+                    suggested_item=parsed.suggested_item,
+                    parser=parsed.parser,
+                    source_sighting_ids=[view.sighting_id] if view is not None else [],
+                    has_more_matches=decision.has_more,
+                    still_processing=still,
+                    total_ms=round((time.perf_counter() - started) * 1000),
+                ),
+            )
     except StorageUnavailable as exc:
-        logger.warning("storage_unavailable", extra={"stage": "search", "error": str(exc)})
+        logger.warning("storage_unavailable", extra={"stage": "search", "error_type": str(exc)})
         decision = Decision("storage_unavailable")
+        answer = compose(decision)
 
-    still = _still_processing(getattr(state, "frame_queue", None))
-    answer = text.compose_answer(
-        decision.view,
-        decision.outcome,
-        settings.household_tz,
-        datetime.now(UTC),
-        still,
-        item=decision.item,
-        exhausted=decision.exhausted,
-    )
     view = decision.view
     logger.info("query", extra={"stage": "answer", "outcome": decision.outcome})
     return AssistantResponse(
-        request_id=UUID(request.state.request_id),
+        request_id=request_id,
         conversation_id=conversation_id,
         transcript=body.text,
         input_mode=body.input_mode,
         outcome=decision.outcome,
         answer=answer,
         intent=parsed.intent,
-        item=decision.item if decision.item is not None else parsed.item,
+        item=item_of(decision),
         attributes=parsed.attributes,
         sources=[Source(type="sighting", id=view.sighting_id, seen_at=view.seen_at)]
         if view is not None

@@ -27,6 +27,7 @@ ALLOWED_FIELDS = (
     "frame_id",
     "stage",
     "outcome",
+    "count",  # a number only, e.g. stale frames marked failed by the worker sweep
     "error_type",
     "traceback",
 )

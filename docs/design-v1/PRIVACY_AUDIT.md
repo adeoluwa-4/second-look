@@ -21,34 +21,38 @@ The exit code is 1 when any check is FAIL. WARN is reported for a person to chec
 
 ## Result
 
-Offline run on `main` at `8a32255` (2026-12-06), plus this PR's changes:
+Run with `--run-tests` (offline checks plus the no-spool tests) on `main` at `1b48950` (2026-12-06), plus this PR's changes:
 
 | Check | Item | Result | Detail |
 |---|---|---|---|
 | A. Database | migrations: no binary columns (bytea, oid, lo) | **PASS** | 79 columns checked |
 | A. Database | migrations: no column named like media | **PASS** |  |
 | A. Database | migrations: text/json columns have a length cap | **WARN** | uncapped (metadata, check by hand): schema_migrations.version (text), sightings.attributes (text[]), searches.attributes (text[]), messages.attributes (text[]) |
-| B. Logs | log allow-list excludes body and media fields | **PASS** | 11 fields |
-| B. Logs | log and print calls never receive a body, bytes or upload | **PASS** | 6 calls scanned |
-| B. Logs | extra= keys are in the log allow-list | **WARN** | dropped by the formatter: backend/secondlook_api/assistant.py:160 (error); backend/secondlook_api/assistant.py:168 (error) |
+| B. Logs | log allow-list excludes body and media fields | **PASS** | 12 fields |
+| B. Logs | log and print calls never receive a body, bytes or upload | **PASS** | 12 calls scanned |
+| B. Logs | extra= keys are in the log allow-list | **PASS** |  |
 | B. Logs | no print() in server code | **PASS** |  |
 | C. Server disk | no file writes, temp files or image saves in server code | **PASS** | backend/secondlook_api, shared/secondlook_shared, text/secondlook_text, vision/secondlook_vision, infra |
 | C. Server disk | Modal Volumes hold model weights only | **PASS** | allowed: secondlook-models |
 | C. Server disk | no Modal Dict, Queue or NetworkFileSystem | **PASS** |  |
-| C. Server disk | BodyLimit installed in create_app (static) | **WARN** | not on this branch yet: lands with #79 / #107 |
-| C. Server disk | upload routes capped by BodyLimit (static) | **WARN** | no cap for POST /vision/frames, POST /rooms/{room_id}/reference-frames |
-| C. Server disk | no-spool tests present | **WARN** | none yet (#79 / #107) |
+| C. Server disk | BodyLimit installed in create_app (static) | **PASS** | app.add_middleware(BodyLimit, ...) in app.py |
+| C. Server disk | upload routes capped by BodyLimit (static) | **PASS** | POST /vision/frames, POST /rooms/{room_id}/reference-frames |
+| C. Server disk | no-spool tests present | **PASS** | tests/api/test_intake.py, tests/api/test_rooms_routes.py |
 | D. Git | .gitignore ignores media in any letter case | **PASS** | 25 extensions x 3 cases |
 | D. Git | no media file tracked | **PASS** |  |
-| C. Server disk | BodyLimit guard verified: no-spool tests run | **WARN** | not run: pass --run-tests |
+| C. Server disk | BodyLimit guard verified: no-spool tests run | **PASS** | 3 passed, 402 deselected in 2.95s |
 
 **Status: no FAIL.** Before this PR, check D failed: `.gitignore` matched only lowercase `*.jpg` and `*.png` and a few uppercase forms. On a case-sensitive checkout, an iPhone `IMG_0001.JPG` or `.PNG` could have been committed, and `.gif`, `.webp`, `.heif`, `.aac`, `.caf` and others weren't ignored at all. This PR makes every media pattern case-insensitive.
 
 ### WARN items
 
 - **Uncapped text columns** (`schema_migrations.version` and the `attributes` arrays): metadata only, with array length limited to 3. They hold no media. A cap on each `attributes` element is optional.
-- **`extra={"error": ...}` in `backend/secondlook_api/assistant.py`** (the parse-failed and storage-unavailable warnings): `error` is not in `ALLOWED_FIELDS`, so the formatter drops it and the reason never reaches the log. This is safe for privacy but loses the reason. The follow-up for Integration is to rename it to `error_type` (which is allow-listed).
-- **BodyLimit guard and no-spool tests**: they land with #79 (frame intake) and #107 (reference uploads). Once they merge, the three source checks should PASS. Then rerun the audit with `--run-tests`; the "verified" row is PASS only if the no-spool tests pass.
+
+### Fixed since the first run
+
+- **`extra={"error": ...}` in `backend/secondlook_api/assistant.py`** was dropped by the formatter, so the reason never reached the log. #128 renamed it to `error_type`, which is allow-listed.
+- **`extra={"count": ...}` in `backend/secondlook_api/worker.py`** (the stale-frame sweep, from #102) was dropped too. This PR adds `count` to `ALLOWED_FIELDS`; it is a number only. `tests/api/test_write_path.py::test_sweep_log_keeps_its_count_through_the_json_formatter` checks the formatted line.
+- **BodyLimit guard**: #79 and #107 are on main. The source checks find it installed with caps on both upload routes, and the 3 no-spool tests pass, so the verified row is PASS.
 
 ## Still to run (needs M3-ALL-02)
 
