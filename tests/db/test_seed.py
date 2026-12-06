@@ -212,7 +212,14 @@ def test_reset_session_data_without_database_url_exits(monkeypatch, tmp_path) ->
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match="DATABASE_URL"):
-        reset.main(["--session-data", "--schema", "public"])
+        reset.main(["--session-data", "--schema", "public", "--yes"])
+
+
+def test_reset_session_data_on_public_needs_yes(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake:fake@localhost:1/fake")
+    monkeypatch.chdir(tmp_path)
+    assert reset.main(["--session-data", "--schema", "public"]) == 2  # refused before connecting
+    assert "--yes" in capsys.readouterr().err
 
 
 def test_reset_session_data_refuses_unknown_schema() -> None:
