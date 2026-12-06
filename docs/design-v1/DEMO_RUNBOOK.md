@@ -54,9 +54,11 @@ a cold start: about 90-100 s for the vision GPU worker (#44).
 - [ ] Open one PR that sets `min_containers=1` in:
   - `infra/modal_vision.py` (`VisionWorker`, L4 GPU; merged with #111/#119);
   - `infra/modal_app.py` (the `api` function, CPU);
-  - the parser worker's Modal file, **if** the M2-TXT-02 parser worker is deployed by then.
-    Until it is, `ModalTextClient.parse_question` uses the in-process rules parser
-    (`backend/secondlook_api/providers.py`), and there is nothing to warm.
+  - `infra/modal_text.py` (`TextWorker` in the app `second-look-text`, L4 GPU), **only if #139
+    is merged** and the LLM parser is part of the demo. It is a second L4, so the warm cost
+    doubles: include it in F0's spend limit. If #139 is not merged, or the demo runs on the
+    rules parser, leave this file out and do not deploy it. `ModalTextClient.parse_question`
+    then answers with the in-process rules parser (§11), and there is nothing to warm.
 - [ ] Change nothing else in that PR. Once it is merged, run F1 again on the merge commit:
   that commit is the release candidate.
 - One warm L4 bills all the time, even while idle. That is why the spend limit is checked
@@ -79,7 +81,9 @@ a cold start: about 90-100 s for the vision GPU worker (#44).
   It needs the secret `second-look-vision-db` (the read-only role; #126).
 - [ ] Deploy the backend: `python -m modal deploy infra/modal_app.py`.
   It needs the secrets `second-look-supabase` and `second-look-demo`.
-- [ ] Deploy the parser worker the same way, if it exists (see F2).
+- [ ] **If #139 is merged and F2 warmed it**, deploy the text worker:
+  `python -m modal deploy infra/modal_text.py`. It needs no secret. Deploy it before the
+  backend, or redeploy the backend afterwards, so the backend finds `second-look-text`.
 - [ ] `python -m modal container list` shows one running container per app above. A listed
   container only means it started, not that its models loaded, so the probe below is the check.
 - [ ] **Vision readiness probe.** Who: Chipo with the phone. It is bounded and stops the freeze
@@ -89,7 +93,8 @@ a cold start: about 90-100 s for the vision GPU worker (#44).
      for 60 s, then stop it.
   2. Read the queue status. The token goes in on stdin and the output holds no token:
      ```
-     sed -n 's/^DEMO_TOKEN=/Authorization: Bearer /p' ~/.env.demo        | curl -s -H @- "<api>/api/v1/vision/status"
+     sed -n 's/^DEMO_TOKEN=/Authorization: Bearer /p' ~/.env.demo \
+       | curl -s -H @- "<api>/api/v1/vision/status"
      ```
   3. It passes when `latest_completed_captured_at` is set and later than the time you noted.
      That means at least one frame went through `analyze_frame` on the GPU worker and was
@@ -104,10 +109,21 @@ a cold start: about 90-100 s for the vision GPU worker (#44).
     `null` right after a backend restart, capture again.
   - Paste the step 2 output and the times into the M5-INT-02 issue. This is the evidence for
     "health all warm".
-- [ ] **Parser readiness**, only if a parser worker is deployed (F2). Call it once and confirm
-  a successful LLM parse in `python -m modal app logs <parser app>`. The C3 script alone does
-  not prove it, because a parser failure falls back to the rules parser (§11). Stop the freeze
-  if it fails.
+- [ ] **Parser readiness**, only if the text worker was deployed above (#139). The C3 script
+  alone does not prove it, because a parser failure falls back to the rules parser (§11). It
+  is bounded and stops the freeze on failure.
+  1. Wait until `python -m modal container list` shows the `second-look-text` container. Its
+     cold start is longer than `PARSER_TIMEOUT_S`, so questions asked during it use rules.
+  2. Ask one typed question on the phone ("Where are my keys?").
+  3. It passes when `python -m modal app logs second-look` shows no
+     `parser fallback to rules` line for that question, and `python -m modal app logs
+     second-look-text` shows the `complete_json` call finishing. Chipo can also read
+     `parser` on the newest `messages` row (expected `llm`).
+  4. Retry once a minute for at most 5 minutes. If every attempt falls back, stop the freeze
+     and read the logs. Or decide, with Text, to demo on the rules parser: then undeploy
+     `second-look-text` with `python -m modal app stop second-look-text` and record that
+     choice in the M5-INT-02 issue.
+  - This question adds a `messages` row; F6 deletes it.
 
 **F5. Token check.** Who: Chipo. The token is read from the file and never printed.
 - [ ] The app's `EXPO_PUBLIC_DEMO_TOKEN` matches `DEMO_TOKEN` in `~/.env.demo`. Compare the
@@ -177,9 +193,8 @@ log.
   import os, pathlib, secrets
   path = pathlib.Path.home() / ".env.demo.new"
   fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # fails if it exists
-  with os.fdopen(fd, "w") as f:
-      f.write(f"DEMO_TOKEN={secrets.token_urlsafe(24)}
-")
+  with os.fdopen(fd, "w", newline="\n") as f:
+      f.write("DEMO_TOKEN=" + secrets.token_urlsafe(24) + "\n")
   PY
   ```
   - `0o600` leaves the file readable by you only on macOS and Linux. On Windows the file
@@ -198,13 +213,14 @@ log.
   as public (§10).
 
 **P3. Redeploy.** Who: Chipo. Run from a main checkout that includes P1.
-- [ ] Redeploy all three apps:
+- [ ] Redeploy the apps:
   ```
   python -m modal deploy infra/modal_app.py
   python -m modal deploy infra/modal_vision.py
   ```
-  and the parser worker, if it exists. Containers read secrets at start, so the backend must
-  be redeployed for the new token to apply.
+  and `python -m modal deploy infra/modal_text.py` if it was deployed for the demo (#139).
+  Containers read secrets at start, so the backend must be redeployed for the new token to
+  apply.
 
 **P4. Verify.** Who: Chipo.
 - [ ] The old token returns `401` (run it from the old file):
@@ -215,7 +231,7 @@ log.
 - [ ] The new token returns `200`: the same command with `~/.env.demo.new`.
 - [ ] Then replace `~/.env.demo` with the new file and delete the old one.
 - [ ] Wait for the scaledown window, then check `python -m modal container list`: no
-  container is left running for `second-look`, `second-look-vision` or the parser app. If one
+  container is left running for `second-look`, `second-look-vision` or `second-look-text`. If one
   stays up, stop it with `python -m modal app stop <app>`, then redeploy when it is needed
   again.
 - [ ] Optional: `python scripts/demo_check.py --url <api> --token-file ~/.env.demo --no-script`
