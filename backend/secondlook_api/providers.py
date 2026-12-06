@@ -205,7 +205,7 @@ class VisionCallTimeout(TimeoutError):
     thread in ``run_in_threadpool`` keeps waiting after the handler is cancelled), and
     it could not succeed in the 10 s left anyway. A timeout means the worker is slow or
     cold: the frame fails once, and the next frame tries again. A worker retry loop must
-    check :func:`is_retriable` before retrying.
+    check :func:`may_retry` (retriable, and the retry fits the remaining deadline).
     """
 
     retriable = False
@@ -218,6 +218,41 @@ def is_retriable(exc: BaseException) -> bool:
     ``retriable`` attribute is False; true otherwise.
     """
     return getattr(exc, "retriable", True) and not isinstance(exc, TimeoutError)
+
+
+# Time kept free after a retry's own call timeout for ``call.cancel()`` to reach Modal and
+# the thread to return, so a retry is cancelled before the queue slot is released.
+CANCEL_MARGIN_S = 5.0
+
+
+def retry_fits(
+    elapsed_s: float,
+    worker_timeout_s: float,
+    call_timeout_s: float,
+    cancel_margin_s: float = CANCEL_MARGIN_S,
+) -> bool:
+    """Whether a full retry, plus its cancel, still fits before the worker deadline.
+
+    Yosief on #111: a non-timeout failure near the deadline must not start a second call
+    that outlives the queue slot. A retry may start only when the time left
+    (``worker_timeout_s - elapsed_s``) covers a whole ``call_timeout_s`` plus
+    ``cancel_margin_s``. With the defaults (60 s, 50 s, 5 s) that is a failure within the
+    first 5 s.
+    """
+    return worker_timeout_s - elapsed_s >= call_timeout_s + cancel_margin_s
+
+
+def may_retry(
+    exc: BaseException,
+    elapsed_s: float,
+    worker_timeout_s: float,
+    call_timeout_s: float,
+    cancel_margin_s: float = CANCEL_MARGIN_S,
+) -> bool:
+    """The gate a worker retry loop must use: :func:`is_retriable` and :func:`retry_fits`."""
+    return is_retriable(exc) and retry_fits(
+        elapsed_s, worker_timeout_s, call_timeout_s, cancel_margin_s
+    )
 
 
 def _is_timeout(exc: BaseException) -> bool:
