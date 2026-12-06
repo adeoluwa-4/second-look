@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     # failed. Warm calls take about 3.4 s (#44); a cold start (90-100 s) fails its first
     # frames, which are disposable. Also the shutdown grace period.
     worker_timeout_s: float = Field(default=60.0, gt=0)
+    # Client-side wait for one Modal vision call (#58). Below WORKER_TIMEOUT_S, so a slow
+    # call comes back as a failed frame (and is cancelled on Modal) before the deadline.
+    vision_call_timeout_s: float = Field(default=50.0, gt=0)
 
     @field_validator(*_PROVIDER_FIELDS, mode="before")
     @classmethod
@@ -102,6 +105,17 @@ class Settings(BaseSettings):
         ):
             raise ValueError("must be a postgresql:// URL (Supabase Connect -> Session pooler)")
         return value
+
+    @model_validator(mode="after")
+    def _vision_call_inside_worker_deadline(self) -> "Settings":
+        # Checked only when the modal vision client is used, so a short WORKER_TIMEOUT_S
+        # with mocks (tests, local runs) needs no second setting.
+        if self.vision_provider == "modal" and self.vision_call_timeout_s >= self.worker_timeout_s:
+            raise ValueError(
+                "VISION_CALL_TIMEOUT_S must be below WORKER_TIMEOUT_S, so a slow vision call "
+                "fails the frame itself (and is cancelled) before the worker deadline"
+            )
+        return self
 
     @model_validator(mode="after")
     def _modal_needs_secrets(self) -> "Settings":
