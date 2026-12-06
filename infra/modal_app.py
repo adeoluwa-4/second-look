@@ -36,8 +36,11 @@ LOCAL_PACKAGES = {
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
-    # Same pins as local: the [api] extra plus the base dependencies.
-    .pip_install_from_pyproject(str(ROOT / "pyproject.toml"), optional_dependencies=["api"])
+    # Same pins as local: the [api] extra plus the base dependencies, and the [vision]
+    # extra (opencv, numpy) because intake runs frame screening on this CPU image (#73).
+    .pip_install_from_pyproject(
+        str(ROOT / "pyproject.toml"), optional_dependencies=["api", "vision"]
+    )
     # MASTER_SPEC §5.6: deployed providers are modal.
     .env({"VISION_PROVIDER": "modal", "TEXT_PROVIDER": "modal", "STT_PROVIDER": "modal"})
 )

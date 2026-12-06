@@ -25,6 +25,9 @@ IMAGE_THIRD_PARTY = {
     "starlette",
     "uvicorn",
     "psycopg",
+    # [vision] extra: secondlook_vision.screening (#73) runs in the backend at intake.
+    "cv2",
+    "numpy",
 }
 
 
