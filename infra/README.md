@@ -12,6 +12,15 @@ Modal app, GPU image and version pins (`images.py`, M1-INT-07), worker entry poi
 
 CPU only. `min_containers=1` during the demo freeze (#154); otherwise 0 (scales to zero), restored after the demo (runbook P1). Deployed providers are `modal` (§5.6).
 
+**Demo freeze spend (#154, #156).** The $5 Modal spend limit is the whole budget, and
+earlier GPU runs (#58 first deploy, #59 proof run, the F4 readiness probes) already count
+against it. Warm, the vision L4 bills about $0.80/h even when idle (Ali's figure, not checked
+against Modal's price list); the CPU backend adds a little. Before F2, read the spend left in
+the Modal workspace and write `hours left = remaining $ / 0.80`, minus a margin, next to the
+F2 step. Merge #156 no earlier than that many hours before judging ends: if the limit is hit,
+Modal stops the apps. The Text parser app (`modal_text.py`) stays at `min_containers=0`;
+rules answer (§11). Chipo runs P1 (both files back to 0, redeploy) right after judging.
+
 One-time secrets (values never go in the repo or chat):
 
 ```
