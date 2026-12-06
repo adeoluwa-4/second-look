@@ -124,7 +124,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | NOT_STARTED | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/.../store/search.py | | Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
 | M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | NOT_STARTED | Typed and audio paths return identical `answer`; each outcome tested | backend/.../routes/assistant.py | | |
 | M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | NOT_STARTED | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | | |
-| M2-INT-08 | Seed and reset scripts | INT | P1 | M1-INT-03 | NOT_STARTED | Seed creates demo rooms and sightings; reset clears session data | scripts/seed.py, scripts/reset.py | | |
+| M2-INT-08 | Seed and reset scripts | INT | P1 | M1-INT-03 | IN_PROGRESS | Seed creates demo rooms and sightings; reset clears session data | scripts/seed.py, scripts/reset.py | | Issue #69. Branch integration/seed (on db-v1); PR waits for the db-v1 PR. Offline tests; live test (`db` marker) not run |
 
 ### M3 — Component integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
