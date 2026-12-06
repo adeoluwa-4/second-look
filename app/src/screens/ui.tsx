@@ -1,14 +1,21 @@
 import type { ReactNode } from 'react';
+import type { AccessibilityRole } from 'react-native';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
 // Shared building blocks for the placeholder screens: large text, large touch targets.
+// Cap Dynamic Type scaling so 20 pt base text and buttons stay legible without clipping (#180).
+export const MAX_FONT_SCALE = 1.5;
 
 export function Screen({ children }: { children: ReactNode }) {
   return <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 }
 
-export function Body({ children }: { children: ReactNode }) {
-  return <Text style={styles.body}>{children}</Text>;
+export function Body({ children, accessibilityRole }: { children: ReactNode; accessibilityRole?: AccessibilityRole }) {
+  return (
+    <Text accessibilityRole={accessibilityRole} maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>
+      {children}
+    </Text>
+  );
 }
 
 export function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
@@ -21,7 +28,9 @@ export function Button({ label, onPress, disabled }: { label: string; onPress: (
       onPress={onPress}
       style={({ pressed }) => [styles.button, (pressed || disabled) && styles.buttonDim]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.buttonText}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
