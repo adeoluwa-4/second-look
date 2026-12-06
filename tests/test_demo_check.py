@@ -124,6 +124,22 @@ def test_script_failure_fails_the_check(token_file, script, capsys) -> None:
     assert "FAIL script who" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("status", [404, 405])
+def test_missing_query_route_fails_the_default_run(token_file, script, capsys, status) -> None:
+    """Review of #127: a 404/405 from /assistant/query must not pass as SKIP."""
+    fake = FakeTransport(
+        {
+            ("GET", "/api/v1/health"): (200, HEALTH),
+            ("POST", "/api/v1/assistant/query"): (status, {}),
+        }
+    )
+    assert _run(token_file, script, fake) == 1
+    out = capsys.readouterr().out
+    assert f"FAIL script: query route not deployed (HTTP {status})" in out
+    assert "SKIP script" not in out
+    assert out.rstrip().endswith("FAIL demo check")
+
+
 def test_bad_url_is_refused_before_any_request(token_file) -> None:
     fake = FakeTransport({})
     with pytest.raises(SystemExit):

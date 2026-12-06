@@ -9,7 +9,9 @@ Steps, one line each (PASS / FAIL / WARN / SKIP / NOTE):
 2. **script**: ``smoke_deployed.py --script``, the C3 typed-recall conversations, on a
    database holding only the seed. These are ordinary questions: like any question from the
    phone, each one adds its conversation, search and ``messages`` rows (no sightings, frames
-   or rooms). ``--no-script`` skips this step for a strictly read-only run.
+   or rooms). The script runs with ``--strict``: a 404/405 from ``/assistant/query`` (route
+   not deployed) fails the check instead of skipping. ``--no-script`` is the only way to skip
+   this step, for a strictly read-only run.
 3. **warm containers**: reads ``min_containers`` from ``infra/modal_vision.py`` (vision GPU
    worker) and ``infra/modal_app.py`` (backend) **in the repo, with ``ast``**, without importing
    ``modal`` or asking Modal. ``0`` gives a WARN: the demo needs one warm container (cold start
@@ -144,7 +146,7 @@ def main(argv: list[str] | None = None, send=None) -> int:
         print("SKIP script: --no-script")
     else:
         smoke_argv = ["--url", base, "--token-file", str(args.token_file)]
-        smoke_argv += ["--timeout", str(args.timeout), "--script", str(args.script)]
+        smoke_argv += ["--timeout", str(args.timeout), "--script", str(args.script), "--strict"]
         print("---- smoke_deployed.py --script")
         if smoke.main(smoke_argv, send=send) != 0:
             failed = True
