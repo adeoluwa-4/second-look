@@ -1,16 +1,21 @@
+import importlib.util
 import json
 import sys
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent / "proof"))
-import score as proof
 from secondlook_vision.mock import analyze_frame
 
+# Load the scorer by file path: tests/vision/proof is not a package and `score` is a common name.
+_PATH = Path(__file__).parent / "proof" / "score.py"
+_spec = importlib.util.spec_from_file_location("proof_score", _PATH)
+proof = importlib.util.module_from_spec(_spec)
+sys.modules["proof_score"] = proof
+_spec.loader.exec_module(proof)
 
-def _raw(sightings, status="completed"):
+
+def _raw(sightings, status="completed", error="boom"):
     return {
         "frame_id": str(uuid4()),
         "session_id": str(uuid4()),
@@ -20,7 +25,7 @@ def _raw(sightings, status="completed"):
         "refs_version": 1,
         "model": "t",
         "sightings": sightings,
-        "error": "boom" if status == "failed" else None,
+        "error": error if status == "failed" else None,
     }
 
 
@@ -138,3 +143,71 @@ def test_runs_against_the_vision_mock(tmp_path, capsys):
         == 0
     )
     assert json.loads(capsys.readouterr().out)["invented"] == 1
+
+
+def test_lookalikes_are_not_matched_greedily_by_label_order():
+    # Vision's repro on #112: the side-table remote must go to the "side table" label, not the
+    # first label in the list, which has no right-surface sighting at all.
+    labels = [
+        {
+            "file": "r.jpg",
+            "items": [
+                {"item": "remote", "surface": "coffee table"},
+                {"item": "remote", "surface": "side table"},
+            ],
+        }
+    ]
+    raw = _raw([_s("remote", "on the side table"), _s("remote", "on the floor")])
+    s = proof.score(labels, {"r.jpg": {"raw": raw}})
+    assert (s.found, s.surface_correct, s.invented) == (2, 1, 0)
+    assert s.wrong_surface == ["r.jpg: remote said 'on the floor'"]
+
+
+def test_overlapping_surface_words_still_match_one_to_one():
+    labels = [
+        {
+            "file": "t.jpg",
+            "items": [
+                {"item": "remote", "surface": "table"},
+                {"item": "remote", "surface": "side table"},
+            ],
+        }
+    ]
+    raw = _raw([_s("remote", "on the side table"), _s("remote", "on the coffee table")])
+    s = proof.score(labels, {"t.jpg": {"raw": raw}})
+    assert (s.found, s.surface_correct, s.invented) == (2, 2, 0)
+
+
+def test_invalid_model_output_counts_as_invalid_json_not_as_a_failed_analysis():
+    bad = _raw([], "failed", error=proof.INVALID_MODEL_OUTPUT)
+    s = proof.score(LABELS, {"a.jpg": {"raw": bad}, "b.jpg": {"raw": _raw([])}})
+    assert (s.valid_json, s.failed_frames, s.invalid_files) == (1, 0, ["a.jpg"])
+    assert s.json_validity == 0.5 and s.misses == ["a.jpg: keys"]
+
+
+def test_request_failure_is_a_failed_analysis_with_valid_json():
+    down = _raw([], "failed", error="vision model request failed")
+    s = proof.score(LABELS, {"a.jpg": {"raw": down}, "b.jpg": {"raw": _raw([])}})
+    assert (s.valid_json, s.failed_frames, s.invalid_files) == (2, 1, [])
+
+
+def test_seconds_per_frame_counts_only_frames_with_a_result():
+    one = {"seconds": 4.0, "raw": _raw([_s("keys", "on the counter")])}
+    s = proof.score(LABELS, {"a.jpg": one})  # b.jpg has no result and adds nothing
+    assert s.seconds_per_frame == 4.0
+
+
+def test_missing_items_key_is_a_friendly_error(tmp_path):
+    bad = tmp_path / "l.json"
+    bad.write_text(json.dumps({"images": [{"file": "x.jpg"}]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="missing items"):
+        proof.load_labels(bad)
+
+
+def test_labels_with_non_ascii_text_load(tmp_path):
+    f = tmp_path / "l.json"
+    f.write_text(
+        json.dumps({"images": [{"file": "café.jpg", "items": []}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    assert proof.load_labels(f)[0]["file"] == "café.jpg"
