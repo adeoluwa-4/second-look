@@ -48,11 +48,63 @@ def test_env_drops_secrets_and_pins_mocks_and_the_worktree(tmp_path: Path) -> No
     env = rc.check_env(tmp_path, base)
     assert "DATABASE_URL" not in env and "DEMO_TOKEN" not in env
     assert env["TEXT_PROVIDER"] == env["VISION_PROVIDER"] == env["STT_PROVIDER"] == "mock"
-    assert env["A"] == "1"
+    assert "A" not in env
     assert env["PYTHONPATH"].split(rc.os.pathsep) == [
         str(tmp_path / d) for d in ("shared", "vision", "text", "backend")
     ]
     assert base["DATABASE_URL"] == "postgresql://x"  # the caller's mapping is untouched
+
+
+def test_env_sets_ci_true_like_github_actions(tmp_path: Path) -> None:
+    # tests/contracts/test_contract_suite.py checks CI == "true"; "1" left that guard off.
+    assert rc.check_env(tmp_path, {"CI": "1"})["CI"] == "true"
+
+
+def test_env_is_an_allowlist_so_caller_config_does_not_leak(tmp_path: Path) -> None:
+    base = {
+        "PATH": "/usr/bin",
+        "HOME": "/home/me",
+        "TMPDIR": "/tmp/x",
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        "SUPABASE_URL": "https://example.supabase.co",
+        "SUPABASE_SECRET_KEY": "k",
+        "MODAL_TOKEN_ID": "ak-x",
+        "MODAL_TOKEN_SECRET": "as-x",
+        "SECONDLOOK_API_URL": "https://example.test",
+        "QWEN_CAP_PER_MIN": "1",
+        "HOUSEHOLD_TZ": "Asia/Tokyo",
+    }
+    env = rc.check_env(tmp_path, base)
+    for key in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"):
+        assert env[key] == base[key]
+    for key in (
+        "SUPABASE_URL",
+        "SUPABASE_SECRET_KEY",
+        "MODAL_TOKEN_ID",
+        "MODAL_TOKEN_SECRET",
+        "SECONDLOOK_API_URL",
+        "QWEN_CAP_PER_MIN",
+        "HOUSEHOLD_TZ",
+    ):
+        assert key not in env
+    assert set(env) == set(base) - {
+        "SUPABASE_URL",
+        "SUPABASE_SECRET_KEY",
+        "MODAL_TOKEN_ID",
+        "MODAL_TOKEN_SECRET",
+        "SECONDLOOK_API_URL",
+        "QWEN_CAP_PER_MIN",
+        "HOUSEHOLD_TZ",
+    } | {
+        "VISION_PROVIDER",
+        "TEXT_PROVIDER",
+        "STT_PROVIDER",
+        "PYTHONDONTWRITEBYTECODE",
+        "PYTHONUTF8",
+        "CI",
+        "PYTHONPATH",
+    }
 
 
 @pytest.mark.parametrize(
@@ -82,6 +134,13 @@ def test_openapi_check_must_actually_run(tmp_path: Path) -> None:
     assert rc.judge(check, 1, "1 failed in 1s", tmp_path) == (False, "1 failed in 1s")
 
 
+def test_openapi_check_rejects_zero_passed(tmp_path: Path) -> None:
+    passed, note = rc.judge(
+        by_name("openapi snapshot"), 0, "0 passed, 30 deselected in 1s", tmp_path
+    )
+    assert not passed and note.startswith("snapshot test did not run")
+
+
 def test_pytest_and_rc_judges(tmp_path: Path) -> None:
     assert rc.judge(by_name("unit"), 0, "5 passed in 1s", tmp_path) == (True, "5 passed in 1s")
     assert rc.judge(by_name("unit"), 2, "", tmp_path) == (False, "exit 2")
@@ -103,6 +162,17 @@ def test_imports_judge_rejects_another_checkout(tmp_path: Path) -> None:
     passed, note = rc.judge(check, 0, elsewhere, tmp_path)
     assert not passed and note.startswith("imports from another checkout")
     assert rc.judge(check, 1, "ModuleNotFoundError", tmp_path) == (False, "packages did not import")
+
+
+def test_imports_judge_treats_a_sibling_with_the_same_prefix_as_outside(tmp_path: Path) -> None:
+    # ".../repo2" starts with ".../repo" as a string but is not inside it.
+    worktree, sibling = tmp_path / "repo", tmp_path / "repo2"
+    paths = "\n".join(
+        str(sibling / d / f"{p}/__init__.py")
+        for d, p in zip(rc.PACKAGE_DIRS, rc.PACKAGES, strict=True)
+    )
+    passed, note = rc.judge(by_name("imports"), 0, paths, worktree)
+    assert not passed and note.startswith("imports from another checkout")
 
 
 class FakeRunner:

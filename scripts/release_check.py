@@ -17,9 +17,12 @@ load from another checkout. The checks, each run ``--runs`` times (default 2):
 - app tsc:         ``npx tsc --noEmit`` and ``-p tsconfig.test.json``
 - app tests:       ``npm test``
 
-``npm ci`` runs once before the runs (setup, not a check). Offline: DATABASE_URL and
-DEMO_TOKEN are removed from the environment and the providers are mocks, as in CI, so
-``db``-marked tests skip. Nothing calls a deployed URL or a GPU.
+``npm ci`` runs once before the runs (setup, not a check). Offline: the checks get a
+minimal allowlisted environment (PATH, HOME, TMPDIR/TEMP/TMP, LANG, LC_*) plus the variables
+they need (mock providers, CI=true, PYTHONPATH), so no DATABASE_URL, DEMO_TOKEN, SUPABASE_*,
+MODAL_*, SECONDLOOK_* or Settings keys reach them and ``db``-marked tests skip, as in CI.
+Nothing calls a deployed URL or a GPU. ``npx expo install --check`` is left to GitHub CI
+(the ``app`` job), so this script stays offline after ``npm ci``.
 
 Prints a pass/fail table; full logs go to a log directory (printed at the end).
 Exit code: 0 all checks passed in every run, 1 any check failed, 2 setup error.
@@ -42,7 +45,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 PACKAGE_DIRS = ("shared", "vision", "text", "backend")
 PACKAGES = ("secondlook_shared", "secondlook_vision", "secondlook_text", "secondlook_api")
-SECRET_ENV = ("DATABASE_URL", "DEMO_TOKEN")
+# The only caller variables the checks inherit; everything else (secrets, SUPABASE_*, MODAL_*,
+# SECONDLOOK_*, Settings keys) stays out so a run matches CI's clean defaults.
+ENV_ALLOWLIST = ("PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG")
+ENV_ALLOWLIST_PREFIXES = ("LC_",)
 TIMEOUT_S = 1200
 
 # (argv, cwd, env, timeout) -> (return code, combined output)
@@ -105,8 +111,10 @@ def judge(check: Check, rc: int, output: str, worktree: Path) -> tuple[bool, str
     """(passed, short note) for one check's combined output."""
     if check.judge == "imports":
         paths = [ln.strip() for ln in output.splitlines() if ln.strip().endswith(".py")]
-        root = str(worktree.resolve()).lower()
-        outside = [p for p in paths if not str(Path(p).resolve()).lower().startswith(root)]
+        root = Path(str(worktree.resolve()).lower())
+        outside = [
+            p for p in paths if not Path(str(Path(p).resolve()).lower()).is_relative_to(root)
+        ]
         if rc != 0 or len(paths) != len(PACKAGES):
             return False, "packages did not import"
         if outside:
@@ -117,7 +125,7 @@ def judge(check: Check, rc: int, output: str, worktree: Path) -> tuple[bool, str
         if rc != 0:
             return False, summary or f"exit {rc}"
         if check.judge == "openapi" and (
-            not re.search(r"\b\d+ passed", summary) or "skipped" in summary
+            not re.search(r"\b[1-9]\d* passed", summary) or "skipped" in summary
         ):
             return False, f"snapshot test did not run: {summary}"
         return True, summary
@@ -146,9 +154,12 @@ def subprocess_runner(argv: list[str], cwd: Path, env: dict[str, str], timeout: 
 
 
 def check_env(worktree: Path, base: dict[str, str] | None = None) -> dict[str, str]:
-    """The environment for every check: no secrets, mock providers, imports from the ref."""
+    """The environment for every check: allowlisted caller variables, mock providers, CI=true,
+    imports from the ref."""
     env = {
-        k: v for k, v in (base if base is not None else os.environ).items() if k not in SECRET_ENV
+        k: v
+        for k, v in (base if base is not None else os.environ).items()
+        if k in ENV_ALLOWLIST or k.startswith(ENV_ALLOWLIST_PREFIXES)
     }
     env.update(
         VISION_PROVIDER="mock",
@@ -156,7 +167,7 @@ def check_env(worktree: Path, base: dict[str, str] | None = None) -> dict[str, s
         STT_PROVIDER="mock",
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONUTF8="1",
-        CI="1",
+        CI="true",
         PYTHONPATH=os.pathsep.join(str(worktree / d) for d in PACKAGE_DIRS),
     )
     return env
