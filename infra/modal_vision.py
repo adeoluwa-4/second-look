@@ -86,9 +86,16 @@ app = modal.App(APP_NAME)
 class VisionWorker:
     @modal.enter()
     def load(self) -> None:
-        # Vision: load Qwen (vLLM) and DINOv2 from the Volume here, once per container,
-        # and the room references for the current refs_version.
-        self.refs_version = 0
+        # Qwen (vLLM) and DINOv2 load once per container from the Volume (HF_HUB_OFFLINE).
+        from secondlook_vision.qwen_client import QwenClient
+        from secondlook_vision.rooms import DinoV2Embedder
+        from secondlook_vision.worker import VisionPipeline
+
+        self.pipeline = VisionPipeline(
+            DinoV2Embedder(device="cuda", local_files_only=True),
+            QwenClient(),
+            _room_references,
+        )
 
     @modal.method()
     def analyze_frame(
@@ -99,17 +106,20 @@ class VisionWorker:
         captured_at: datetime,
         refs_version: int,
     ) -> dict:
-        # STUB (Vision replaces this body). Reload references when refs_version is newer;
-        # never roll back to an older version (#58 acceptance criteria).
-        from secondlook_vision import mock
-
-        self.refs_version = max(self.refs_version, refs_version)
-        result = mock.analyze_frame(image, frame_id, session_id, captured_at, refs_version)
+        # Reloads references when refs_version is newer; never rolls back (#58).
+        result = self.pipeline.analyze_frame(image, frame_id, session_id, captured_at, refs_version)
         return result.model_dump(mode="json")
 
     @modal.method()
     def embed_images(self, images: list[bytes]) -> list[list[float]]:
-        # STUB (Vision replaces this body): DINOv2 ViT-S/14, 384 floats per image, in order.
-        from secondlook_vision import mock
+        # DINOv2 ViT-S/14, 384 L2-normalized floats per image, in input order.
+        return self.pipeline.embed_images(images)
 
-        return mock.embed_images(images)
+
+def _room_references() -> tuple[int, dict[UUID, list[list[float]]]]:
+    """Current (refs_version, room_id -> reference vectors).
+
+    TODO #58: read room_references once Integration confirms. Until then no references are
+    loaded, so every frame gets room_id null.
+    """
+    return 0, {}

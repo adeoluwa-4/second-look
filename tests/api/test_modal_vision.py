@@ -8,6 +8,7 @@ modules: nothing here deploys, spawns or contacts Modal.
 
 import ast
 import importlib.util
+import json
 import sys
 import types
 from datetime import UTC, datetime
@@ -251,11 +252,31 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "infra", types.ModuleType("infra"))
     monkeypatch.setitem(sys.modules, "infra.images", fake_images)
 
+    # load() builds the real pipeline; its models (torch, vLLM) are replaced with the mock
+    # embedder and a fixed Qwen reply, and the reference read with a settable version.
+    class FakeEmbedder:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def embed_images(self, images):
+            return vision_mock.embed_images(list(images))
+
+    class FakeQwen:
+        def complete_json(self, image, prompt, schema) -> str:
+            sighting = {"item": "keys", "detail": None, "location": "on the counter"}
+            return json.dumps({"sightings": [sighting]})
+
+    monkeypatch.setattr("secondlook_vision.rooms.DinoV2Embedder", FakeEmbedder)
+    monkeypatch.setattr("secondlook_vision.qwen_client.QwenClient", FakeQwen)
+
     spec = importlib.util.spec_from_file_location("modal_vision_under_test", SCAFFOLD)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    refs = types.SimpleNamespace(version=4)
+    module._room_references = lambda: (refs.version, {})
     worker = getattr(module, module.CLASS_NAME)()
     worker.load()
+    worker.fake_refs = refs
     return worker
 
 
@@ -272,9 +293,12 @@ def test_stub_returns_a_contract_valid_analysis(scaffold, image) -> None:
 
 
 def test_stub_never_rolls_back_refs_version(scaffold) -> None:
+    scaffold.fake_refs.version = 5
     scaffold.analyze_frame(b"x", uuid4(), uuid4(), NOW, 5)
-    scaffold.analyze_frame(b"x", uuid4(), uuid4(), NOW, 2)
-    assert scaffold.refs_version == 5
+    scaffold.fake_refs.version = 2
+    out = scaffold.analyze_frame(b"x", uuid4(), uuid4(), NOW, 2)
+    assert out["refs_version"] == 5
+    assert scaffold.pipeline.refs_version == 5
 
 
 def test_stub_embeds_384_floats_per_image(scaffold) -> None:
