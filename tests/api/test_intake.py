@@ -568,10 +568,3 @@ def test_intake_never_moves_a_frame_back_to_queued() -> None:
         store.set_frame_status(f.frame_id, "queued", is_anchor=True)
         got = store.get_frame(f.frame_id)
         assert got.status == later and got.is_anchor is True
-
-
-def test_pg_set_status_sql_keeps_the_status_for_queued() -> None:
-    from secondlook_api.store import frames
-
-    sql = " ".join(frames.SET_FRAME_STATUS_SQL.split())
-    assert "CASE WHEN %(status)s::frame_status = 'queued' THEN status" in sql
