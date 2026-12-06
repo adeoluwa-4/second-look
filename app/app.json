@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "SecondLook",
+    "slug": "second-look",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false
+    }
+  }
+}
