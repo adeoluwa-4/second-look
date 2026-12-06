@@ -2,6 +2,8 @@
 
 **Living document.** Owner: Integration. Every contributor updates rows for their own tasks in the same PR as the work. Scope: `MASTER_SPEC.md`; sequencing: `IMPLEMENTATION_ROADMAP.md`.
 
+**Progress rows:** don't hand-edit the Tasks / Completed / In progress / Blocked counts in §1; run `python scripts/tracker_counts.py --write` (CI runs `--check`). It also resolves merge conflicts inside those two tables.
+
 **Workstreams:** VIS = Vision · TXT = Text (voice, parsing, answer wording) · INT = Integration · ALL = shared
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
@@ -168,6 +170,6 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | Test results / experiments | Record numbers and the decision in Notes; link any ADR |
 | Scope change | Edit the task, mark dependents, update MASTER_SPEC/roadmap in the same PR; dropped work becomes `DEFERRED` with a reason |
 | New task | Next free ID in that milestone and workstream (e.g. `M2-VIS-07`) |
-| Milestone complete | Update §1 counts and checkpoint approvals; record the date |
+| Milestone complete | Run `python scripts/tracker_counts.py --write` for the §1 counts; update checkpoint approvals; record the date |
 
 Only the task owner changes a task's status, except Integration may mark `BLOCKED` when a contract changes.
