@@ -144,6 +144,7 @@ describe('HttpApiClient error envelope (§7.1)', () => {
       [409, 'SESSION_CLOSED'],
       [413, 'PAYLOAD_TOO_LARGE'],
       [415, 'INVALID_MEDIA'],
+      [429, 'RATE_LIMITED'],
       [500, 'INTERNAL'],
       [503, 'MODEL_UNAVAILABLE'],
       [503, 'STORAGE_UNAVAILABLE'],

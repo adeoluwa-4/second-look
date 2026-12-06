@@ -37,6 +37,10 @@ export const ERROR_EXPLANATIONS: Record<AppErrorCode, ErrorExplanation> = {
     text: 'Those photos were too large to send, so try fewer or smaller photos.',
     retryable: false,
   },
+  RATE_LIMITED: {
+    text: 'SecondLook is getting too many requests right now, so wait a moment and try again.',
+    retryable: true,
+  },
   MODEL_UNAVAILABLE: {
     text: 'SecondLook is still starting up, so please try again in a moment.',
     retryable: true,

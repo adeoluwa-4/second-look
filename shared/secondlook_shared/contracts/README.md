@@ -1,6 +1,6 @@
 # contracts/
 
-Pydantic v2 models from MASTER_SPEC §7.3 (M1-INT-01), `CONTRACT_VERSION = "0.2.0"`.
+Pydantic v2 models from MASTER_SPEC §7.3 (M1-INT-01), `CONTRACT_VERSION = "0.3.0"`.
 Import everything from `secondlook_shared.contracts`.
 
 - Every model rejects unknown fields and strips whitespace from strings; `item`,

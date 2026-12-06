@@ -12,6 +12,7 @@ def test_defaults_need_no_env_or_dotenv() -> None:
     assert (s.vision_provider, s.text_provider, s.stt_provider) == ("mock", "mock", "mock")
     assert s.database_url is None and s.demo_token is None
     assert s.qwen_cap_per_min == 10
+    assert s.rate_limit_per_min == 120
     assert s.household_tz == "America/Chicago"
     assert s.vision_model == "Qwen/Qwen3-VL-4B-Instruct"
     assert not s.any_modal
@@ -55,6 +56,15 @@ def test_unknown_provider_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_cap_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("QWEN_CAP_PER_MIN", "0")
     with pytest.raises(SettingsError, match="QWEN_CAP_PER_MIN"):
+        load_settings()
+
+
+def test_rate_limit_allows_zero_and_rejects_negative(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RATE_LIMIT_PER_MIN", "0")
+    assert load_settings().rate_limit_per_min == 0
+
+    monkeypatch.setenv("RATE_LIMIT_PER_MIN", "-1")
+    with pytest.raises(SettingsError, match="RATE_LIMIT_PER_MIN"):
         load_settings()
 
 

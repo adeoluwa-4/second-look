@@ -55,7 +55,7 @@ from .queue import FrameQueue
 from .store.conversations import ConversationStore, MessageRecord
 from .store.search import SearchResult, StorageUnavailable
 
-router = protected_router(tags=["assistant"])
+router = protected_router(tags=["assistant"], rate_limit_group="query")
 logger = get_logger()
 
 # MASTER_SPEC §13 demo items. The parser only suggests from this list (§7.7).

@@ -66,6 +66,8 @@ class Settings(BaseSettings):
 
     # Behaviour
     qwen_cap_per_min: int = Field(default=10, ge=1)
+    # Per-token sliding-window limit per route group (/assistant/query and /rooms*); 0 disables.
+    rate_limit_per_min: int = Field(default=120, ge=0)
     household_tz: str = "America/Chicago"
     demo_token: SecretStr | None = None  # treated as public (§10) but kept out of logs
     vision_model: str = Field(default="Qwen/Qwen3-VL-4B-Instruct", min_length=1)
