@@ -9,14 +9,16 @@ description = "SecondLook: find belongings from camera sightings and a voice or 
 readme = "README.md"
 # Laptops may use 3.12 or 3.13; the Modal GPU image uses 3.12 (MASTER_SPEC §9).
 requires-python = ">=3.12,<3.14"
-dependencies = []
+# Contracts (shared/secondlook_shared/contracts) need Pydantic in every workstream.
+dependencies = [
+    "pydantic==2.14.4",
+]
 
 [project.optional-dependencies]
 # Backend (Integration)
 api = [
     "fastapi==0.165.2",
     "uvicorn[standard]==0.55.0",
-    "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "psycopg[binary]==3.3.9",
 ]
