@@ -1,4 +1,5 @@
-"""M1-TXT-01: the Text fixture tables validate and the mock passes every row."""
+"""M1-TXT-01, M2-TXT-01, M2-TXT-03: the Text fixture tables validate, and the rules parser
+and answer composer (which the mock provider uses) pass every row."""
 
 import json
 import re
@@ -13,7 +14,9 @@ from secondlook_shared.contracts import (
     SightingView,
     apply_known_items,
 )
-from secondlook_text.mock import compose_answer, parse_question
+from secondlook_text import mock
+from secondlook_text.compose import compose_answer
+from secondlook_text.rules import parse_question
 
 FIXTURES = Path(secondlook_shared.__file__).parent / "fixtures" / "text"
 
@@ -103,3 +106,8 @@ def test_mock_composer_matches_table(case: dict) -> None:
 def test_answered_without_view_is_an_error() -> None:
     with pytest.raises(ValueError):
         compose_answer(None, "answered", "America/Chicago", datetime.now().astimezone(), False)
+
+
+def test_mock_uses_rules_parser_and_composer() -> None:
+    assert mock.parse_question is parse_question
+    assert mock.compose_answer is compose_answer

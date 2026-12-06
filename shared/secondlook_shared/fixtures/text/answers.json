@@ -38,6 +38,98 @@
       "expected": "I last saw the remote with a red button on the side table at 3:10 PM."
     },
     {
+      "id": "detail-capitalised",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "glasses",
+        "detail": "Dark-framed",
+        "room_name": "bedroom",
+        "room_tentative": false,
+        "location": "on the nightstand",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the dark-framed glasses on the nightstand in the bedroom at 3:10 PM.",
+      "note": "Vision may capitalise the first letter"
+    },
+    {
+      "id": "detail-contains-with",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "mug",
+        "detail": "Red with a curved handle",
+        "room_name": "kitchen",
+        "room_tentative": false,
+        "location": "on the table",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the mug, red with a curved handle, on the table in the kitchen at 3:10 PM.",
+      "note": "real Qwen detail from the #44 smoke test"
+    },
+    {
+      "id": "detail-contains-with-tentative",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "remote",
+        "detail": "black with red button",
+        "room_name": "living room",
+        "room_tentative": true,
+        "location": "on the coffee table",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the remote, black with red button, on the coffee table, probably in the living room, at 3:10 PM."
+    },
+    {
+      "id": "detail-three-words",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "remote",
+        "detail": "pale navigation ring",
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the side table",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the remote with pale navigation ring on the side table at 3:10 PM."
+    },
+    {
+      "id": "detail-acronym-kept",
+      "view": {
+        "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
+        "item": "charger",
+        "detail": "USB-C",
+        "room_name": null,
+        "room_tentative": false,
+        "location": "on the desk",
+        "first_seen_at": "2026-12-05T15:10:00-06:00",
+        "seen_at": "2026-12-05T15:10:00-06:00"
+      },
+      "outcome": "answered",
+      "tz": "America/Chicago",
+      "now": "2026-12-05T18:00:00-06:00",
+      "still_processing": false,
+      "expected": "I last saw the USB-C charger on the desk at 3:10 PM."
+    },
+    {
       "id": "one-word-detail",
       "view": {
         "sighting_id": "7d1c6ec6-f54a-4d06-89aa-aaf89d11f26d",
