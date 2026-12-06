@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from typing import Any
-from uuid import uuid4
+from uuid import uuid1, uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -242,3 +242,29 @@ def test_analysis_invalid_nested_sighting_rejected() -> None:
 def test_analysis_round_trips_through_json() -> None:
     fa = FrameAnalysis.model_validate(analysis())
     assert FrameAnalysis.model_validate_json(fa.model_dump_json()) == fa
+
+
+# --- UUID v4 (MASTER_SPEC §7.1 "IDs: UUID v4"; PR #41 review, Vision) ----------------------
+
+
+@pytest.mark.parametrize("field", ["frame_id", "session_id"])
+def test_analysis_rejects_uuid1(field: str) -> None:
+    with pytest.raises(ValidationError):
+        FrameAnalysis.model_validate(analysis(**{field: str(uuid1())}))
+
+
+def test_frame_accepted_rejects_uuid1() -> None:
+    FrameAccepted(frame_id=uuid4(), status="queued", is_anchor=False)
+    with pytest.raises(ValidationError):
+        FrameAccepted(frame_id=uuid1(), status="queued", is_anchor=False)
+
+
+def test_sighting_rejects_uuid1_room() -> None:
+    with pytest.raises(ValidationError):
+        VisionSighting.model_validate(sighting(room_id=str(uuid1())))
+
+
+@pytest.mark.parametrize("score", [0.0, 0.5, 1.0, None])
+def test_room_match_score_mapped_range_valid(score: float | None) -> None:
+    # Vision publishes (raw cosine + 1) / 2, so -1 maps to 0.0 and 1 to 1.0; null = no score.
+    assert FrameAnalysis.model_validate(analysis(room_match_score=score)).room_match_score == score

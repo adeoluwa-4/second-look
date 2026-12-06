@@ -1,7 +1,7 @@
 """Question request, answer response and sighting view (MASTER_SPEC §7.3)."""
 
 from typing import Any
-from uuid import uuid4
+from uuid import uuid1, uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -187,3 +187,14 @@ def test_response_answer_at_field_caps_validates() -> None:
     )
     assert len(answer) <= ANSWER_MAX_LENGTH
     AssistantResponse.model_validate(response(answer=answer, still_processing=True))
+
+
+def test_query_rejects_uuid1_conversation_id() -> None:
+    # The phone echoes conversation_id back; it must be the server's UUID v4 (§7.1).
+    QueryText.model_validate(
+        {"text": "where are my keys", "input_mode": "typed", "conversation_id": str(uuid4())}
+    )
+    with pytest.raises(ValidationError):
+        QueryText.model_validate(
+            {"text": "where are my keys", "input_mode": "typed", "conversation_id": str(uuid1())}
+        )

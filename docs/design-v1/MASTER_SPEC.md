@@ -328,7 +328,8 @@ class FrameAnalysis(BaseModel):              # vision.analyze_frame → backend
     session_id: UUID
     captured_at: datetime
     status: Literal["completed", "failed"]   # failed ≠ empty
-    room_match_score: float | None           # frame-level similarity, not probability (stays on the frame)
+    room_match_score: float | None           # frame-level similarity, not probability (stays on the frame);
+                                             # (raw cosine + 1) / 2, 0–1; null when no score was computed
     refs_version: int
     model: str
     sightings: list[VisionSighting] = []     # completed + [] = nothing worth saving
@@ -404,7 +405,9 @@ def embed_images(images: list[bytes]) -> list[list[float]]: ...   # 384 floats e
 def transcribe(audio: bytes, mime: str) -> TranscribeResult: ...            # GPU
 def parse_question(text: str, known_items: list[str]) -> ParsedQuestion: ...  # GPU (LLM) w/ CPU rules fallback
 def compose_answer(view: SightingView | None, outcome: Outcome,
-                   tz: str, now: datetime, still_processing: bool) -> str: ... # CPU, pure
+                   tz: str, now: datetime, still_processing: bool,
+                   *, item: str | None = None) -> str: ...  # CPU, pure; item names the
+                   # item for no_match and the suggestion for needs_clarification (PR #45)
 ```
 
 Each function ships with a mock in the same package (`vision/mock.py`, `text/mock.py`) returning fixture data. The backend selects implementations through `backend/providers.py` based on config.

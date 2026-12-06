@@ -154,3 +154,12 @@ def test_no_suggestion_is_left_alone() -> None:
     # "I can't find it." → item null, no suggestion → backend asks which item.
     p = ParsedQuestion.model_validate(parsed(item=None))
     assert apply_known_items(p, KNOWN) == p
+
+
+@pytest.mark.parametrize("suggestion", ["", "   ", "k" * 41])
+def test_invalid_suggestion_dropped_when_item_named(suggestion: str) -> None:
+    # PR #41 review (Vision): the suggestion is dropped before it is validated, so a blank or
+    # over-long suggestion next to a named item does not reject the parse.
+    p = ParsedQuestion.model_validate(parsed(item="wallet", suggested_item=suggestion))
+    assert p.item == "wallet"
+    assert p.suggested_item is None

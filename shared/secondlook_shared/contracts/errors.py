@@ -1,9 +1,8 @@
 """API error envelope (MASTER_SPEC §7.1)."""
 
 from typing import Literal
-from uuid import UUID
 
-from pydantic import Field
+from pydantic import UUID4, Field
 
 from ._base import ERROR_MESSAGE_MAX_LENGTH, ContractModel
 
@@ -37,7 +36,7 @@ ERROR_HTTP_STATUS: dict[str, int] = {
 class ErrorDetail(ContractModel):
     code: ErrorCode
     message: str = Field(min_length=1, max_length=ERROR_MESSAGE_MAX_LENGTH)
-    request_id: UUID
+    request_id: UUID4
 
 
 class ErrorEnvelope(ContractModel):
