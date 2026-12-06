@@ -17,7 +17,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 10 | 2 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 1 | 5 | 0 | C2 not reached |
-| M2 Independent development | 20 | 0 | 2 | 0 | — |
+| M2 Independent development | 20 | 0 | 3 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -108,7 +108,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | IN_REVIEW | Passes utterance table; never invents items | text/secondlook_text/rules.py | #45 | Also the fallback; aliases per MASTER_SPEC §13.1 (#39). From text/rules-compose (#48), merged into #45; the mock uses it |
-| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | NOT_STARTED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | | Can develop against a stand-in model |
+| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | IN_REVIEW | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | #71 | Issue #61. parse.py + prompts/parse_question.txt, tested against a stand-in model; the timeout comes from the backend's PARSER_TIMEOUT_S setting (#50, agreed on #53); real-model check now possible (#44 merged) |
 | M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | IN_REVIEW | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
 | M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Revised by PR #21 |
