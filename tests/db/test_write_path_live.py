@@ -140,3 +140,16 @@ def test_prune_frames_keeps_referenced_and_open_session_frames(stores) -> None:
     for f in (kept, merged, running, open_frame):
         assert sessions.get_frame(f.frame_id) is not None
     assert writes.prune_frames(T0 + timedelta(minutes=10)) == 0
+
+
+def test_set_frame_status_never_moves_a_frame_back_to_queued(stores) -> None:
+    """#147 (Ade on #160): intake's post-admit 'queued' write keeps a later status and
+    still records is_anchor; any other status is written as usual."""
+    _pg, sessions, _writes, sid, _room = stores
+    done_frame, fresh = frame(sessions, sid, 0), frame(sessions, sid, 2)
+    sessions.set_frame_status(done_frame.frame_id, "completed")
+    sessions.set_frame_status(done_frame.frame_id, "queued", is_anchor=True)
+    got = sessions.get_frame(done_frame.frame_id)
+    assert (got.status, got.is_anchor) == ("completed", True)
+    sessions.set_frame_status(fresh.frame_id, "skipped_blurry", is_anchor=False)
+    assert sessions.get_frame(fresh.frame_id).status == "skipped_blurry"

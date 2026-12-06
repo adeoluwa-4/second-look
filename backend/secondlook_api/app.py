@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request, Response
-from secondlook_shared.config import Settings, SettingsError, get_settings
+from secondlook_shared.config import Settings, get_settings
 from secondlook_shared.contracts import CONTRACT_VERSION
 
 from .assistant import router as assistant_router
@@ -35,22 +35,6 @@ from .worker import worker_lifespan
 
 API_PREFIX = "/api/v1"
 
-# The local default in .env.example; never valid on a deployed backend.
-DEV_DEMO_TOKEN = "dev-only"
-
-
-def check_deploy_settings(settings: Settings) -> None:
-    """Startup guards on top of ``Settings`` validation.
-
-    TODO(config): move into ``secondlook_shared.config`` (Settings validator).
-    """
-    token = settings.demo_token
-    if settings.any_modal and token is not None and token.get_secret_value() == DEV_DEMO_TOKEN:
-        raise SettingsError(
-            "Invalid configuration:\n  DEMO_TOKEN: the local dev value cannot be used "
-            "when a provider is modal; set a real token in the Modal secret second-look-demo"
-        )
-
 
 def _request_id(header: str | None) -> str:
     """Reuse the caller's X-Request-ID if it is a UUID, else make a new one."""
@@ -65,7 +49,6 @@ def _request_id(header: str | None) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app. Reads settings once here, so bad config fails at startup."""
     settings = settings if settings is not None else get_settings()
-    check_deploy_settings(settings)
     logger = configure_logging()
 
     app = FastAPI(

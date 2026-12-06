@@ -16,6 +16,8 @@ from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "db" / "migrations"
 SCHEMAS = ("public", "test")
+# schema_migrations.version holds a file name without ".sql"; 0003 caps it at this length.
+VERSION_MAX_LENGTH = 100
 
 
 def migration_files(directory: Path = MIGRATIONS_DIR) -> list[Path]:

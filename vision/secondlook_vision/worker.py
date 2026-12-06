@@ -85,8 +85,15 @@ class VisionPipeline:
             return  # still lagging: the caller takes the no-room path
         try:
             version, references = self._reference_source()
-        except Exception:
+        except Exception as exc:
             self._read_failed, self._retry_at = True, now + self._reference_retry_s
+            # Class name only: database errors can carry the DSN or host (#192). Logged once
+            # per read attempt; frames in the cooldown don't read, so they don't log.
+            logger.warning(
+                "room references read failed: error=%s retry_in_s=%g",
+                type(exc).__name__,
+                self._reference_retry_s,
+            )
             raise
         self._read_failed = False
         if self._refs_version is None or version > self._refs_version:
@@ -151,7 +158,9 @@ class VisionPipeline:
                 (embedding,) = self._embedder.embed_images([image])
                 if len(embedding) != EMBEDDING_SIZE:
                     raise ValueError("unexpected embedding size")
-            except Exception:  # noqa: BLE001 - model failures become a failed frame
+            except Exception as exc:  # noqa: BLE001 - model failures become a failed frame
+                # Class name only, never the message (#192).
+                logger.warning("room embedding failed: error=%s", type(exc).__name__)
                 return self._failed(
                     frame_id, session_id, captured_at, used, "room embedding failed"
                 )

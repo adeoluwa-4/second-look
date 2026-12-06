@@ -9,7 +9,7 @@
 | Approvers | Integration (hosting owner); team |
 
 ## Context
-The models (Qwen3-VL-4B, DINOv2-S, faster-whisper large-v3, a parser LLM) need a GPU, a public HTTPS endpoint and zero cost (MASTER_SPEC NFR-3).
+The models (Qwen3-VL-4B, DINOv2-S, faster-whisper large-v3, a parser LLM; faster-whisper was later deferred and is not in the demo, see ADR-0004) need a GPU, a public HTTPS endpoint and zero cost (MASTER_SPEC NFR-3).
 
 ## Options considered
 | Option | Pros | Cons |
