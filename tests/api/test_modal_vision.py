@@ -242,6 +242,7 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
     fake_modal.App = lambda *a, **k: types.SimpleNamespace(cls=passthrough)
     fake_modal.method = passthrough
     fake_modal.enter = passthrough
+    fake_modal.Secret = types.SimpleNamespace(from_name=lambda *a, **k: object())
     fake_images = types.ModuleType("infra.images")
     fake_images.MODELS_DIR, fake_images.gpu_image, fake_images.model_volume = (
         "/models",
@@ -253,7 +254,7 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "infra.images", fake_images)
 
     # load() builds the real pipeline; its models (torch, vLLM) are replaced with the mock
-    # embedder and a fixed Qwen reply, and the reference read with a settable version.
+    # embedder and a fixed Qwen reply, and the Postgres reference read with a settable version.
     class FakeEmbedder:
         def __init__(self, *args, **kwargs) -> None:
             pass
@@ -268,12 +269,15 @@ def scaffold(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr("secondlook_vision.rooms.DinoV2Embedder", FakeEmbedder)
     monkeypatch.setattr("secondlook_vision.qwen_client.QwenClient", FakeQwen)
+    refs = types.SimpleNamespace(version=4)
+    monkeypatch.setattr(
+        "secondlook_vision.references.PostgresReferenceSource",
+        lambda dsn: lambda: (refs.version, {}),
+    )
 
     spec = importlib.util.spec_from_file_location("modal_vision_under_test", SCAFFOLD)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    refs = types.SimpleNamespace(version=4)
-    module._room_references = lambda: (refs.version, {})
     worker = getattr(module, module.CLASS_NAME)()
     worker.load()
     worker.fake_refs = refs
