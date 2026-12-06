@@ -36,8 +36,9 @@ LOCAL_PACKAGES = {
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
-    # Same pins as local: the [api] extra plus the base dependencies, and the [vision]
-    # extra (opencv, numpy) because intake runs frame screening on this CPU image (#73).
+    # Same pins as local: the base dependencies plus the [api] and [vision] extras. The
+    # backend runs vision.screening in-process on CPU (MASTER_SPEC §5 sequence), and
+    # providers.py imports secondlook_vision, so OpenCV and NumPy must be installed.
     .pip_install_from_pyproject(
         str(ROOT / "pyproject.toml"), optional_dependencies=["api", "vision"]
     )

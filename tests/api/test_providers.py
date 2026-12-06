@@ -59,9 +59,15 @@ def test_modal_stubs_name_their_task(monkeypatch: pytest.MonkeyPatch, modal_secr
     s = load_settings()
     with pytest.raises(NotImplementedError, match="M2-VIS-04"):
         providers.get_vision_provider(s).analyze_frame(b"", uuid4(), uuid4(), datetime.now(UTC), 1)
-    # The text client falls back to the rules parser until M2-TXT-02 (§11).
-    parsed = providers.get_text_provider(s).parse_question("where are my keys?", ["keys"])
-    assert parsed.parser == "rules" and parsed.item == "keys"
+
+
+def test_modal_text_client_falls_back_to_rules(
+    monkeypatch: pytest.MonkeyPatch, modal_secrets
+) -> None:
+    # §11 "Parser LLM down": until M2-TXT-02 wires the worker, /ask still answers.
+    monkeypatch.setenv("TEXT_PROVIDER", "modal")
+    out = providers.get_text_provider(load_settings()).parse_question("where are my keys?", KNOWN)
+    assert (out.intent, out.item, out.parser) == ("find_item", "keys", "rules")
 
 
 def test_stt_mock_stays_a_stand_in() -> None:
@@ -119,8 +125,10 @@ def test_parser_timeout_setting_is_always_passed(
 
 
 def test_parser_timeout_default_and_bounds(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert load_settings().parser_timeout_s == 3.0
-    for bad in ("0", "-1", "30"):
+    assert load_settings().parser_timeout_s == 1.5
+    monkeypatch.setenv("PARSER_TIMEOUT_S", "10")
+    assert load_settings().parser_timeout_s == 10.0
+    for bad in ("0", "-1", "10.5", "15", "30"):
         monkeypatch.setenv("PARSER_TIMEOUT_S", bad)
         with pytest.raises(SettingsError, match="PARSER_TIMEOUT_S"):
             load_settings()
