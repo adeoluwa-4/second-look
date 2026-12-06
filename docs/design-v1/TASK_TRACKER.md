@@ -6,7 +6,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (voice revision, PR #21)
+Last updated: 2026-12-06 (Modal retention wording, #42)
 
 ---
 
@@ -15,9 +15,9 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 12 | 10 | 1 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 10 | 0 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 0 | 0 | 0 | — |
+| M0 Architecture & setup | 12 | 10 | 2 | 0 | C1 reached 2026-12-05 |
+| M1 Shared foundations | 11 | 6 | 2 | 0 | C2 not reached |
+| M2 Independent development | 20 | 0 | 3 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -25,9 +25,9 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
-| Vision | 11 | 1 | M0-VIS-02 datasets and test photos (#7) |
-| Text | 11 | 3 | M2-TXT-01 rules parser and M2-TXT-03 answer composer (unblocked) |
-| Integration | 29 | 4 | M1-INT-01 contracts package |
+| Vision | 11 | 2 | M0-VIS-02 datasets and test photos (#7) |
+| Text | 11 | 4 | M1-TXT-01, M2-TXT-01, M2-TXT-03 in review (#45); then M2-TXT-02 LLM parser (needs M1-INT-07) and M2-TXT-05 Ask screen |
+| Integration | 30 | 8 | M1-INT-01 contracts package |
 | Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
 ### Checkpoint approvals
@@ -45,7 +45,6 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 | # | Blocker | Blocks | Owner | Resolution |
 |---|---|---|---|---|
 | B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M3-INT-01 | INT | M1-INT-07 |
-| B4 | Modal terms for household images not yet checked (O7); spending limits are set | Any live household frames (M3) | INT | M1-INT-08 |
 
 ## 3. Upcoming dependencies
 | When this completes | It unblocks |
@@ -82,16 +81,17 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M1 — Shared foundations
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M1-INT-01 | Contracts package v0.2.0 (MASTER_SPEC §7.3; 0.2.0 adds `ParsedQuestion.suggested_item`, #8) with valid/invalid unit tests | INT | P0 | M0-ALL-01, M0-INT-01 | IN_REVIEW | All models import; tests cover each field rule | shared/secondlook_shared/contracts/, tests/contracts/ | #41 | Issue #29 |
+| M1-INT-01 | Contracts package v0.2.0 (MASTER_SPEC §7.3; 0.2.0 adds `ParsedQuestion.suggested_item`, #8) with valid/invalid unit tests | INT | P0 | M0-ALL-01, M0-INT-01 | COMPLETED | All models import; tests cover each field rule | shared/secondlook_shared/contracts/, tests/contracts/ | #41 | Issue #29 |
 | M1-INT-02 | Settings + provider selection (`*_PROVIDER=mock|modal`) | INT | P0 | M1-INT-01 | IN_REVIEW | Switching env var swaps implementation with no code change; tested | shared/secondlook_shared/config.py, backend/secondlook_api/providers.py | | Issue #30 |
 | M1-INT-03 | DB migration v1 + test-DB approach (O10) | INT | P0 | M1-INT-01 | NOT_STARTED | Migration applies twice cleanly to a fresh test schema; tables mirror contracts; no image/audio columns | db/migrations/0001_init.sql, scripts/reset.py | | Supabase project `aobiysdymkjzjsjjeyqo` exists, empty |
 | M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | IN_REVIEW | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | | Issue #32 |
-| M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | NOT_STARTED | App in Expo Go shows health status from the deployed backend | app/ | | |
-| M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | | O4 closed at C1 |
-| M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for |
+| M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | IN_REVIEW | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33 |
+| M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | #70 | Issue #34. O4 closed at C1 |
+| M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | #35 | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for. Branch text/fixtures: 33 questions (37 with text/rules-compose), 6 clarification sequences, 24 answer cases (29 with text/rules-compose); depends on #41 |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | NOT_STARTED | CI fails on any contract drift; O4 decided | tests/contracts/ | | Checkpoint C2 |
-| M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | NOT_STARTED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py | | Blocker B2; long pole; run in parallel from now |
-| M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | IN_PROGRESS | Limits set and notification on; credits recorded; Modal terms checked | — | | Usage limit $35, spend limit $5, $29 credit left (2026-12-05); terms check remaining |
+| M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | COMPLETED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py, infra/gpu_smoke.py | #44 | Issue #37. vLLM 0.19.1, torch 2.10.0+cu128, transformers 4.57.6. L4: Qwen3-VL-4B engine load 50-54 s, 15.4 GiB used at 0.70 util (weights 8.68 GiB), warm vision JSON 3.4 s (88 tok), warm parser-style call 0.73 s (reduced schema, a floor: real parser re-measured in M2-TXT-02); cold start 90-100 s, so the demo keeps one warm container (M5-INT-02); DINOv2 load 0.6 s, 0.4 GiB, warm embed 16 ms (1 img) / 75 ms (8) |
+| M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | COMPLETED | Limits set and notification on; credits recorded; Modal terms checked | — | #43 | Issue #38. Usage limit $35, spend limit $5, $29 credit left (2026-12-05) |
+| M1-INT-09 | Correct the "images never stored" wording for Modal's 7-day input retention; close O7 and B4 | INT | P1 | M1-INT-08 | COMPLETED | No design-v1 doc claims zero retention on Modal's side | docs/design-v1/ | #43 | Issue #42. Branch integration/retention-wording |
 
 ### M2 — Independent development
 #### Vision
@@ -101,15 +101,15 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-VIS-02 | Room embedding + matcher (cosine, margin over next different room, smoothing, unknown) | VIS | P0 | C1 | NOT_STARTED | Tests on stored vectors: return visit matches; ambiguous → unknown | vision/secondlook_vision/rooms.py | | |
 | M2-VIS-03 | Qwen3-VL description: prompt, guided JSON, normalization → FrameAnalysis | VIS | P0 | C2 | NOT_STARTED | Output validates; failure ≠ empty; unsupported room/location → null | vision/secondlook_vision/describe.py, normalize.py, prompts/ | | |
 | M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | NOT_STARTED | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | | Blocked by B2 |
-| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | NOT_STARTED | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | | Photos stay local |
+| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | NOT_STARTED | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | | Photos stay local; Images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
 | M2-VIS-06 | Decide O5: thresholds, reference counts, refresh limits, queue depth/expiry | VIS | P0 | M2-VIS-02 | NOT_STARTED | Values recorded in MASTER_SPEC | docs/design-v1/MASTER_SPEC.md | | Feeds M2-INT-03 drop policy |
 
 #### Text
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | NOT_STARTED | Passes utterance table; never invents items | text/secondlook_text/rules.py | | Also the fallback |
-| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | NOT_STARTED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | | Can develop against a stand-in model |
-| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | NOT_STARTED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | |
+| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | IN_REVIEW | Passes utterance table; never invents items | text/secondlook_text/rules.py | #45 | Also the fallback; aliases per MASTER_SPEC §13.1 (#39). From text/rules-compose (#48), merged into #45; the mock uses it |
+| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | IN_REVIEW | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | #71 | Issue #61. parse.py + prompts/parse_question.txt, tested against a stand-in model; the timeout comes from the backend's PARSER_TIMEOUT_S setting (#50, agreed on #53); real-model check now possible (#44 merged) |
+| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | IN_REVIEW | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
 | M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Revised by PR #21 |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |
@@ -121,7 +121,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | NOT_STARTED | Duplicate → `already_received`; closed session → 409; future time rejected | backend/.../sessions.py, intake.py | | |
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | NOT_STARTED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/.../queue.py | | Drop policy per O5/O6 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | NOT_STARTED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/.../store/ | | |
-| M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | NOT_STARTED | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/.../store/search.py | | |
+| M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | NOT_STARTED | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/.../store/search.py | | Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
 | M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | NOT_STARTED | Typed and audio paths return identical `answer`; each outcome tested | backend/.../routes/assistant.py | | |
 | M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | NOT_STARTED | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | | |
 | M2-INT-08 | Seed and reset scripts | INT | P1 | M1-INT-03 | NOT_STARTED | Seed creates demo rooms and sightings; reset clears session data | scripts/seed.py, scripts/reset.py | | |

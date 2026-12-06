@@ -48,7 +48,7 @@ Where the reference docs conflict, this spec states the resolution and its label
 | G1 Answer "where did I last see X" from real camera evidence | End-to-end demo: walk past an item, ask, get the correct room/location/time |
 | G2 Never overclaim | No answer states ownership, current presence, or an unsupported room or surface |
 | G3 Fast, consistent answers | Typed and spoken versions of a question return the identical sentence; warm answer ≤ 2 s |
-| G4 Privacy by design | No images, video or audio persisted anywhere |
+| G4 Privacy by design | No images, video or audio persisted by Second Look (Modal's own input retention: §10) |
 | G5 Zero cost | Runs within free credits with an enforced $0 overage limit |
 | G6 Buildable by three people in parallel | Contract-first, mock-first plan in this document |
 
@@ -91,7 +91,7 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 | NFR-1 | Warm question → answer latency | ≤ 2 s (measured 0.6 s for STT+LLM on L40S in the reference benchmark) | REQUIRED |
 | NFR-2 | Capture → searchable delay | Typically ≤ 30 s at the chosen cap; measured in the cap test | AGREED |
 | NFR-3 | Cost | Inside free Modal credits; workspace net-spend limit $0 after credits; free Supabase tier | REQUIRED |
-| NFR-4 | Privacy | No image/audio bytes on disk server-side, in logs, DB or retries; phone cache deleted per §11 | REQUIRED |
+| NFR-4 | Privacy | No image/audio bytes written by our code to disk, logs, DB or retries; phone cache deleted per §11; Modal's input retention per §10 | REQUIRED |
 | NFR-5 | Honesty | Answers state "last seen" and time; never present tense location or ownership | REQUIRED |
 | NFR-6 | Reproducibility | Pinned Python/Node deps; every teammate can run mocks without a GPU or Mac | REQUIRED |
 | NFR-7 | Accessibility | Large text, clear controls, typed input always available | REQUIRED |
@@ -135,7 +135,7 @@ Judging criteria (equal weight): Technology, Design, Completion, Learning, Origi
 | P4 | Contract-first, mock-first: every component boundary has a Pydantic/TypeScript contract, fixtures and a mock | AGREED (ADR-0007) |
 | P5 | Vision observes, storage remembers, Text interprets and words the answer | AGREED |
 | P6 | Providers are selected by configuration (`*_PROVIDER=mock|modal`) | AGREED |
-| P7 | No images or audio persisted | AGREED (ADR-0006) |
+| P7 | No images or audio persisted by Second Look | AGREED (ADR-0006) |
 | P8 | Avoid premature abstraction: one backend service, one Python project, no message broker | AGREED |
 
 ### 5.3 Data flows
@@ -519,12 +519,14 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 
 | Topic | Requirement |
 |---|---|
-| Images | Server memory only; released after skip, expiry, completion or failure; never in logs, DB, disk retries |
+| Images | Not stored by Second Look: server memory only; released after skip, expiry, completion or failure; never in our logs, DB or disk retries. Modal may retain function inputs (frame bytes sent with `.remote()`) for up to 7 days, encrypted, then deletes them ([security guide](https://modal.com/docs/guide/security)) |
 | Phone cache | Delete after any 202 or 4xx, and after the final failed upload retry; clean up on interruption and app restart; same for reference uploads |
-| Audio | The app records no audio. Questions arrive as text from iPhone keyboard dictation or typing; iOS controls dictation and may process speech on Apple's servers depending on device settings. If a server speech path is ever re-enabled: disclosed to the user, memory only server-side, phone temp file deleted after the attempt |
+| Audio | The app records no audio. Questions arrive as text from iPhone keyboard dictation or typing; iOS controls dictation and may process speech on Apple's servers depending on device settings. If a server speech path is ever re-enabled: disclosed to the user, not stored by Second Look server-side (Modal may retain function inputs up to 7 days, as for images), phone temp file deleted after the attempt |
+| Question text | Stored in Supabase for the demo (transcripts). Text sent to the parser LLM on Modal may also be retained as a function input for up to 7 days, encrypted; no media, so no change to the privacy position |
 | Secrets | Supabase secret key only in Modal secrets/local `.env`; never in app, repo or chat |
 | Demo token | Treated as **public**. Restricted to this API, rate limited, rotated after the event, used only with staged demo data from consenting team members |
-| Hosting permission | Confirm Modal terms for transient household imagery and incidental people before live use [OPEN] |
+| Hosting permission | Modal [terms](https://modal.com/legal/terms) allow transient household frames, checked in #38. Conditions: staged rooms and consenting team members only; no health or patient data (no BAA); no face or person recognition or embeddings; never log image bytes or base64, including in tracebacks; no frames in Modal Dicts, Queues or Volumes; rotate the demo token after the event |
+| Zero-retention option | Later choice for M2-VIS-04 / M2-INT-03: send frames to the vLLM server over HTTP, which the [security guide](https://modal.com/docs/guide/security) lists as zero-retention. **Unverified:** whether our FastAPI `asgi_app` upload route is retained as a Web Function (up to 7 days) or an Endpoint (none) |
 | Beocat | Not used; its policy excludes identifiable data |
 | Data scope | One household; demo data from consenting participants only |
 
@@ -588,9 +590,27 @@ The system is accepted for the demo when:
 3. The answer is ownership-neutral, includes the time, and is identical in chat and speech.
 4. "Those aren't mine" yields the next distinct match or the exhaustion message.
 5. All §12.2 cases pass.
-6. No image/audio bytes exist in DB, logs or disk after a full session (checked by grep and DB query).
+6. No image/audio bytes exist in our DB, logs or disk after a full session (checked by grep and DB query). Modal's encrypted input retention (§10) is outside this check.
 7. Health reports all workers warm; spend limit verified.
 8. The demo script passes twice consecutively on the deployed system.
+
+### 13.1 Demo item list (#39)
+
+One list is shared by the vision test images, the parser's `known_items` and aliases, the voice examples and the demo script. Text confirmed it on #39; **Vision confirmation pending (Ali)**.
+
+| Item (`known_items`) | Aliases (rules parser) | Role in the demo |
+|---|---|---|
+| keys | — | Headline flow; also the "Do you mean the keys?" clarification ("the thing I open the door with") |
+| wallet | billfold | "I found my keys, but where's my wallet?" |
+| glasses | specs, spectacles, eyeglasses | Attribute question ("Where are my red glasses?") |
+| remote (two) | clicker, controller | Look-alike pair for "Those aren't mine" and the next match; the two must differ by a visible detail such as colour or button |
+| mug (optional) | cup | Extra item |
+| phone (optional) | cellphone, iphone, mobile | Extra item |
+
+- `known_items = ["keys", "wallet", "glasses", "remote", "mug", "phone"]`. Aliases and descriptions only *suggest* a known item, confirmed by "Do you mean the …?" (§7.7).
+- The parser copies the item exactly as said ("key" stays "key"). **Retrieval matches singular and plural forms** (M2-INT-05).
+- Dropping mug or phone changes only `known_items` and their alias entries.
+- Every listed item must appear in the vision proof-test images (M2-VIS-05, #40).
 
 ## 14. Known limitations and unresolved decisions
 
@@ -611,7 +631,7 @@ The system is accepted for the demo when:
 | O4 | `room_match_score` nesting; `bbox` units | Vision | C2 | **Closed**: score on the frame; bbox 0–1; `room_tentative` per sighting |
 | O5 | Screening thresholds, reference counts, refresh limits, queue depth/expiry | Vision | M2-VIS-06 | Open; starting values in config |
 | O6 | Priority under load; "within ~5%" | Vision | Cap test (M4) | **Closed** (default): clear new view beats a duplicate anchor; 5 percentage points of recall |
-| O7 | Modal hosting permission; spending limits | Integration | Live household frames (M3) | Limits set; terms check open (M1-INT-08) |
+| O7 | Modal hosting permission; spending limits | Integration | Live household frames (M3) | **Closed**: limits set; terms allow transient frames with the §10 conditions (#38) |
 | O8 | Contingency model switch criteria | Vision | Only if runtime fails | **Closed**: Vision approval + same proof test + same contract |
 | O9 | Demo phone and voice input | Text | M0 | **Closed**: iPhone 16, iOS 26.2; Expo Go keyboard dictation and typing (PR #21) |
 | O10 | Test DB approach | Integration | M1 | **Closed**: separate `test` schema, same Supabase project |

@@ -11,5 +11,5 @@ Process: copy `0000-template.md` to the next number, open it with status **Propo
 | [0003](0003-internal-model-calls.md) | Model calls are internal; backend is the sole DB writer | Accepted | All |
 | [0004](0004-voice-input-paths.md) | Voice input: Expo Go keyboard dictation and typing | Accepted (revised 2026-12-06) | Text, Integration |
 | [0005](0005-llm-first-parser.md) | LLM-first question parser with strict output | Accepted | Text, Integration |
-| [0006](0006-no-media-persistence.md) | No images or audio persisted | Accepted | All |
+| [0006](0006-no-media-persistence.md) | No images or audio persisted | Accepted (amended 2026-12-06) | All |
 | [0007](0007-contract-first-monorepo.md) | Contract-first monorepo with mock providers | Accepted | All |

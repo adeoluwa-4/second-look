@@ -8,8 +8,9 @@ directly, not through a provider.
 Both sides are stand-ins for now and raise ``NotImplementedError`` naming the
 task that replaces them:
 
-- mock: the package mocks (``secondlook_vision.mock`` M1-VIS-01 #34,
-  ``secondlook_text.mock`` M1-TXT-01 #35) replace the vision and text stand-ins; STT
+- mock: the package mocks (``secondlook_vision.mock`` from #70 and
+  ``secondlook_text.mock``, both on main) replace the vision and text
+  stand-ins; #51 does the wiring. STT
   stays a stand-in while server speech is deferred (ADR-0004);
 - modal: the Modal clients call the deployed workers (M2-VIS-04, M2-TXT-02,
   M2-TXT-04). These stubs never import ``modal`` and never spend credits.
@@ -70,9 +71,9 @@ class SttProvider(Protocol):
 
 
 class _MockVisionStandIn:
-    """STAND-IN until ``secondlook_vision.mock`` lands (M1-VIS-01, #34)."""
+    """STAND-IN: ``secondlook_vision.mock`` is merged (#70) and awaits backend wiring in #51."""
 
-    _todo = "vision mock not implemented yet: M1-VIS-01 (#34)"
+    _todo = "vision mock merged (#70), awaiting backend wiring in #51"
 
     def analyze_frame(self, image, frame_id, session_id, captured_at, refs_version):
         raise NotImplementedError(self._todo)
@@ -82,9 +83,9 @@ class _MockVisionStandIn:
 
 
 class _MockTextStandIn:
-    """STAND-IN until ``secondlook_text.mock`` lands (M1-TXT-01, #35)."""
+    """STAND-IN until ``secondlook_text.mock`` is wired in (#51)."""
 
-    _todo = "text mock not implemented yet: M1-TXT-01 (#35)"
+    _todo = "text mock not wired in yet: #51"
 
     def parse_question(self, text, known_items):
         raise NotImplementedError(self._todo)
@@ -124,7 +125,7 @@ class ModalTextClient:
         raise NotImplementedError(self._todo)
 
     def compose_answer(self, view, outcome, tz, now, still_processing, *, item=None):
-        # CPU and pure (§7.4): will call secondlook_text.compose in-process.
+        # CPU and pure (§7.4): #51 delegates this to secondlook_text.compose in-process.
         raise NotImplementedError(self._todo)
 
 
