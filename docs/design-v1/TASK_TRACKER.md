@@ -16,8 +16,8 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 11 | 9 | 1 | 0 | C2 not reached |
-| M2 Independent development | 20 | 5 | 6 | 0 | — |
+| M1 Shared foundations | 11 | 9 | 2 | 0 | C2 not reached |
+| M2 Independent development | 20 | 5 | 8 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -34,7 +34,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Checkpoint | Vision | Text | Integration | Date |
 |---|---|---|---|---|
 | C1 contracts v0.1 + architecture | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-05 (PR #6) |
-| C2 contracts v1.0 frozen | ☐ | ☐ | ☐ | |
+| C2 contracts v1.0 frozen | ☐ Ali | ☐ Ade | ☐ Chipo | (tick when the contract suite, M1-INT-06, is merged and green) |
 | C3 typed recall E2E | — | ☐ | ☐ | |
 | C4 live walkthrough E2E | ☐ | ☐ | ☐ | |
 | C5 release baseline | ☐ | ☐ | ☐ | |
@@ -88,7 +88,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | IN_REVIEW | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33 |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | #70 | Issue #34. O4 closed at C1 |
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | #35 | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for. Branch text/fixtures: 33 questions (37 with text/rules-compose), 6 clarification sequences, 24 answer cases (29 with text/rules-compose); depends on #41 |
-| M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | NOT_STARTED | CI fails on any contract drift; O4 decided | tests/contracts/ | | Checkpoint C2 |
+| M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | IN_REVIEW | CI fails on any contract drift; O4 decided | tests/contracts/ | #74 | Checkpoint C2. Issue #36. Branch integration/contract-suite; OpenAPI snapshot runs against the backend from #76 |
 | M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | COMPLETED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py, infra/gpu_smoke.py | #44 | Issue #37. vLLM 0.19.1, torch 2.10.0+cu128, transformers 4.57.6. L4: Qwen3-VL-4B engine load 50-54 s, 15.4 GiB used at 0.70 util (weights 8.68 GiB), warm vision JSON 3.4 s (88 tok), warm parser-style call 0.73 s (reduced schema, a floor: real parser re-measured in M2-TXT-02); cold start 90-100 s, so the demo keeps one warm container (M5-INT-02); DINOv2 load 0.6 s, 0.4 GiB, warm embed 16 ms (1 img) / 75 ms (8) |
 | M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | COMPLETED | Limits set and notification on; credits recorded; Modal terms checked | — | #43 | Issue #38. Usage limit $35, spend limit $5, $29 credit left (2026-12-05) |
 | M1-INT-09 | Correct the "images never stored" wording for Modal's 7-day input retention; close O7 and B4 | INT | P1 | M1-INT-08 | COMPLETED | No design-v1 doc claims zero retention on Modal's side | docs/design-v1/ | #43 | Issue #42. Branch integration/retention-wording |
@@ -117,7 +117,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | NOT_STARTED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | | |
+| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | IN_REVIEW | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | #83 | Issue #63. Branch integration/rooms-routes; in-memory store until the Postgres store; multipart field `images`; mock embeds once #75 merges |
 | M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | IN_REVIEW | Duplicate → `already_received`; closed session → 409; future time rejected | backend/secondlook_api/sessions.py, intake.py | #79 | Issue #64. Branch integration/intake (targets main; #78 merged); in-memory session store until M2-INT-04; screening stand-in until #73 |
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | COMPLETED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | #78 | Issue #65. Branch integration/queue, stacked on #76. In-flight cap 2 and worker deadline 60 s (Ade, #65). Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | IN_REVIEW | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/secondlook_api/store/, worker.py | | Issue #66. Branch integration/write-path, stacked on #79 (intake); Postgres stores when DATABASE_URL is set; live test tests/db/test_write_path_live.py |

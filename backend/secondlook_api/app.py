@@ -27,6 +27,7 @@ from .store.frames import PgSessionStore
 from .store.pg import Pg
 from .store.writes import MemoryWriteStore, PgWriteStore
 from .worker import worker_lifespan
+from .routes import rooms
 
 API_PREFIX = "/api/v1"
 
@@ -72,6 +73,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=worker_lifespan,
     )
     app.state.settings = settings
+    # Rooms (M2-INT-01): in memory until the Postgres room store lands. The vision mock
+    # maps its fixture rooms onto these (#51); refs_version goes to every frame (§7.4).
+    app.state.room_store = rooms.MemoryRoomStore()
+    app.state.vision = get_vision_provider(settings, room_ids=app.state.room_store.room_ids)
+    app.state.refs_version = lambda: app.state.room_store.refs_version
     # Capture state and write path (M2-INT-02..04). Postgres when DATABASE_URL is set,
     # else in memory (local runs and tests).
     if settings.database_url is not None:
@@ -82,8 +88,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         memory = MemorySessionStore()
         app.state.session_store = memory
         app.state.write_store = MemoryWriteStore(memory)
-    app.state.vision = get_vision_provider(settings)
-    app.state.refs_version = lambda: 0  # the rooms store (M2-INT-01, #83) supplies this
     app.state.frame_queue = FrameQueue.from_settings(settings)
     app.state.screening = SessionScreening(*default_screening())
     install_error_handlers(app)
@@ -121,7 +125,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sessions_router, prefix=API_PREFIX)
     app.include_router(intake_router, prefix=API_PREFIX)
     # Every other route module builds its router with auth.protected_router() and is
-    # included here as it lands (M2), e.g. app.include_router(rooms.router, prefix=API_PREFIX).
+    # included here as it lands (M2).
+    app.include_router(rooms.router, prefix=API_PREFIX)
     return app
 
 
