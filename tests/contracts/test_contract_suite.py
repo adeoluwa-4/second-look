@@ -10,7 +10,7 @@ CI fails when any component drifts from the agreed shapes:
    compared with ``snapshots/contracts.schema.json``. Changing a contract field without
    updating the snapshot (and the fixtures) fails.
 4. OpenAPI: the backend's ``/api/v1/openapi.json`` is compared with
-   ``snapshots/openapi.json``. Skipped until the backend app exists (#32).
+   ``snapshots/openapi.json``. Never skipped: a missing or broken backend import fails.
 
 Regenerate the snapshots after an agreed contract change (bump CONTRACT_VERSION, and
 get the §8.3 approvals):
@@ -318,16 +318,10 @@ def test_fixture_drift_fails_validation() -> None:
 # ---------------------------------------------------------------- 4. OpenAPI snapshot
 
 
-def _backend_app():
-    try:
-        from secondlook_api.app import create_app  # optional until #32 merges
-    except ImportError as exc:
-        pytest.skip(f"backend app not on this branch yet (needs #32, backend skeleton): {exc}")
-    return create_app
-
-
 def test_openapi_matches_snapshot(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    create_app = _backend_app()
+    # No skip guard: the backend is on main (#76), so a missing module or a broken
+    # import inside the app fails here instead of passing as a skip (Ade on #74).
+    from secondlook_api.app import create_app
     from secondlook_shared.config import load_settings
 
     for name in ("VISION_PROVIDER", "TEXT_PROVIDER", "STT_PROVIDER", "DATABASE_URL", "DEMO_TOKEN"):
