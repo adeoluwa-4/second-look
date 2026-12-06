@@ -1,3 +1,4 @@
+import { noticeNext } from './fakeMemory';
 import type { ApiClient } from './client';
 import { ApiError } from './client';
 import { FakeAssistant } from './fakeQuery';
@@ -186,6 +187,7 @@ export class FakeApiClient implements ApiClient {
     const status = FAKE_INTAKE[this.framesSeen % FAKE_INTAKE.length];
     this.framesSeen += 1;
     const analyzed = status === 'queued' ? 1 : 0;
+    if (analyzed) noticeNext(); // fake mode: the pretend model remembers the next scripted item
     s.info = {
       ...s.info,
       frames_received: s.info.frames_received + 1,
