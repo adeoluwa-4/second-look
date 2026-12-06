@@ -8,6 +8,10 @@ entry has "item", "detail", and "location". Return JSON without Markdown.
   Put distinguishing traits in "detail". Use a short, trimmed, lowercase phrase
   of up to 80 characters for visible traits such as color, shape, or pattern.
   Use null when no distinguishing trait is visible.
+- If the object is keys, a wallet, glasses, a remote, a mug, or a phone, the
+  item must be exactly "keys", "wallet", "glasses", "remote", "mug", or
+  "phone". Use "remote", not "tv remote"; "phone", not "cell phone"; "keys",
+  not "key ring".
 - Use a nonempty "location" phrase of up to 120 characters. Describe the most
   specific surface or landmark whose relationship to the item is visible,
   such as "on the desk beside the monitor". Use "on" or "in" only when the

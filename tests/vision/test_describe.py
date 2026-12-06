@@ -63,7 +63,27 @@ def test_unknown_room_keeps_supported_landmark():
     assert result.sightings[0].location == "on the doorway ledge"
 
 
-@pytest.mark.parametrize("location", [None, "  ", "unknown", "somewhere nearby"])
+@pytest.mark.parametrize(
+    "location",
+    [
+        None,
+        "  ",
+        "unknown",
+        "Unknown.",
+        "N/A",
+        "none",
+        "null",
+        "nowhere",
+        "somewhere nearby",
+        "[0.4, 0.5]",
+        "Kitchen",
+        "in the living room",
+        "In the Kitchen.",
+        "the bedroom",
+        "in hallway",
+        "home",
+    ],
+)
 def test_unsupported_location_is_omitted(location):
     result = analyze(
         response(
@@ -74,6 +94,63 @@ def test_unsupported_location_is_omitted(location):
 
     assert result.status == "completed"
     assert [s.item for s in result.sightings] == ["phone"]
+
+
+def test_mixed_reply_keeps_only_the_useful_placement():
+    result = analyze(
+        response(
+            {"item": "keys", "detail": None, "location": "Kitchen"},
+            {"item": "wallet", "detail": None, "location": "[0.4, 0.5]"},
+            {"item": "mug", "detail": None, "location": "on the desk"},
+        )
+    )
+
+    assert result.status == "completed"
+    assert [(s.item, s.location) for s in result.sightings] == [("mug", "on the desk")]
+
+
+def test_placement_naming_a_room_is_kept():
+    result = analyze(
+        response({"item": "mug", "detail": None, "location": "on the kitchen counter"})
+    )
+
+    assert [s.location for s in result.sightings] == ["on the kitchen counter"]
+
+
+@pytest.mark.parametrize(
+    ("raw_item", "item"),
+    [
+        ("tv remote", "remote"),
+        ("Cell Phone", "phone"),
+        ("key ring", "keys"),
+        ("reading glasses", "glasses"),
+        ("coffee mug", "mug"),
+        ("billfold", "wallet"),
+        ("book", "book"),
+    ],
+)
+def test_demo_item_names_are_pinned(raw_item, item):
+    result = analyze(response({"item": raw_item, "detail": None, "location": "on the desk"}))
+
+    assert [s.item for s in result.sightings] == [item]
+
+
+def test_demo_item_names_are_pinned_in_the_prompt():
+    client = response()
+    analyze(client)
+    _, prompt, _ = client.complete_json.call_args.args
+
+    assert '"remote", not "tv remote"' in prompt
+    assert '"phone", not "cell phone"' in prompt
+
+
+def test_too_many_sightings_is_a_failure():
+    sightings = [{"item": "mug", "detail": None, "location": "on the desk"}] * 21
+    result = analyze(response(*sightings))
+
+    assert result.status == "failed"
+    assert result.sightings == []
+    assert result.error == "invalid vision model output"
 
 
 def test_successfully_described_empty_frame():
