@@ -10,7 +10,7 @@ import pytest
 # The backend needs the api extra (fastapi, and httpx for the test client). On a
 # `.[dev]`-only install these tests skip instead of failing collection. CI installs
 # `.[dev,api,vision]`, so there a missing extra must fail loudly, never skip.
-if os.environ.get("CI"):
+if os.environ.get("CI") == "true":  # GitHub Actions sets CI=true
     import fastapi  # noqa: F401
     import starlette.testclient  # noqa: F401
 else:

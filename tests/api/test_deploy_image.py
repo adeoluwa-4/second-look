@@ -87,7 +87,7 @@ def test_every_imported_local_package_is_in_the_image() -> None:
 
 
 def test_image_layout_imports_app_and_both_mocks(tmp_path: Path) -> None:
-    if not os.environ.get("CI"):  # CI installs the api extra; there a missing one must fail
+    if os.environ.get("CI") != "true":  # CI installs the api extra; there a missing one must fail
         pytest.importorskip("fastapi")
     for name, rel in _local_packages().items():
         shutil.copytree(
