@@ -7,7 +7,9 @@ description: Use when asked to review a SecondLook GitHub pull request. One inde
 
 Team-authored. By default, only one independent agent needs to review and sign off on a pull request. Several agents review the same pull request only when it is cross-component (see below). Each assigned agent reviews independently, posts **one** review, and stops. The PR author decides what to do with the feedback.
 
-**Cross-component PR.** A PR is cross-component when it touches a shared contract (`secondlook_shared/contracts`), shared fixtures, the database schema, the provider interfaces, or another workstream's directory. Only the reviewers for the affected components are required, not all 4 team members. The PR author decides this when requesting reviews.
+**Independent default reviewer.** The default reviewer should be from a different workstream than the author. If the only reviewer wrote the conditions being checked, add one reviewer from another workstream.
+
+**Cross-component PR.** A PR is cross-component when it touches a shared contract (`secondlook_shared/contracts`), shared fixtures, the database schema, the provider interfaces, or another workstream's directory. Only the reviewers for the affected components are required, not every workstream. The PR author decides this when requesting reviews.
 
 **Comment only.** A reviewer never commits, pushes, edits files, resolves threads or changes GitHub labels on the PR. It reads and comments, nothing else.
 
@@ -106,7 +108,7 @@ Reviewers provide recommendations; they do not collectively control the final de
 
 ## 6. Completion
 
-A review cycle is complete when the single assigned agent (or, for cross-component PRs, each assigned component reviewer) has submitted its review and the PR author has posted the decision table (section 5). Do not wait for all 4 team members unless the PR depends on all 4 components. Do not continue discussion unless explicitly asked. The PR author decides whether to revise, merge or close the PR.
+A review cycle is complete when the single assigned agent (or, for cross-component PRs, each assigned component reviewer) has submitted its review and the PR author has posted the decision table (section 5). Do not wait for every workstream unless the PR affects all of them. Do not continue discussion unless explicitly asked. The PR author decides whether to revise, merge or close the PR.
 
 ## 7. Issue comments
 
