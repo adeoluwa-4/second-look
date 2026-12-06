@@ -39,7 +39,7 @@
           "say": "Those aren't mine",
           "outcome": "no_match",
           "has_more_matches": false,
-          "golden": "compose.NO_MORE_MATCHES",
+          "golden": "exhausted",
           "answer": "I don't have another match."
         }
       ]
