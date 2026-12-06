@@ -8,13 +8,10 @@ directly, not through a provider.
 - mock (#51): ``MockVisionProvider`` wraps ``secondlook_vision.mock`` and
   ``MockTextProvider`` wraps ``secondlook_text`` (rules parser + composer). STT
   stays a stand-in while server speech is deferred (ADR-0004);
-- modal: the Modal clients call the deployed workers (M2-VIS-04, M2-TXT-02,
-  M2-TXT-04) and stay stubs that raise ``NotImplementedError`` naming that task;
-  they never import ``modal`` and never spend credits. The one exception is
-  ``ModalTextClient.parse_question``: until the parser worker is wired it answers
-  with the rules parser (§11 "Parser LLM down"), so ``/ask`` keeps working when
-  ``TEXT_PROVIDER=modal``. ``compose_answer`` is CPU and pure (§7.4), so both
-  text providers run it in-process.
+- modal: Vision and Text look up their deployed Modal workers lazily. Text requests
+  guided JSON from ``second-look-text.TextWorker`` within ``PARSER_TIMEOUT_S``.
+  The existing parser validates it and falls back to rules on any failure. The
+  composer is CPU-only and runs in-process in both modes. STT stays deferred.
 
 The text providers always pass ``PARSER_TIMEOUT_S`` to ``parse_question`` (#50).
 """
@@ -23,6 +20,7 @@ import contextlib
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from hashlib import sha256
+from time import monotonic
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
@@ -319,20 +317,39 @@ class ModalVisionClient:
         return vectors
 
 
+TEXT_APP = "second-look-text"
+TEXT_CLASS = "TextWorker"
+
+
 class ModalTextClient:
-    """Calls the deployed parser worker via ``.remote()``. Stub until M2-TXT-02.
+    """Guided JSON through Modal, validated by Text with rules fallback."""
 
-    Until then ``parse_question`` falls back to the rules parser, as §11 says it
-    must when the parser LLM is unavailable. ``compose_answer`` is CPU and pure
-    (§7.4), so it runs in-process here too.
-    """
+    def __init__(self, timeout_s: float, worker: object | None = None) -> None:
+        self.timeout_s = timeout_s
+        self._worker = worker
 
-    def __init__(self, timeout_s: float) -> None:
-        self.timeout_s = timeout_s  # passed to parse_question as timeout_s (#50)
+    def complete_json(self, prompt: str, schema: dict, timeout_s: float | None) -> str:
+        budget = self.timeout_s if timeout_s is None else timeout_s
+        deadline = monotonic() + budget
+        if self._worker is None:
+            import modal
+
+            self._worker = modal.Cls.from_name(TEXT_APP, TEXT_CLASS)()
+        if monotonic() >= deadline:
+            raise TimeoutError("parser lookup exceeded deadline")
+        call = self._worker.complete_json.spawn(prompt, schema)
+        try:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise TimeoutError("parser submission exceeded deadline")
+            return call.get(timeout=remaining)
+        except BaseException:
+            with contextlib.suppress(Exception):
+                call.cancel()
+            raise
 
     def parse_question(self, text: str, known_items: list[str]) -> ParsedQuestion:
-        # TODO(M2-TXT-02): pass the Modal parser worker as llm=; only that argument changes.
-        return text_parse.parse_question(text, known_items, llm=None, timeout_s=self.timeout_s)
+        return text_parse.parse_question(text, known_items, llm=self, timeout_s=self.timeout_s)
 
     def compose_answer(
         self, view, outcome, tz, now, still_processing, *, item=None, exhausted=False
