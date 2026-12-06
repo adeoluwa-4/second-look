@@ -328,7 +328,8 @@ class FrameAnalysis(BaseModel):              # vision.analyze_frame → backend
     session_id: UUID
     captured_at: datetime
     status: Literal["completed", "failed"]   # failed ≠ empty
-    room_match_score: float | None           # frame-level similarity, not probability (stays on the frame)
+    room_match_score: float | None           # frame-level similarity, not probability (stays on the frame);
+                                             # (raw cosine + 1) / 2, 0–1; null when no score was computed
     refs_version: int
     model: str
     sightings: list[VisionSighting] = []     # completed + [] = nothing worth saving
