@@ -15,6 +15,12 @@ The clarification (pending item) flow and the answer wording belong to the
 
 All SQL is schema-neutral (the connection's ``search_path`` selects ``public`` or
 ``test``) and parameterized. Every call runs in one transaction.
+
+Concurrency: search transitions for one conversation are serialized by locking its
+``conversations`` row (``SELECT ... FOR UPDATE``) before the active search is read or
+replaced, in both ``find_item`` and ``reject_match``. If two requests still collide on
+the ``searches_one_active`` index, ``find_item`` retries instead of reporting a storage
+error.
 """
 
 import re
@@ -144,6 +150,10 @@ class SearchResult:
     item: str | None = None
 
 
+# Attempts for find_item when a concurrent request wins the searches_one_active index.
+FIND_ATTEMPTS = 3
+
+
 class StorageUnavailable(Exception):
     """The database could not be reached or failed; maps to ``storage_unavailable``."""
 
@@ -163,6 +173,12 @@ _VIEW_COLUMNS = """
 ENSURE_CONVERSATION_SQL = """
 INSERT INTO conversations (conversation_id) VALUES (%(conversation_id)s)
 ON CONFLICT (conversation_id) DO NOTHING
+"""
+
+LOCK_CONVERSATION_SQL = """
+SELECT conversation_id FROM conversations
+WHERE conversation_id = %(conversation_id)s
+FOR UPDATE
 """
 
 CANDIDATES_SQL = f"""
@@ -202,6 +218,7 @@ WHERE search_id = %(search_id)s
 
 SQL_NAMES: dict[str, str] = {
     ENSURE_CONVERSATION_SQL: "ensure_conversation",
+    LOCK_CONVERSATION_SQL: "lock_conversation",
     CANDIDATES_SQL: "candidates",
     VIEWS_SQL: "views",
     DEACTIVATE_SQL: "deactivate",
@@ -240,28 +257,42 @@ class SearchStore:
     ) -> SearchResult:
         """Start a new active search for ``item`` (replacing any other) and offer the first match."""
         asked = item.strip().lower()
-        try:
-            with self.conn.transaction():
-                c = self.conn
-                c.execute(ENSURE_CONVERSATION_SQL, {"conversation_id": conversation_id})
-                rows = c.execute(CANDIDATES_SQL, {"forms": list(item_forms(asked))}).fetchall()
-                ranked = rank((_candidate(r) for r in rows), attributes)
-                order = [x.view.sighting_id for x in ranked]
-                views = {x.view.sighting_id: x.view for x in ranked}
-                offer = next_offer(order, [], views)
-                c.execute(DEACTIVATE_SQL, {"conversation_id": conversation_id})
-                search_id = c.execute(
-                    INSERT_SEARCH_SQL,
-                    {
-                        "conversation_id": conversation_id,
-                        "item": asked,
-                        "attributes": list(attributes),
-                        "candidate_ids": order,
-                        "offered_ids": [offer.sighting_id] if offer.sighting_id else [],
-                    },
-                ).fetchone()[0]
-        except (OSError, psycopg.Error) as exc:
-            raise StorageUnavailable(type(exc).__name__) from exc
+        for attempt in range(1, FIND_ATTEMPTS + 1):
+            try:
+                return self._find_item_once(conversation_id, asked, attributes)
+            except psycopg.errors.UniqueViolation as exc:
+                # The only unique index an insert into searches can hit is
+                # searches_one_active: a concurrent request committed its search first.
+                # The lock makes this rare; retry rather than report a storage error.
+                if attempt == FIND_ATTEMPTS:
+                    raise StorageUnavailable(type(exc).__name__) from exc
+            except (OSError, psycopg.Error) as exc:
+                raise StorageUnavailable(type(exc).__name__) from exc
+        raise AssertionError("unreachable")
+
+    def _find_item_once(
+        self, conversation_id: UUID, asked: str, attributes: Sequence[str]
+    ) -> SearchResult:
+        with self.conn.transaction():
+            c = self.conn
+            c.execute(ENSURE_CONVERSATION_SQL, {"conversation_id": conversation_id})
+            c.execute(LOCK_CONVERSATION_SQL, {"conversation_id": conversation_id})
+            rows = c.execute(CANDIDATES_SQL, {"forms": list(item_forms(asked))}).fetchall()
+            ranked = rank((_candidate(r) for r in rows), attributes)
+            order = [x.view.sighting_id for x in ranked]
+            views = {x.view.sighting_id: x.view for x in ranked}
+            offer = next_offer(order, [], views)
+            c.execute(DEACTIVATE_SQL, {"conversation_id": conversation_id})
+            search_id = c.execute(
+                INSERT_SEARCH_SQL,
+                {
+                    "conversation_id": conversation_id,
+                    "item": asked,
+                    "attributes": list(attributes),
+                    "candidate_ids": order,
+                    "offered_ids": [offer.sighting_id] if offer.sighting_id else [],
+                },
+            ).fetchone()[0]
         if offer.sighting_id is None:
             return SearchResult("no_match", search_id=search_id, item=asked)
         return SearchResult("answered", views[offer.sighting_id], offer.has_more, search_id, asked)
@@ -271,6 +302,8 @@ class SearchStore:
         try:
             with self.conn.transaction():
                 c = self.conn
+                # Same lock as find_item, so a reject never interleaves with a replacement.
+                c.execute(LOCK_CONVERSATION_SQL, {"conversation_id": conversation_id})
                 row = c.execute(ACTIVE_SEARCH_SQL, {"conversation_id": conversation_id}).fetchone()
                 if row is None:
                     return SearchResult("needs_item")

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
+import psycopg
 import pytest
 from pglast import parse_sql
 from pglast.parser import parse_sql_json
@@ -186,6 +187,9 @@ class FakeConn:
         self.log: list[str] = []
         self.tx_depth = 0
         self.fail_with: Exception | None = None
+        # Runs once just before the next insert_search: lets a test interleave a second
+        # request at the point where the race happens (after deactivate, before insert).
+        self.before_insert = None
 
     def transaction(self) -> FakeTx:
         return FakeTx(self)
@@ -213,6 +217,9 @@ class FakeConn:
         if name == "ensure_conversation":
             self.conversations.add(params["conversation_id"])
             return FakeCursor([])
+        if name == "lock_conversation":
+            cid = params["conversation_id"]
+            return FakeCursor([(cid,)] if cid in self.conversations else [])
         if name == "candidates":
             rows = [self._row(c) for c in self.sightings.values() if c.view.item in params["forms"]]
             return FakeCursor(rows)
@@ -226,6 +233,9 @@ class FakeConn:
             return FakeCursor([])
         if name == "insert_search":
             assert params["conversation_id"] in self.conversations
+            hook, self.before_insert = self.before_insert, None
+            if hook is not None:
+                hook()
             row = {
                 "search_id": sid(1000 + len(self.searches)),
                 "conversation_id": params["conversation_id"],
@@ -235,14 +245,10 @@ class FakeConn:
                 "offered_ids": list(params["offered_ids"]),
                 "active": True,
             }
-            assert (
-                sum(
-                    s["active"]
-                    for s in self.searches
-                    if s["conversation_id"] == row["conversation_id"]
-                )
-                == 0
-            )
+            if any(
+                s["active"] for s in self.searches if s["conversation_id"] == row["conversation_id"]
+            ):
+                raise psycopg.errors.UniqueViolation("searches_one_active")
             self.searches.append(row)
             return FakeCursor([(row["search_id"],)])
         if name == "active_search":
@@ -377,6 +383,59 @@ def test_storage_errors_propagate_for_storage_unavailable() -> None:
     conn.fail_with = OSError("connection refused")
     with pytest.raises(S.StorageUnavailable):
         S.SearchStore(conn).find_item(CONV, "keys", [])
+
+
+def test_search_transitions_lock_the_conversation_first() -> None:
+    conn = FakeConn([cand(1), cand(2, location="on the shelf")])
+    store = S.SearchStore(conn)
+    store.find_item(CONV, "keys", [])
+    assert conn.log[:2] == ["ensure_conversation", "lock_conversation"]
+    assert conn.log.index("lock_conversation") < conn.log.index("deactivate")
+    conn.log.clear()
+    store.reject_match(CONV)
+    assert conn.log[0] == "lock_conversation"
+
+
+def test_concurrent_find_item_retries_instead_of_storage_error() -> None:
+    """Two requests on one conversation (scripted interleaving on shared state): the
+    second commits its search between the first's deactivate and insert. The first hits
+    searches_one_active, retries, and wins; one active search remains."""
+    conn = FakeConn([cand(1), cand(9, item="wallet")])
+    first, second = S.SearchStore(conn), S.SearchStore(conn)
+    conn.before_insert = lambda: second.find_item(CONV, "wallet", [])
+    r = first.find_item(CONV, "keys", [])
+    assert r.kind == "answered" and r.item == "keys"
+    active = [s for s in conn.searches if s["active"]]
+    assert [s["item"] for s in active] == ["keys"]
+    assert conn.log.count("insert_search") == 3  # first's failed insert, second's, first's retry
+
+
+def test_find_item_gives_up_after_repeated_collisions() -> None:
+    conn = FakeConn([cand(1)])
+    store = S.SearchStore(conn)
+    calls = 0
+
+    def collide() -> None:
+        nonlocal calls
+        calls += 1
+        conn.searches.append(
+            {
+                "search_id": sid(2000 + calls),
+                "conversation_id": CONV,
+                "item": "other",
+                "attributes": [],
+                "candidate_ids": [],
+                "offered_ids": [],
+                "active": True,
+            }
+        )
+        if calls < S.FIND_ATTEMPTS:
+            conn.before_insert = collide
+
+    conn.before_insert = collide
+    with pytest.raises(S.StorageUnavailable, match="UniqueViolation"):
+        store.find_item(CONV, "keys", [])
+    assert calls == S.FIND_ATTEMPTS
 
 
 # ---------------------------------------------------------------- SQL vs migration
