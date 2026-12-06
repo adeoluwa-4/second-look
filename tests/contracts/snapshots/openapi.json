@@ -1,6 +1,116 @@
 {
   "components": {
     "schemas": {
+      "AssistantResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "attributes": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Attributes",
+            "type": "array"
+          },
+          "conversation_id": {
+            "format": "uuid4",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "has_more_matches": {
+            "title": "Has More Matches",
+            "type": "boolean"
+          },
+          "input_mode": {
+            "enum": [
+              "native_text",
+              "whisper_audio",
+              "typed"
+            ],
+            "title": "Input Mode",
+            "type": "string"
+          },
+          "intent": {
+            "enum": [
+              "find_item",
+              "reject_match",
+              "identify_person",
+              "unknown"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          },
+          "outcome": {
+            "enum": [
+              "answered",
+              "no_match",
+              "needs_clarification",
+              "storage_unavailable",
+              "unsupported"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "still_processing": {
+            "title": "Still Processing",
+            "type": "boolean"
+          },
+          "transcript": {
+            "maxLength": 2000,
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "conversation_id",
+          "transcript",
+          "input_mode",
+          "outcome",
+          "answer",
+          "intent",
+          "item",
+          "attributes",
+          "sources",
+          "has_more_matches",
+          "still_processing"
+        ],
+        "title": "AssistantResponse",
+        "type": "object"
+      },
       "Body_add_reference_frames_api_v1_rooms__room_id__reference_frames_post": {
         "properties": {
           "images": {
@@ -84,6 +194,44 @@
           "vision_model"
         ],
         "title": "HealthConfig",
+        "type": "object"
+      },
+      "QueryText": {
+        "additionalProperties": false,
+        "description": "JSON body of ``POST /assistant/query``.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "input_mode": {
+            "enum": [
+              "native_text",
+              "typed"
+            ],
+            "title": "Input Mode",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "input_mode"
+        ],
+        "title": "QueryText",
         "type": "object"
       },
       "ReferenceFramesAdded": {
@@ -183,6 +331,33 @@
         "title": "RoomName",
         "type": "object"
       },
+      "Source": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid4",
+            "title": "Id",
+            "type": "string"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "type": {
+            "const": "sighting",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "seen_at"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -267,6 +442,48 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/assistant/query": {
+      "post": {
+        "description": "Typed and native-dictation questions (JSON ``QueryText``). Server audio is\ndeferred (ADR-0004).",
+        "operationId": "assistant_query_api_v1_assistant_query_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assistant Query",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "health_api_v1_health_get",
