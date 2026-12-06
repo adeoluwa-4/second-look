@@ -7,6 +7,9 @@ tests/db/test_write_path_live.py (``db`` marker).
 """
 
 import asyncio
+import io
+import json
+import logging
 import time
 import types
 from datetime import UTC, datetime, timedelta
@@ -18,6 +21,7 @@ from fastapi.testclient import TestClient
 from secondlook_api import providers, worker
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.intake import SessionScreening, StubScreeningState, stub_screen
+from secondlook_api.logs import LOGGER_NAME, JsonFormatter
 from secondlook_api.queue import FrameQueue, QueuedFrame
 from secondlook_api.sessions import FrameRecord, MemorySessionStore
 from secondlook_api.store import frames as frames_sql
@@ -437,6 +441,34 @@ def test_frame_left_running_by_an_outage_is_swept_to_failed(monkeypatch) -> None
     assert swept == 1 and sessions.get_frame(rec.frame_id).status == "failed"
     assert sessions.get_frame(fresh.frame_id).status == "queued"  # a live frame is untouched
     assert sessions.counts(sid)["frames_pending"] == 1
+
+
+def test_sweep_log_keeps_its_count_through_the_json_formatter(monkeypatch) -> None:
+    """The sweep's ``count`` is allow-listed, so the formatted line says how many."""
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    log = logging.getLogger(LOGGER_NAME)
+    log.addHandler(handler)
+    monkeypatch.setattr(log, "level", logging.INFO)
+
+    async def run() -> None:
+        stop = asyncio.Event()
+
+        async def sweep_once(_writes, _age) -> int:
+            stop.set()  # one round only
+            return 3
+
+        monkeypatch.setattr(worker, "sweep_stale", sweep_once)
+        await worker._sweep_forever(None, timedelta(minutes=3), stop)
+
+    try:
+        asyncio.run(run())
+    finally:
+        log.removeHandler(handler)
+    lines = [json.loads(line) for line in stream.getvalue().splitlines() if line]
+    swept = [e for e in lines if e["msg"] == "stale frames marked failed"]
+    assert len(swept) == 1 and swept[0]["count"] == 3
 
 
 def test_stale_age_covers_queue_expiry_and_worker_deadline() -> None:
