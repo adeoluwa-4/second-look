@@ -114,6 +114,14 @@ class MemorySessionStore:
         with self._lock:
             return self._frames.get(frame_id)
 
+    def all_frames(self) -> list[FrameRecord]:
+        with self._lock:
+            return list(self._frames.values())
+
+    def frames_in(self, session_id: UUID) -> list[FrameRecord]:
+        with self._lock:
+            return [f for f in self._frames.values() if f.session_id == session_id]
+
     def counts(self, session_id: UUID) -> dict[str, int]:
         with self._lock:
             frames = [f for f in self._frames.values() if f.session_id == session_id]

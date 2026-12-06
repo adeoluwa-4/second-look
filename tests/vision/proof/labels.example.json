@@ -1,0 +1,10 @@
+{
+  "images": [
+    {"file": "kitchen_04.jpg", "room": "kitchen",
+     "items": [{"item": "keys", "surface": "counter", "detail": "blue tag"}]},
+    {"file": "living_room_04.jpg", "room": "living room",
+     "items": [{"item": "remote", "surface": "coffee table", "detail": "red button"},
+               {"item": "remote", "surface": "side table", "detail": "navigation ring"}]},
+    {"file": "bedroom_05.jpg", "room": "bedroom", "items": []}
+  ]
+}
