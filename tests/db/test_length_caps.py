@@ -249,3 +249,66 @@ def test_caps_enforced_on_test_schema() -> None:
                 conn.execute(
                     "INSERT INTO test.schema_migrations (version) VALUES (%s)", (bad_version,)
                 )
+
+
+def preflight_sql(schema: str) -> str:
+    """The read-only pre-check from db/migrations/README.md, pointed at ``schema``."""
+    readme = (MIGRATIONS / "README.md").read_text(encoding="utf-8")
+    (query,) = re.findall(r"```sql\n(.*?)```", readme, re.DOTALL)
+    return query.replace("public.", f"{schema}.")
+
+
+def test_preflight_query_covers_every_check_condition() -> None:
+    query = preflight_sql("public")
+    parse_sql(query)
+    for table in ATTRIBUTE_TABLES:
+        assert f"public.{table} s" in query
+    assert query.count("array_lower(s.attributes, 1) <> 1") == len(ATTRIBUTE_TABLES)
+    assert query.count("array_position(s.attributes, NULL) IS NOT NULL") == len(ATTRIBUTE_TABLES)
+    assert query.count(f"cardinality(s.attributes) > {caps.MAX_ATTRIBUTES}") == len(
+        ATTRIBUTE_TABLES
+    )
+    cap = f"char_length(a) NOT BETWEEN 1 AND {caps.ATTRIBUTE_MAX_LENGTH}"
+    assert query.count(cap) == len(ATTRIBUTE_TABLES)
+    assert f"NOT BETWEEN 1 AND {db_migrate.VERSION_MAX_LENGTH}" in query
+
+
+@pytest.mark.db
+def test_preflight_counts_every_row_0003_would_reject() -> None:
+    """Yosief's probe on #167: a row at migration 0002 that 0003 rejects must be counted."""
+    import psycopg
+    from psycopg import sql
+
+    files = db_migrate.migration_files()
+    before = [p for p in files if p.name < MIGRATION.name]
+    with db_migrate.connect(db_migrate.database_url()) as conn:
+        with conn.transaction():
+            conn.execute("DROP SCHEMA IF EXISTS test CASCADE")
+            conn.execute("CREATE SCHEMA test")
+            conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier("test")))
+            for path in before:
+                conn.execute(path.read_text(encoding="utf-8"))
+        conv = conn.execute(
+            "INSERT INTO conversations DEFAULT VALUES RETURNING conversation_id"
+        ).fetchone()[0]
+        bad = ["'[2:2]={red}'", "ARRAY[repeat('a', 41)]", "ARRAY['red', NULL]", "ARRAY['']"]
+        for literal in bad:
+            conn.execute(
+                "INSERT INTO searches (conversation_id, item, attributes, active) "
+                f"VALUES (%s, 'keys', {literal}::text[], false)",
+                (conv,),
+            )
+        conn.execute(
+            "INSERT INTO searches (conversation_id, item, attributes, active) "
+            "VALUES (%s, 'keys', ARRAY['red'], false)",
+            (conv,),
+        )
+        counts = dict(conn.execute(preflight_sql("test")).fetchall())
+        assert counts == {
+            "schema_migrations": 0,
+            "sightings": 0,
+            "searches": len(bad),
+            "messages": 0,
+        }
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(MIGRATION.read_text(encoding="utf-8"))

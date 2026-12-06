@@ -40,13 +40,16 @@ Numbered SQL migrations (`NNNN_name.sql`). Owner: Integration.
   SELECT 'schema_migrations' AS t, count(*) FROM public.schema_migrations
    WHERE char_length(version) NOT BETWEEN 1 AND 100
   UNION ALL SELECT 'sightings', count(*) FROM public.sightings s
-   WHERE cardinality(s.attributes) > 3 OR array_position(s.attributes, NULL) IS NOT NULL
+   WHERE cardinality(s.attributes) > 3 OR array_lower(s.attributes, 1) <> 1
+      OR array_position(s.attributes, NULL) IS NOT NULL
       OR EXISTS (SELECT 1 FROM unnest(s.attributes) a WHERE char_length(a) NOT BETWEEN 1 AND 40)
   UNION ALL SELECT 'searches', count(*) FROM public.searches s
-   WHERE cardinality(s.attributes) > 3 OR array_position(s.attributes, NULL) IS NOT NULL
+   WHERE cardinality(s.attributes) > 3 OR array_lower(s.attributes, 1) <> 1
+      OR array_position(s.attributes, NULL) IS NOT NULL
       OR EXISTS (SELECT 1 FROM unnest(s.attributes) a WHERE char_length(a) NOT BETWEEN 1 AND 40)
   UNION ALL SELECT 'messages', count(*) FROM public.messages s
-   WHERE cardinality(s.attributes) > 3 OR array_position(s.attributes, NULL) IS NOT NULL
+   WHERE cardinality(s.attributes) > 3 OR array_lower(s.attributes, 1) <> 1
+      OR array_position(s.attributes, NULL) IS NOT NULL
       OR EXISTS (SELECT 1 FROM unnest(s.attributes) a WHERE char_length(a) NOT BETWEEN 1 AND 40);
   ```
 
