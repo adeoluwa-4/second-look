@@ -1,5 +1,6 @@
 """Describe a selected frame using a Qwen guided-JSON client."""
 
+import logging
 from datetime import datetime
 from importlib.resources import files
 from typing import Any, Protocol
@@ -8,7 +9,9 @@ from uuid import UUID
 from pydantic import ValidationError
 from secondlook_shared.contracts import FrameAnalysis
 
-from .normalize import FrameDescription
+from .normalize import FrameDescription, parse_description
+
+logger = logging.getLogger(__name__)
 
 QWEN_MODEL = "Qwen/Qwen3-VL-4B-Instruct"
 PROMPT = (
@@ -46,9 +49,14 @@ def describe_frame(
         error = "vision model request failed"
     else:
         try:
-            sightings = FrameDescription.model_validate_json(raw).to_sightings()
+            description, dropped = parse_description(raw)
         except ValidationError:
             error = "invalid vision model output"
+        else:
+            sightings = description.to_sightings()
+            if dropped:
+                # The count only: never the entry, which is model output about the image.
+                logger.warning("dropped invalid sighting entries: dropped=%d", dropped)
 
     # Keep raw output and exception messages out of persisted frame errors.
     return FrameAnalysis(

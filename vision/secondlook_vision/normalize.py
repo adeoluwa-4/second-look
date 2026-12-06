@@ -1,8 +1,9 @@
 """Validate Qwen's private payload and convert it to shared sightings."""
 
 import string
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 from secondlook_shared.contracts import VisionSighting
 from secondlook_shared.contracts._base import (
     DETAIL_MAX_LENGTH,
@@ -102,3 +103,26 @@ class FrameDescription(ContractModel):
             for sighting in self.sightings
             if _is_useful_location(sighting.location)
         ]
+
+
+class _RawDescription(ContractModel):
+    """The top-level shape only; each entry is checked on its own in ``parse_description``."""
+
+    sightings: list[Any] = Field(max_length=MAX_SIGHTINGS)
+
+
+def parse_description(raw: str) -> tuple[FrameDescription, int]:
+    """Parse Qwen's JSON, dropping entries that fail validation (#141).
+
+    Returns the description built from the valid entries and the number dropped. Raises
+    ``ValidationError`` when the JSON itself is invalid, the top level is not exactly
+    ``{"sightings": [...]}``, or there are more than ``MAX_SIGHTINGS`` entries.
+    """
+    envelope = _RawDescription.model_validate_json(raw)
+    kept: list[_DescribedItem] = []
+    for entry in envelope.sightings:
+        try:
+            kept.append(_DescribedItem.model_validate(entry))
+        except ValidationError:
+            pass
+    return FrameDescription(sightings=kept), len(envelope.sightings) - len(kept)
