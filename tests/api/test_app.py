@@ -2,14 +2,20 @@
 
 import json
 import logging
+import os
 from uuid import UUID
 
 import pytest
 
-# The backend needs the api extra (fastapi, and httpx for the test client). Skip, don't
-# fail collection, on a `.[dev]`-only install; CI installs `.[dev,api,vision]`.
-pytest.importorskip("fastapi")
-pytest.importorskip("starlette.testclient")
+# The backend needs the api extra (fastapi, and httpx for the test client). On a
+# `.[dev]`-only install these tests skip instead of failing collection. CI installs
+# `.[dev,api,vision]`, so there a missing extra must fail loudly, never skip.
+if os.environ.get("CI") == "true":  # GitHub Actions sets CI=true
+    import fastapi  # noqa: F401
+    import starlette.testclient  # noqa: F401
+else:
+    pytest.importorskip("fastapi")
+    pytest.importorskip("starlette.testclient")
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

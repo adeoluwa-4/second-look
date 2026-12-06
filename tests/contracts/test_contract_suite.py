@@ -319,8 +319,10 @@ def test_fixture_drift_fails_validation() -> None:
 
 
 def test_openapi_matches_snapshot(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    # No skip guard: the backend is on main (#76), so a missing module or a broken
-    # import inside the app fails here instead of passing as a skip (Ade on #74).
+    # In CI (which installs the api extra) there is no skip: a missing module or a broken
+    # import inside the app fails here (Ade on #74). Only a local `.[dev]`-only run skips.
+    if os.environ.get("CI") != "true":
+        pytest.importorskip("fastapi")
     from secondlook_api.app import create_app
     from secondlook_shared.config import load_settings
 
