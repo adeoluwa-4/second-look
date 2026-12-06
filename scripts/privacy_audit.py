@@ -17,7 +17,8 @@ Checks:
      allow-listed.
   C. Server disk: no file writes, temp files or image saves in the server and worker
      packages; Modal Volumes hold model weights only and no Modal Dict/Queue is used;
-     the multipart BodyLimit guard and its no-spool tests are present.
+     BodyLimit is installed on the upload routes and the no-spool tests are present
+     (source checks); ``--run-tests`` runs those tests, the only check that verifies it.
   D. Git: .gitignore ignores media in any letter case and no media file is tracked.
 
 Exit code 1 when any check FAILs. WARN is reported but does not fail the audit.
@@ -602,13 +603,99 @@ def audit_disk(root: Path = ROOT, dirs: Iterable[str] = SERVER_DIRS) -> list[Fin
     return found
 
 
+# Upload routes whose multipart file parts Starlette would spool to disk: each must have a
+# BodyLimit cap so an oversized body is refused before parsing (#79, #107).
+UPLOAD_ROUTES = (
+    ("POST", "/vision/frames"),
+    ("POST", "/rooms/{room_id}/reference-frames"),
+)
+
+
+def _route_key(node: ast.expr) -> tuple[str, str] | None:
+    """("POST", "/vision/frames") from a limits key such as ("POST", f"{API_PREFIX}/...")."""
+    if not (isinstance(node, ast.Tuple) and len(node.elts) == 2):
+        return None
+    method, path = node.elts
+    if not (isinstance(method, ast.Constant) and isinstance(method.value, str)):
+        return None
+    if isinstance(path, ast.Constant) and isinstance(path.value, str):
+        text = path.value
+    elif isinstance(path, ast.JoinedStr):
+        # The literal parts after the prefix: f"{API_PREFIX}/rooms/{{room_id}}/x".
+        text = "".join(
+            v.value for v in path.values if isinstance(v, ast.Constant) and isinstance(v.value, str)
+        )
+    else:
+        return None
+    return method.value, text
+
+
+def body_limit_installs(app_source: str) -> list[set[tuple[str, str]]]:
+    """For each ``add_middleware(BodyLimit, limits={...})`` call, the routes it caps.
+
+    An import or a mention of ``BodyLimit`` is not an installation; only the call is.
+    """
+    installs = []
+    for node in ast.walk(ast.parse(app_source)):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "add_middleware"
+            and node.args
+            and isinstance(node.args[0], ast.Name)
+            and node.args[0].id == "BodyLimit"
+        ):
+            continue
+        routes: set[tuple[str, str]] = set()
+        for kw in node.keywords:
+            if kw.arg == "limits" and isinstance(kw.value, ast.Dict):
+                routes |= {k for k in map(_route_key, kw.value.keys) if k is not None}
+        installs.append(routes)
+    return installs
+
+
 def audit_spool_guard(root: Path = ROOT) -> list[Finding]:
     """Starlette spools a multipart file part over 1 MB to a temp file before the route
-    runs; the BodyLimit middleware (#79, #107) caps the body and each part first."""
+    runs; the BodyLimit middleware (#79, #107) caps the body and each part first.
+
+    These checks read the source only. The guard is verified by running the no-spool
+    tests (``--run-tests``), which upload through the real app."""
     check = "C. Server disk"
     module = root / "backend/secondlook_api/body_limit.py"
     app = root / "backend/secondlook_api/app.py"
-    wired = module.exists() and app.exists() and "BodyLimit" in app.read_text(encoding="utf-8")
+    source = app.read_text(encoding="utf-8") if app.exists() else ""
+    installs = body_limit_installs(source) if module.exists() and source else []
+    capped = set().union(*installs) if installs else set()
+    missing = [f"{m} {p}" for m, p in UPLOAD_ROUTES if (m, p) not in capped]
+    if installs:
+        installed = Finding(
+            check,
+            "BodyLimit installed in create_app (static)",
+            "PASS",
+            "app.add_middleware(BodyLimit, ...) in app.py",
+        )
+    elif module.exists() and "BodyLimit" in source:
+        installed = Finding(
+            check,
+            "BodyLimit installed in create_app (static)",
+            "WARN",
+            "BodyLimit is referenced in app.py but never installed",
+        )
+    else:
+        installed = Finding(
+            check,
+            "BodyLimit installed in create_app (static)",
+            "WARN",
+            "not on this branch yet: lands with #79 / #107",
+        )
+    routes = Finding(
+        check,
+        "upload routes capped by BodyLimit (static)",
+        "WARN" if missing else "PASS",
+        ("no cap for " + ", ".join(missing))
+        if missing
+        else ", ".join(f"{m} {p}" for m, p in UPLOAD_ROUTES),
+    )
     tests = (
         sorted(
             p.relative_to(root).as_posix()
@@ -619,12 +706,8 @@ def audit_spool_guard(root: Path = ROOT) -> list[Finding]:
         else []
     )
     return [
-        Finding(
-            check,
-            "multipart BodyLimit guard wired in the app",
-            "PASS" if wired else "WARN",
-            "body_limit.py + app.py" if wired else "not on this branch yet: lands with #79 / #107",
-        ),
+        installed,
+        routes,
         Finding(
             check,
             "no-spool tests present",
@@ -634,7 +717,12 @@ def audit_spool_guard(root: Path = ROOT) -> list[Finding]:
     ]
 
 
+SPOOL_VERIFIED = "BodyLimit guard verified: no-spool tests run"
+
+
 def run_spool_tests(root: Path = ROOT) -> Finding:
+    """The runtime check: the no-spool tests upload through the real app and fail if a
+    part reaches a temp file. Only this gives the guard a PASS."""
     proc = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "tests/api", "-k", "spool"],
         cwd=root,
@@ -644,7 +732,7 @@ def run_spool_tests(root: Path = ROOT) -> Finding:
     )
     last = (proc.stdout.strip().splitlines() or ["no output"])[-1]
     status = "PASS" if proc.returncode == 0 else "WARN" if proc.returncode == 5 else "FAIL"
-    return Finding("C. Server disk", "no-spool tests run", status, last)
+    return Finding("C. Server disk", SPOOL_VERIFIED, status, last)
 
 
 # ---------------------------------------------------------------------------- D. git
@@ -739,6 +827,10 @@ def main(argv: list[str] | None = None) -> int:
     findings = run_offline()
     if args.run_tests:
         findings.append(run_spool_tests())
+    else:
+        findings.append(
+            Finding("C. Server disk", SPOOL_VERIFIED, "WARN", "not run: pass --run-tests")
+        )
     if args.live:
         findings.extend(run_live(args.schema))
 

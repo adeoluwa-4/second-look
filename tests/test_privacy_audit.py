@@ -294,14 +294,55 @@ def test_modal_stores(tmp_path: Path) -> None:
     assert statuses(found, "Modal Dict") == ["FAIL"]
 
 
+APP_WIRED = """
+from .body_limit import BodyLimit
+app.add_middleware(
+    BodyLimit,
+    limits={
+        ("POST", f"{API_PREFIX}/vision/frames"): 1,
+        ("POST", f"{API_PREFIX}/rooms/{{room_id}}/reference-frames"): 2,
+    },
+)
+"""
+
+
 def test_spool_guard_detection(tmp_path: Path) -> None:
     assert {f.status for f in pa.audit_spool_guard(tmp_path)} == {"WARN"}
     write(tmp_path, "backend/secondlook_api/body_limit.py", "class BodyLimit: ...\n")
-    write(tmp_path, "backend/secondlook_api/app.py", "app.add_middleware(BodyLimit)\n")
+    write(tmp_path, "backend/secondlook_api/app.py", APP_WIRED)
     write(tmp_path, "tests/api/test_intake.py", "# spy on SpooledTemporaryFile\n")
     found = pa.audit_spool_guard(tmp_path)
     assert {f.status for f in found} == {"PASS"}
-    assert "tests/api/test_intake.py" in found[1].detail
+    assert "tests/api/test_intake.py" in found[2].detail
+
+
+def test_spool_guard_imported_but_not_installed_is_not_a_pass(tmp_path: Path) -> None:
+    """Yosief (#118): an app that only imports BodyLimit must not pass the wiring check."""
+    write(tmp_path, "backend/secondlook_api/body_limit.py", "class BodyLimit: ...\n")
+    write(tmp_path, "backend/secondlook_api/app.py", "from .body_limit import BodyLimit\n")
+    write(tmp_path, "tests/api/test_intake.py", "# spy on SpooledTemporaryFile\n")
+    installed, routes, _ = pa.audit_spool_guard(tmp_path)
+    assert installed.status == "WARN" and "never installed" in installed.detail
+    assert routes.status == "WARN" and "/vision/frames" in routes.detail
+
+
+def test_spool_guard_reports_an_uncapped_upload_route(tmp_path: Path) -> None:
+    write(tmp_path, "backend/secondlook_api/body_limit.py", "class BodyLimit: ...\n")
+    frames_only = APP_WIRED.replace(
+        '        ("POST", f"{API_PREFIX}/rooms/{{room_id}}/reference-frames"): 2,\n', ""
+    )
+    write(tmp_path, "backend/secondlook_api/app.py", frames_only)
+    installed, routes, _ = pa.audit_spool_guard(tmp_path)
+    assert installed.status == "PASS"
+    assert routes.status == "WARN"
+    assert routes.detail == "no cap for POST /rooms/{room_id}/reference-frames"
+
+
+def test_guard_is_only_verified_by_running_the_no_spool_tests(capsys) -> None:
+    """Without --run-tests the static checks never give the guard a PASS."""
+    pa.main([])
+    out = capsys.readouterr().out
+    assert f"| {pa.SPOOL_VERIFIED} | **WARN** | not run: pass --run-tests |" in out
 
 
 # ---------------------------------------------------------------- D. git
