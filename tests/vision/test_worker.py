@@ -6,7 +6,7 @@ from uuid import UUID
 
 import pytest
 from secondlook_shared.contracts import FrameAnalysis
-from secondlook_vision.describe import QWEN_MODEL
+from secondlook_vision.describe import QWEN_MODEL, VisionOutputTruncated
 from secondlook_vision.references import PostgresReferenceSource
 from secondlook_vision.worker import VisionPipeline
 
@@ -16,11 +16,18 @@ SESSION_A = UUID("00000000-0000-4000-8000-0000000000b1")
 SESSION_B = UUID("00000000-0000-4000-8000-0000000000b2")
 FRAME_ID = UUID("00000000-0000-4000-8000-0000000000c1")
 NOW = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
-REFERENCES = {KITCHEN: [[1.0, 0.0]], BEDROOM: [[0.0, 1.0]]}
+
+
+def vec(x: float, y: float) -> list[float]:
+    """A 384-float embedding (DINOv2 size) whose direction is set by the first two values."""
+    return [x, y] + [0.0] * 382
+
+
+REFERENCES = {KITCHEN: [vec(1.0, 0.0)], BEDROOM: [vec(0.0, 1.0)]}
 
 KITCHEN_VIEW = b"kitchen view"
 BEDROOM_VIEW = b"bedroom view"
-VECTORS = {KITCHEN_VIEW: [1.0, 0.02], BEDROOM_VIEW: [0.02, 1.0]}
+VECTORS = {KITCHEN_VIEW: vec(1.0, 0.02), BEDROOM_VIEW: vec(0.02, 1.0)}
 DESK_KEYS = {"item": "keys", "detail": "blue tag", "location": "on the desk"}
 
 
@@ -33,7 +40,7 @@ class FakeEmbedder:
         self.calls.append(list(images))
         if self.error is not None:
             raise self.error
-        return [VECTORS.get(image, [0.0, 0.0]) for image in images]
+        return [VECTORS.get(image, vec(0.0, 0.0)) for image in images]
 
 
 class FakeClient:
@@ -42,6 +49,14 @@ class FakeClient:
 
     def complete_json(self, image, prompt, schema):
         return self.raw
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
 
 
 class FakeReferences:
@@ -55,11 +70,12 @@ class FakeReferences:
         return self.version, self.references
 
 
-def pipeline(client=None, embedder=None, references=None):
+def pipeline(client=None, embedder=None, references=None, clock=None):
     return VisionPipeline(
         embedder or FakeEmbedder(),
         client or FakeClient(DESK_KEYS),
         references or FakeReferences(),
+        clock=clock or FakeClock(),
     )
 
 
@@ -117,7 +133,7 @@ def test_refs_version_reloads_on_increase_and_never_rolls_back():
     assert analyze(worker, refs_version=1).refs_version == 1
     assert references.reads == 1
 
-    references.version, references.references = 3, {BEDROOM: [[1.0, 0.0]]}
+    references.version, references.references = 3, {BEDROOM: [vec(1.0, 0.0)]}
     result = analyze(worker, refs_version=3)
     assert references.reads == 2
     assert result.refs_version == 3
@@ -129,7 +145,8 @@ def test_refs_version_reloads_on_increase_and_never_rolls_back():
 
     # A source that answers with an older version never replaces newer references.
     references.version, references.references = 2, REFERENCES
-    assert analyze(worker, refs_version=4).refs_version == 3
+    lagging = analyze(worker, refs_version=4)
+    assert (lagging.status, lagging.refs_version) == ("completed", 3)
     assert worker.refs_version == 3
 
 
@@ -167,7 +184,8 @@ def test_reference_read_failure_is_a_failed_frame(source):
 
 def test_failed_reload_after_a_good_load_fails_the_frame_and_keeps_references():
     references = FakeReferences(version=1)
-    worker = pipeline(references=references)
+    clock = FakeClock()
+    worker = pipeline(references=references, clock=clock)
     analyze(worker, refs_version=1)
 
     def broken():
@@ -184,12 +202,116 @@ def test_failed_reload_after_a_good_load_fails_the_frame_and_keeps_references():
 
     worker._reference_source = references
     references.version = 2
+    clock.now += 10
     assert analyze(worker, refs_version=2).status == "completed"
+
+
+def test_lagging_source_keeps_sightings_without_room_evidence():
+    references = FakeReferences(version=3)
+    worker = pipeline(references=references)
+
+    result = analyze(worker, refs_version=4)
+
+    assert (result.status, result.error, result.refs_version) == ("completed", None, 3)
+    assert [s.item for s in result.sightings] == ["keys"]
+    assert rooms(result) == [(None, False)]
+    assert result.room_match_score is None
+
+
+def test_lagging_frames_leave_the_agreement_history_alone():
+    worker = pipeline(references=FakeReferences(version=3))
+    analyze(worker, refs_version=3)  # kitchen, tentative
+
+    assert rooms(analyze(worker, refs_version=4)) == [(None, False)]
+    assert rooms(analyze(worker, refs_version=4)) == [(None, False)]
+
+    # The lagging frames added nothing to the history, so the next matched kitchen view
+    # agrees with the first one (two None slots would have left it tentative).
+    assert rooms(analyze(worker, refs_version=3)) == [(KITCHEN, False)]
+
+
+def test_lagging_source_is_reread_at_most_every_10_s():
+    references = FakeReferences(version=3)
+    clock = FakeClock()
+    worker = pipeline(references=references, clock=clock)
+
+    analyze(worker, refs_version=4)
+    clock.now += 9.9
+    references.version = 4
+    lagging = analyze(worker, refs_version=4)
+    assert (lagging.refs_version, rooms(lagging)) == (3, [(None, False)])
+    assert references.reads == 1
+
+    clock.now += 0.1
+    caught_up = analyze(worker, refs_version=4)
+    assert references.reads == 2
+    assert (caught_up.refs_version, rooms(caught_up)) == (4, [(KITCHEN, True)])
+
+    # Caught up: the next version increase reads at once, with no cooldown.
+    references.version = 5
+    assert analyze(worker, refs_version=5).refs_version == 5
+    assert references.reads == 3
+
+
+def test_failed_read_is_retried_at_most_every_10_s_and_fails_frames_meanwhile():
+    clock = FakeClock()
+    references = FakeReferences(version=2)
+    calls = []
+
+    def flaky():
+        calls.append(clock.now)
+        if len(calls) == 1:
+            raise OperationalError("connection timeout expired")
+        return references()
+
+    worker = pipeline(references=flaky, clock=clock)
+
+    assert analyze(worker, refs_version=2).error == "room references unavailable"
+    clock.now += 5
+    assert analyze(worker, refs_version=2).error == "room references unavailable"
+    assert len(calls) == 1
+
+    clock.now += 5
+    assert analyze(worker, refs_version=2).status == "completed"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("size", [383, 385, 0])
+def test_wrong_embedding_size_is_a_failed_frame(size):
+    class WrongSize:
+        def embed_images(self, images):
+            return [[0.1] * size for _ in images]
+
+    result = analyze(pipeline(embedder=WrongSize()))
+
+    assert (result.status, result.error) == ("failed", "room embedding failed")
+    assert result.sightings == []
+
+
+def test_missing_embedding_is_a_failed_frame():
+    class NoVectors:
+        def embed_images(self, images):
+            return []
+
+    result = analyze(pipeline(embedder=NoVectors()))
+
+    assert (result.status, result.error) == ("failed", "room embedding failed")
+
+
+def test_truncated_description_is_a_failed_frame():
+    class Truncating:
+        def complete_json(self, image, prompt, schema):
+            raise VisionOutputTruncated
+
+    result = analyze(pipeline(Truncating()))
+
+    assert (result.status, result.error) == ("failed", "vision output truncated")
+    assert result.sightings == []
 
 
 def test_reference_load_logs_counts_only(caplog):
     references = FakeReferences(
-        version=3, references={KITCHEN: [[1.0, 0.0], [0.9, 0.1]], BEDROOM: [[0.0, 1.0]]}
+        version=3, references={KITCHEN: [vec(1.0, 0.0), vec(0.9, 0.1)], BEDROOM: [vec(0.0, 1.0)]}
     )
     worker = pipeline(references=references)
 

@@ -5,6 +5,7 @@ everything here runs offline in tests with fakes.
 """
 
 import logging
+import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
@@ -13,9 +14,19 @@ from uuid import UUID
 from secondlook_shared.contracts import FrameAnalysis
 
 from .describe import QWEN_MODEL, DescriptionClient, describe_frame
-from .rooms import RoomMatcher
+from .rooms import RoomMatch, RoomMatcher
 
 logger = logging.getLogger(__name__)
+
+EMBEDDING_SIZE = 384  # DINOv2 ViT-S/14
+# After a read that failed or came back older than requested, wait this long before reading
+# again, so a lagging or down database is not queried on every frame.
+REFERENCE_RETRY_S = 10.0
+
+
+class ReferencesUnavailable(Exception):
+    """The reference read failed recently; frames fail until the next allowed read."""
+
 
 References = Mapping[UUID, Sequence[Sequence[float]]]
 # Returns the current (refs_version, room_id -> reference vectors). Read-only.
@@ -32,6 +43,11 @@ class VisionPipeline:
     References are loaded on the first frame and reloaded only when a frame asks for a newer
     ``refs_version``; an older one never rolls them back. Each session keeps its own
     ``RoomMatcher`` (recent-view agreement), rebuilt when the references change.
+
+    If the loaded references are older than a frame asks for (the source lags), the frame
+    keeps its sightings with no room evidence and reports the version it used. A read that
+    fails or lags is retried at most once every ``reference_retry_s``; until then a failed
+    read keeps failing frames and a lagging one keeps the no-room path.
     """
 
     def __init__(
@@ -39,10 +55,17 @@ class VisionPipeline:
         embedder: Embedder,
         client: DescriptionClient,
         reference_source: ReferenceSource,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        reference_retry_s: float = REFERENCE_RETRY_S,
     ) -> None:
         self._embedder = embedder
         self._client = client
         self._reference_source = reference_source
+        self._clock = clock
+        self._reference_retry_s = reference_retry_s
+        self._retry_at: float | None = None  # set after a failed or lagging read
+        self._read_failed = False
         self._refs_version: int | None = None
         self._references: References = {}
         self._matchers: dict[UUID, RoomMatcher] = {}
@@ -55,7 +78,17 @@ class VisionPipeline:
     def _refresh_references(self, requested: int) -> None:
         if self._refs_version is not None and requested <= self._refs_version:
             return
-        version, references = self._reference_source()
+        now = self._clock()
+        if self._retry_at is not None and now < self._retry_at:
+            if self._read_failed:
+                raise ReferencesUnavailable
+            return  # still lagging: the caller takes the no-room path
+        try:
+            version, references = self._reference_source()
+        except Exception:
+            self._read_failed, self._retry_at = True, now + self._reference_retry_s
+            raise
+        self._read_failed = False
         if self._refs_version is None or version > self._refs_version:
             self._refs_version = version
             self._references = references
@@ -67,6 +100,8 @@ class VisionPipeline:
                 len(references),
                 sum(len(vectors) for vectors in references.values()),
             )
+        behind = self._refs_version is None or self._refs_version < requested
+        self._retry_at = now + self._reference_retry_s if behind else None
 
     def _failed(
         self, frame_id: UUID, session_id: UUID, captured_at: datetime, refs_version: int, error: str
@@ -99,15 +134,23 @@ class VisionPipeline:
             )
         used = self._refs_version
 
-        try:
-            (embedding,) = self._embedder.embed_images([image])
-        except Exception:  # noqa: BLE001 - model failures become a failed frame
-            return self._failed(frame_id, session_id, captured_at, used, "room embedding failed")
-
-        matcher = self._matchers.get(session_id)
-        if matcher is None:
-            matcher = self._matchers[session_id] = RoomMatcher(self._references)
-        room = matcher.match(embedding)
+        if used < refs_version:
+            # The source lags the frame: keep the sightings but claim no room, and leave the
+            # session's agreement history alone.
+            room = RoomMatch(None, None)
+        else:
+            try:
+                (embedding,) = self._embedder.embed_images([image])
+                if len(embedding) != EMBEDDING_SIZE:
+                    raise ValueError("unexpected embedding size")
+            except Exception:  # noqa: BLE001 - model failures become a failed frame
+                return self._failed(
+                    frame_id, session_id, captured_at, used, "room embedding failed"
+                )
+            matcher = self._matchers.get(session_id)
+            if matcher is None:
+                matcher = self._matchers[session_id] = RoomMatcher(self._references)
+            room = matcher.match(embedding)
 
         result = describe_frame(image, frame_id, session_id, captured_at, used, client=self._client)
         # A failed description stays failed; it only gains the frame's room score.
