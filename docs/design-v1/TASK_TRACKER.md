@@ -20,7 +20,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
 | M2 Independent development | 20 | 15 | 3 | 0 | — |
-| M3 Component integration | 6 | 1 | 0 | 0 | C3 reached 2026-12-06; C4 not reached |
+| M3 Component integration | 6 | 1 | 1 | 0 | C3 reached 2026-12-06; C4 not reached |
 | M4 Validation & refinement | 7 | 1 | 1 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
 
@@ -134,7 +134,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4. In-process half: `tests/e2e/test_walkthrough.py` runs cases 1–10 with mock vision models (#148); the deployed run is still to do |
-| M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | NOT_STARTED | Each row of §11 has a passing test or a documented manual check | tests/integration/ | | |
+| M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | IN_REVIEW | Each row of §11 has a passing test or a documented manual check | tests/api/test_error_paths.py, docs/design-v1/ERROR_PATHS.md | #121 | Issue #108. Branch integration/error-paths (base main). With #79 and #102 on main, all 31 tests run (none skipped) |
 | M3-INT-04 | Privacy audit: no image/audio bytes in DB, logs or server disk | INT | P0 | M3-ALL-02 | NOT_STARTED | Audit script and result recorded | scripts/privacy_audit.py | | |
 
 ### M4 — Validation and refinement
