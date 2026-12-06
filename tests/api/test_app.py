@@ -130,7 +130,8 @@ def test_health_reports_modes_never_secrets() -> None:
         "text": "modal",
         "stt": "mock",
     }
-    # Nothing listens at the fake URL and modal is not installed here: bounded failures.
+    # Nothing listens at the fake URL and modal cannot be imported (tests/api/conftest.py,
+    # as on CI): bounded failures, whatever Modal login the machine has.
     assert body["db_ping"] in ("timeout", "unreachable") and body["db_ping_ms"] is None
     assert body["workers"]["vision_state"] == "unknown"
     assert body["workers"]["text_state"] == "unknown"

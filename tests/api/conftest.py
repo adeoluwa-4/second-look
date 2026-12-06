@@ -1,5 +1,7 @@
 """Isolate settings tests from the developer's shell and any local .env."""
 
+import sys
+
 import pytest
 from secondlook_shared.config import get_settings
 
@@ -45,3 +47,15 @@ def modal_secrets(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     for name, value in values.items():
         monkeypatch.setenv(name, value)
     return values
+
+
+@pytest.fixture(autouse=True)
+def no_modal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``import modal`` fail, as on CI where modal is not installed.
+
+    The /health warm probe's default lookup imports modal. On a machine logged in to Modal
+    (``~/.modal.toml``) it would ask the deployed app for its runner count and get "cold" or
+    "warm" where the tests expect "unknown". Tests that need a state pass their own ``lookup``
+    or install a fake ``modal`` module (tests/api/test_health.py), which overrides this.
+    """
+    monkeypatch.setitem(sys.modules, "modal", None)
