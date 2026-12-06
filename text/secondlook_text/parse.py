@@ -7,11 +7,19 @@ MASTER_SPEC §7.4 ``parse_question``, §7.5 "LLM output" and §11 "Parser LLM do
    it the call waits for the client to return or fail.
 2. Validate it as a :class:`ParsedQuestion` with ``parser="llm"``. Unknown fields fail.
 3. Copy-check: ``item`` and each attribute must appear in the normalized question text.
-4. Apply :func:`apply_known_items` to ``suggested_item``.
+4. Check the fields that drive the §7.7 clarification state against the question (PR #71
+   review, Integration):
+   - ``reply`` is kept only when the question has a matching yes or no word, else it is
+     set to None (an invented "no" would clear a pending item; an invented "yes" would
+     search it).
+   - If the rules parser finds a named item, the LLM must name an item too and keep
+     ``intent="find_item"``; otherwise the rules answer is used ("Where are my keys?"
+     must never become "Which item are you looking for?").
+5. Apply :func:`apply_known_items` to ``suggested_item``.
 
-Any failure (no model, timeout, error, bad JSON, failed validation or copy-check) returns
-the rules parser's answer, with ``parser="rules"``. The reason is logged; the question
-text is not.
+Any failure (no model, timeout, error, bad JSON, failed validation, copy-check or the
+named-item check) returns the rules parser's answer, with ``parser="rules"``. The reason
+is logged; the question text is not.
 
 The model is reached through :class:`LlmClient`, so tests and local runs use a stand-in.
 The Modal client (vLLM + Qwen3-VL-4B, M1-INT-07) implements the same method.
@@ -54,7 +62,8 @@ LLM_SCHEMA: dict[str, Any] = {
             "items": {"type": "string", "maxLength": ATTRIBUTE_MAX_LENGTH},
             "maxItems": MAX_ATTRIBUTES,
         },
-        "reply": {"enum": ["yes", "no", None]},
+        # No null inside "enum": written as anyOf so guided decoding need not support it.
+        "reply": {"anyOf": [{"enum": ["yes", "no"]}, {"type": "null"}]},
         "suggested_item": _NULLABLE_ITEM,
     },
     "required": ["intent", "item", "attributes", "reply", "suggested_item"],
@@ -130,6 +139,16 @@ def _llm_parse(
         raise ParserFallback("item not in question")
     if any(not _appears(a, normalized) for a in parsed.attributes):
         raise ParserFallback("attribute not in question")
+
+    by_rules = rules.parse_question(text, known_items)
+    if by_rules.item is not None and (parsed.item is None or parsed.intent != "find_item"):
+        raise ParserFallback("named item dropped")
+
+    words = set(re.findall(r"[a-z]+", normalized))
+    said = {"yes": rules.YES, "no": rules.NO}
+    if parsed.reply is not None and not words & said[parsed.reply]:
+        log.info("parser dropped a reply the question does not contain")
+        parsed = parsed.model_copy(update={"reply": None})
     return apply_known_items(parsed, known_items)
 
 
