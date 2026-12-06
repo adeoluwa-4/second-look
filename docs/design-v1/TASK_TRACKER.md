@@ -2,7 +2,7 @@
 
 **Living document.** Owner: Integration. Every contributor updates rows for their own tasks in the same PR as the work. Scope: `MASTER_SPEC.md`; sequencing: `IMPLEMENTATION_ROADMAP.md`.
 
-**Progress rows:** don't hand-edit the Tasks / Completed / In progress / Blocked counts in §1; run `python scripts/tracker_counts.py --write` (CI runs `--check`). It also resolves merge conflicts inside those two tables.
+**Progress rows:** don't hand-edit the Tasks / Completed / In progress / Blocked counts in §1; run `python scripts/tracker_counts.py --write` (CI runs `--check`). It also resolves merge conflicts inside those two tables; if both sides changed a Checkpoint or Next task cell it stops (exit 3) and names the row, so pick that text by hand and rerun.
 
 **Workstreams:** VIS = Vision · TXT = Text (voice, parsing, answer wording) · INT = Integration · ALL = shared
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
