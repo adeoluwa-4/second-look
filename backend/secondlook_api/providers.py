@@ -19,7 +19,6 @@ directly, not through a provider.
 The text providers always pass ``PARSER_TIMEOUT_S`` to ``parse_question`` (#50).
 """
 
-import inspect
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from hashlib import sha256
@@ -175,34 +174,9 @@ class MockTextProvider:
         item: str | None = None,
         exhausted: bool = False,
     ) -> str:
-        return compose(view, outcome, tz, now, still_processing, item=item, exhausted=exhausted)
-
-
-# §7.7 sentence for a search with no further distinct match.
-NO_MORE_MATCHES_FALLBACK = "I don't have another match."
-
-
-def compose(
-    view: SightingView | None,
-    outcome: Outcome,
-    tz: str,
-    now: datetime,
-    still_processing: bool,
-    *,
-    item: str | None = None,
-    exhausted: bool = False,
-) -> str:
-    """``text.compose_answer``, plus the agreed ``exhausted`` flag (#50): a search with no
-    further match is outcome ``no_match`` with "I don't have another match."."""
-    if exhausted:
-        if "exhausted" in inspect.signature(text_compose.compose_answer).parameters:
-            return text_compose.compose_answer(
-                view, outcome, tz, now, still_processing, item=item, exhausted=True
-            )
-        # TODO(#50): remove once Ade's Text PR (NO_MORE_MATCHES and
-        # compose_answer(..., exhausted=True), agreed on #50) is merged.
-        return NO_MORE_MATCHES_FALLBACK
-    return text_compose.compose_answer(view, outcome, tz, now, still_processing, item=item)
+        return text_compose.compose_answer(
+            view, outcome, tz, now, still_processing, item=item, exhausted=exhausted
+        )
 
 
 class _MockSttStandIn:
@@ -245,7 +219,9 @@ class ModalTextClient:
     def compose_answer(
         self, view, outcome, tz, now, still_processing, *, item=None, exhausted=False
     ):
-        return compose(view, outcome, tz, now, still_processing, item=item, exhausted=exhausted)
+        return text_compose.compose_answer(
+            view, outcome, tz, now, still_processing, item=item, exhausted=exhausted
+        )
 
 
 class ModalSttClient:

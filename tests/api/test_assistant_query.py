@@ -6,7 +6,6 @@ are the real ones; SQL is covered by tests/api/test_search.py.
 """
 
 import contextlib
-import inspect
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -14,7 +13,6 @@ import pglast
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from secondlook_api import providers
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.assistant import KNOWN_ITEMS, decide
 from secondlook_api.queue import QueuedFrame
@@ -329,23 +327,10 @@ def test_parser_timeout_setting_reaches_parse_question(
     assert seen == {"known_items": KNOWN_ITEMS, "timeout_s": 2.5, "llm": None}
 
 
-def test_exhausted_uses_the_text_flag_once_it_exists(
-    h: Harness, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert "exhausted" not in inspect.signature(text_compose.compose_answer).parameters, (
-        "Text added the exhausted flag: drop the fallback in providers.compose (TODO #50)"
-    )
-    real = text_compose.compose_answer
-
-    def with_flag(view, outcome, tz, now, still_processing, *, item=None, exhausted=False):
-        if exhausted:
-            return "TEXT NO_MORE_MATCHES"
-        return real(view, outcome, tz, now, still_processing, item=item)
-
-    monkeypatch.setattr(text_compose, "compose_answer", with_flag)
+def test_exhausted_answer_is_texts_sentence(h: Harness) -> None:
     h.ask("Where is my wallet?")
     out = h.ask("Those aren't mine")
-    assert out["outcome"] == "no_match" and out["answer"] == "TEXT NO_MORE_MATCHES"
+    assert out["outcome"] == "no_match" and out["answer"] == text_compose.NO_MORE_MATCHES
 
 
 def test_parser_failure_is_503(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -447,10 +432,6 @@ def test_database_without_url_or_unreachable_is_storage_unavailable(
     db = Database(load_settings(database_url="postgresql://fake:fake@localhost:1/fake"))
     with pytest.raises(StorageUnavailable), db.stores():
         pass
-
-
-def test_compose_fallback_sentence_matches_spec() -> None:
-    assert providers.NO_MORE_MATCHES_FALLBACK == "I don't have another match."
 
 
 # ---------------------------------------------------------------- seeded demo rows (#85)
