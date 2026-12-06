@@ -47,6 +47,13 @@ in the reviewed warm-container configuration for the demo. A separate Text conta
 consume another L4 alongside Vision, so Integration must check the hosting budget first.
 No additional database credential is supplied to Text.
 
+Demo decision (Ade, #139): the Text app stays undeployed for the demo unless Integration
+approves the hosting cost; typed questions then answer through the rules parser (§11), which
+is what the C3 run used. Until deployed, the backend remembers a missing or unreachable
+worker for 10 seconds, so questions do not each pay a lookup round trip. Cost of a warm
+Text container: one more L4 for each warm hour. Check current Modal pricing before deciding;
+this document does not state a price.
+
 Local fake-worker tests cover provider output validation, cancellation and fallback.
 Actual pinned-model schema decoding, hosted cancellation and warm/cold latency remain
 pending a separately authorized GPU run. Verify `parser="llm"` in a direct parser check,

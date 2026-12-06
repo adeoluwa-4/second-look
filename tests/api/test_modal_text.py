@@ -129,3 +129,25 @@ def test_late_submission_is_cancelled_after_backend_fallback():
         release.set()
     assert cancelled.wait(1)
     assert call.timeout is None
+
+
+def test_missing_worker_is_remembered_briefly(monkeypatch):
+    from secondlook_api import providers
+
+    now = [100.0]
+    monkeypatch.setattr(providers, "monotonic", lambda: now[0])
+    spawns = []
+
+    def spawn(prompt, schema):
+        spawns.append(1)
+        raise RuntimeError("app not deployed")
+
+    worker = types.SimpleNamespace(complete_json=types.SimpleNamespace(spawn=spawn))
+    client = ModalTextClient(0.5, worker=worker)
+    for _ in range(3):
+        out = client.parse_question("Where are my keys?", ["keys"])
+        assert (out.item, out.parser) == ("keys", "rules")
+    assert len(spawns) == 1
+    now[0] += providers.TEXT_UNAVAILABLE_COOLDOWN_S + 1
+    client.parse_question("Where are my keys?", ["keys"])
+    assert len(spawns) == 2

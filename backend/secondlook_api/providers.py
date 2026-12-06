@@ -319,6 +319,7 @@ class ModalVisionClient:
 
 TEXT_APP = "second-look-text"
 TEXT_CLASS = "TextWorker"
+TEXT_UNAVAILABLE_COOLDOWN_S = 10.0
 
 
 class ModalTextClient:
@@ -327,17 +328,26 @@ class ModalTextClient:
     def __init__(self, timeout_s: float, worker: object | None = None) -> None:
         self.timeout_s = timeout_s
         self._worker = worker
+        self._down_until = 0.0
 
     def complete_json(self, prompt: str, schema: dict, timeout_s: float | None) -> str:
         budget = self.timeout_s if timeout_s is None else timeout_s
         deadline = monotonic() + budget
-        if self._worker is None:
-            import modal
+        if monotonic() < self._down_until:
+            # The worker was missing or unreachable moments ago (for example, not
+            # deployed for the demo): answer by rules without another round trip.
+            raise RuntimeError("text worker unavailable (cooldown)")
+        try:
+            if self._worker is None:
+                import modal
 
-            self._worker = modal.Cls.from_name(TEXT_APP, TEXT_CLASS)()
-        if monotonic() >= deadline:
-            raise TimeoutError("parser lookup exceeded deadline")
-        call = self._worker.complete_json.spawn(prompt, schema)
+                self._worker = modal.Cls.from_name(TEXT_APP, TEXT_CLASS)()
+            if monotonic() >= deadline:
+                raise TimeoutError("parser lookup exceeded deadline")
+            call = self._worker.complete_json.spawn(prompt, schema)
+        except BaseException:
+            self._down_until = monotonic() + TEXT_UNAVAILABLE_COOLDOWN_S
+            raise
         try:
             remaining = deadline - monotonic()
             if remaining <= 0:
