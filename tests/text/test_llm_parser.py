@@ -192,3 +192,61 @@ def test_model_cannot_claim_to_be_rules() -> None:
 def test_item_matches_after_normalizing_contractions_and_case() -> None:
     parsed = parse.parse_question("WHERE'S MY Wallet?", KNOWN, llm=fixed(item="wallet"))
     assert parsed.parser == "llm" and parsed.item == "wallet"
+
+
+@pytest.mark.parametrize(
+    ("text", "reply"),
+    [
+        ("Where did I put it?", "no"),
+        ("Where are my keys?", "yes"),
+        ("Yes", "no"),  # the word said was yes
+    ],
+)
+def test_reply_not_in_question_is_dropped(text: str, reply: str) -> None:
+    item = "keys" if "keys" in text else None
+    intent = "find_item" if "where" in text.lower() else "unknown"
+    parsed = parse.parse_question(text, KNOWN, llm=fixed(intent=intent, item=item, reply=reply))
+    assert parsed.parser == "llm" and parsed.reply is None
+
+
+def test_reply_in_question_is_kept() -> None:
+    parsed = parse.parse_question("Nope", KNOWN, llm=fixed(intent="unknown", reply="no"))
+    assert parsed.parser == "llm" and parsed.reply == "no"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"item": None},  # dropped the named item: would ask "which item?"
+        {"item": "keys", "intent": "identify_person"},
+        {"item": None, "intent": "unknown"},
+    ],
+    ids=["item-dropped", "wrong-intent", "unknown-intent"],
+)
+def test_named_item_the_llm_drops_uses_rules(
+    answer: dict, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger="secondlook_text.parse"):
+        parsed = parse.parse_question("Where are my keys?", KNOWN, llm=fixed(**answer))
+    assert parsed == rules.parse_question("Where are my keys?", KNOWN)
+    assert "named item dropped" in caplog.text
+
+
+def test_llm_may_pick_a_different_named_item() -> None:
+    # A correction the rules parser might miss: the LLM's choice still stands.
+    parsed = parse.parse_question(
+        "Where are my keys, actually my wallet", KNOWN, llm=fixed(item="wallet")
+    )
+    assert parsed.parser == "llm" and parsed.item == "wallet"
+
+
+def test_schema_has_no_null_inside_an_enum() -> None:
+    def enums(node: object) -> list[list]:
+        if isinstance(node, dict):
+            found = [node["enum"]] if "enum" in node else []
+            return found + [e for v in node.values() for e in enums(v)]
+        if isinstance(node, list):
+            return [e for v in node for e in enums(v)]
+        return []
+
+    assert all(None not in e for e in enums(parse.LLM_SCHEMA))
