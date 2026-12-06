@@ -5,18 +5,20 @@ implementation; nothing else in the backend branches on them. CPU-only
 functions that do not change between modes (``vision.screen``) are imported
 directly, not through a provider.
 
-Both sides are stand-ins for now and raise ``NotImplementedError`` naming the
-task that replaces them:
-
-- mock: the package mocks (``secondlook_vision.mock`` from #70 and
-  ``secondlook_text.mock``, both on main) replace the vision and text
-  stand-ins; #51 does the wiring. STT
+- mock (#51): ``MockVisionProvider`` wraps ``secondlook_vision.mock`` and
+  ``MockTextProvider`` wraps ``secondlook_text`` (rules parser + composer). STT
   stays a stand-in while server speech is deferred (ADR-0004);
 - modal: the Modal clients call the deployed workers (M2-VIS-04, M2-TXT-02,
-  M2-TXT-04). These stubs never import ``modal`` and never spend credits.
+  M2-TXT-04) and stay stubs that raise ``NotImplementedError`` naming that task;
+  they never import ``modal`` and never spend credits. ``compose_answer`` is CPU
+  and pure (§7.4), so both text providers run it in-process.
+
+The text providers always pass ``PARSER_TIMEOUT_S`` to ``parse_question`` (#50).
 """
 
+from collections.abc import Callable, Sequence
 from datetime import datetime
+from hashlib import sha256
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
@@ -28,6 +30,9 @@ from secondlook_shared.contracts import (
     SightingView,
     TranscribeResult,
 )
+from secondlook_text import compose as text_compose
+from secondlook_text import parse as text_parse
+from secondlook_vision import mock as vision_mock
 
 # --- Interfaces (§7.4) -------------------------------------------------------
 
@@ -67,31 +72,104 @@ class SttProvider(Protocol):
     def transcribe(self, audio: bytes, mime: str) -> TranscribeResult: ...
 
 
-# --- Mock stand-ins (replaced by the package mocks) ---------------------------
+# --- Mock providers (package mocks, #51) --------------------------------------
+
+# Completed fixture cases the mock picks from for ordinary image bytes. "failed" is
+# left out so a real JPEG behind the API usually produces sightings; tests still reach
+# every case with the explicit b"mock:<case>" markers.
+MOCK_IMAGE_CASES = (
+    "empty",
+    "doorway",
+    "tentative_room",
+    "none_saved",
+    "same_label",
+    "multiple_items",
+)
+_MARKER_PREFIX = b"mock:"
+
+RoomIds = Callable[[], Sequence[UUID]]
 
 
-class _MockVisionStandIn:
-    """STAND-IN: ``secondlook_vision.mock`` is merged (#70) and awaits backend wiring in #51."""
-
-    _todo = "vision mock merged (#70), awaiting backend wiring in #51"
-
-    def analyze_frame(self, image, frame_id, session_id, captured_at, refs_version):
-        raise NotImplementedError(self._todo)
-
-    def embed_images(self, images):
-        raise NotImplementedError(self._todo)
+def mock_case_for(image: bytes) -> str:
+    """Deterministic fixture case for ordinary image bytes (same bytes, same case)."""
+    return MOCK_IMAGE_CASES[
+        int.from_bytes(sha256(image).digest()[:8], "big") % len(MOCK_IMAGE_CASES)
+    ]
 
 
-class _MockTextStandIn:
-    """STAND-IN until ``secondlook_text.mock`` is wired in (#51)."""
+class MockVisionProvider:
+    """``secondlook_vision.mock`` behind the API.
 
-    _todo = "text mock not wired in yet: #51"
+    - ``b"mock:<case>"`` keeps selecting that fixture (direct tests).
+    - Any other bytes select a completed case from a hash of the bytes, so real
+      JPEGs do not always come back empty (#70 review).
+    - Fixture ``room_id``s do not exist in the ``rooms`` table. Each is mapped to
+      one of ``room_ids()`` (stable per fixture id), or to null (and not
+      tentative) when no rooms exist or no ``room_ids`` source was given.
+    """
 
-    def parse_question(self, text, known_items):
-        raise NotImplementedError(self._todo)
+    def __init__(self, room_ids: RoomIds | None = None) -> None:
+        self._room_ids = room_ids
 
-    def compose_answer(self, view, outcome, tz, now, still_processing, *, item=None):
-        raise NotImplementedError(self._todo)
+    def analyze_frame(
+        self,
+        image: bytes,
+        frame_id: UUID,
+        session_id: UUID,
+        captured_at: datetime,
+        refs_version: int,
+    ) -> FrameAnalysis:
+        selector = (
+            image
+            if image.startswith(_MARKER_PREFIX)
+            else _MARKER_PREFIX + mock_case_for(image).encode()
+        )
+        result = vision_mock.analyze_frame(
+            selector, frame_id, session_id, captured_at, refs_version
+        )
+        return self._map_rooms(result)
+
+    def embed_images(self, images: list[bytes]) -> list[list[float]]:
+        return vision_mock.embed_images(images)
+
+    def _map_rooms(self, result: FrameAnalysis) -> FrameAnalysis:
+        rooms = sorted(self._room_ids() if self._room_ids else [], key=str)
+        sightings = []
+        for s in result.sightings:
+            if s.room_id is None:
+                sightings.append(s)
+            elif rooms:
+                pick = rooms[int.from_bytes(s.room_id.bytes[:8], "big") % len(rooms)]
+                sightings.append(s.model_copy(update={"room_id": pick}))
+            else:
+                sightings.append(s.model_copy(update={"room_id": None, "room_tentative": False}))
+        # Re-validate: what the backend gets must still be a valid FrameAnalysis.
+        return FrameAnalysis.model_validate(
+            {**result.model_dump(), "sightings": [x.model_dump() for x in sightings]}
+        )
+
+
+class MockTextProvider:
+    """``secondlook_text`` without a model: the rules parser and the composer."""
+
+    def __init__(self, timeout_s: float) -> None:
+        self.timeout_s = timeout_s
+
+    def parse_question(self, text: str, known_items: list[str]) -> ParsedQuestion:
+        # llm=None: parse_question uses the rules parser, as the mock provider must.
+        return text_parse.parse_question(text, known_items, llm=None, timeout_s=self.timeout_s)
+
+    def compose_answer(
+        self,
+        view: SightingView | None,
+        outcome: Outcome,
+        tz: str,
+        now: datetime,
+        still_processing: bool,
+        *,
+        item: str | None = None,
+    ) -> str:
+        return text_compose.compose_answer(view, outcome, tz, now, still_processing, item=item)
 
 
 class _MockSttStandIn:
@@ -117,16 +195,21 @@ class ModalVisionClient:
 
 
 class ModalTextClient:
-    """Calls the deployed parser worker via ``.remote()``. Stub until M2-TXT-02."""
+    """Calls the deployed parser worker via ``.remote()``. Stub until M2-TXT-02.
+
+    ``compose_answer`` is CPU and pure (§7.4), so it runs in-process here too.
+    """
 
     _todo = "Modal text client not implemented yet: M2-TXT-02"
+
+    def __init__(self, timeout_s: float) -> None:
+        self.timeout_s = timeout_s  # passed to parse_question as timeout_s (#50)
 
     def parse_question(self, text, known_items):
         raise NotImplementedError(self._todo)
 
     def compose_answer(self, view, outcome, tz, now, still_processing, *, item=None):
-        # CPU and pure (§7.4): #51 delegates this to secondlook_text.compose in-process.
-        raise NotImplementedError(self._todo)
+        return text_compose.compose_answer(view, outcome, tz, now, still_processing, item=item)
 
 
 class ModalSttClient:
@@ -138,17 +221,22 @@ class ModalSttClient:
 
 # --- Factories ----------------------------------------------------------------
 
-_VISION = {"mock": _MockVisionStandIn, "modal": ModalVisionClient}
-_TEXT = {"mock": _MockTextStandIn, "modal": ModalTextClient}
 _STT = {"mock": _MockSttStandIn, "modal": ModalSttClient}
 
 
-def get_vision_provider(settings: Settings | None = None) -> VisionProvider:
-    return _VISION[(settings or get_settings()).vision_provider]()
+def get_vision_provider(
+    settings: Settings | None = None, room_ids: RoomIds | None = None
+) -> VisionProvider:
+    """``room_ids`` lists current room IDs (from the DB); used by the mock only."""
+    if (settings or get_settings()).vision_provider == "mock":
+        return MockVisionProvider(room_ids)
+    return ModalVisionClient()
 
 
 def get_text_provider(settings: Settings | None = None) -> TextProvider:
-    return _TEXT[(settings or get_settings()).text_provider]()
+    s = settings or get_settings()
+    cls = MockTextProvider if s.text_provider == "mock" else ModalTextClient
+    return cls(timeout_s=s.parser_timeout_s)
 
 
 def get_stt_provider(settings: Settings | None = None) -> SttProvider:

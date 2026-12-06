@@ -14,6 +14,7 @@ SETTINGS_ENV = (
     "HOUSEHOLD_TZ",
     "DEMO_TOKEN",
     "VISION_MODEL",
+    "PARSER_TIMEOUT_S",
 )
 
 # Fake values only; never a real URL or key.
