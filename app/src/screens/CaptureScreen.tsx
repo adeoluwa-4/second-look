@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { FrameStatus, SessionStopped } from '../api';
-import { api, ApiError } from '../api';
+import { api } from '../api';
 import { pickSmallPictureSize, takeCachedPicture, useOnInterruption } from '../camera/camera';
 import { deleteCached, isTooLarge, purgeCache } from '../camera/frameCache';
 import {
@@ -21,6 +21,14 @@ import type { ScreenProps } from '../navigation';
 import { formatSessionSummary } from '../voice/announce';
 import { announceChange } from '../voice/announceNative';
 import { resetConversation } from '../voice/conversation';
+import {
+  CAPTURE_NETWORK_WARNING,
+  type CaptureFrameEvent,
+  formatActionError,
+  INITIAL_NETWORK_WARNING,
+  type NetworkWarningState,
+  nextNetworkWarningState,
+} from './errorText';
 import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
 import { colors } from '../theme';
 
@@ -50,11 +58,6 @@ const OUTCOME_LABEL: Record<FrameOutcome, string> = {
   too_large: 'too large, not sent',
 };
 
-function describeError(e: unknown): string {
-  if (e instanceof ApiError) return `${e.code}: ${e.message}`;
-  return e instanceof Error ? e.message : String(e);
-}
-
 export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -64,6 +67,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const [counts, setCounts] = useState<Partial<Record<FrameOutcome, number>>>({});
   const [summary, setSummary] = useState<SessionStopped | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [networkWarning, setNetworkWarning] = useState<NetworkWarningState>(INITIAL_NETWORK_WARNING);
 
   const sessionRef = useRef<string | null>(null);
   const loopRef = useRef<CaptureLoop<PendingFrame> | null>(null);
@@ -93,10 +97,17 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   }, [error]);
 
   useEffect(() => {
+    if (networkWarning.show) announceChange(CAPTURE_NETWORK_WARNING);
+  }, [networkWarning.show]);
+
+  useEffect(() => {
     if (summary) announceChange(formatSessionSummary(summary.frames_received, summary.frames_analyzed));
   }, [summary]);
 
-  const record = useCallback((o: FrameOutcome) => setCounts((c) => tallyStatus(c, o)), []);
+  const record = useCallback((o: FrameOutcome, event?: CaptureFrameEvent) => {
+    setCounts((c) => tallyStatus(c, o));
+    if (event) setNetworkWarning((w) => nextNetworkWarningState(w, event));
+  }, []);
 
   const onCameraReady = useCallback(async () => {
     setReady(true);
@@ -112,7 +123,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
     if (!pic) return null;
     if (isTooLarge(pic.size)) {
       deleteCached(pic.uri);
-      record('too_large');
+      record('too_large', 'too_large');
       return null;
     }
     return { frameId, capturedAt, uri: pic.uri };
@@ -136,8 +147,12 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
         discard: () => deleteCached(frame.uri),
         isAborted: () => abortedRef.current,
       });
-      if (out.ok) record(out.value.status);
-      else record(out.result.kind === 'rejected' ? 'rejected' : 'gave_up');
+      if (out.ok) {
+        record(out.value.status, 'accepted');
+      } else {
+        const outcome = out.result.kind === 'rejected' ? 'rejected' : 'gave_up';
+        record(outcome, abortedRef.current ? undefined : outcome);
+      }
     },
     [record],
   );
@@ -146,6 +161,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
     setError(null);
     setSummary(null);
     setCounts({});
+    setNetworkWarning(INITIAL_NETWORK_WARNING);
     setPhase('starting');
     abortedRef.current = false;
     try {
@@ -169,7 +185,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
       setPhase('capturing');
     } catch (e) {
       sessionRef.current = null;
-      setError(`Could not start: ${describeError(e)}`);
+      setError(formatActionError('Could not start the session', e));
       setPhase('idle');
     }
   }, [capture, upload]);
@@ -188,7 +204,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
       try {
         setSummary(await api.stopSession(sessionId));
       } catch (e) {
-        setError(`Could not stop the session: ${describeError(e)}`);
+        setError(formatActionError('Could not stop the session', e));
       }
     }
     setPhase('idle');
@@ -256,6 +272,12 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
       {/* Ask is pushed on top of Capture, so this screen stays mounted and the session keeps
           running while the person asks (VOICE_AUDIO §2; checked on a phone in M4-ALL-01). */}
       <Button label="Ask" onPress={() => navigation.navigate('Ask')} />
+
+      {networkWarning.show && (
+        <View accessibilityLiveRegion="polite">
+          <Body>{CAPTURE_NETWORK_WARNING}</Body>
+        </View>
+      )}
 
       {error && (
         <View accessibilityLiveRegion="polite">
