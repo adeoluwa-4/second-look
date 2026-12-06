@@ -71,6 +71,17 @@ def cand(
         ("mug", ("mug", "mugs")),
         ("  Keys ", ("keys", "key")),
         ("scissors", ("scissors",)),
+        # Several words: only the last word changes (Yosief on #82).
+        ("water bottle", ("water bottle", "water bottles")),
+        ("water bottles", ("water bottles", "water bottle")),
+        ("  Water Bottle ", ("water bottle", "water bottles")),
+        ("car keys", ("car keys", "car key")),
+        ("reading glasses", ("reading glasses",)),
+        ("wine glass", ("wine glass",)),
+        ("lens", ("lens", "lenses")),
+        ("lenses", ("lenses", "lens")),
+        ("contact lenses", ("contact lenses", "contact lens")),
+        ("knives", ("knives", "knife")),
     ],
 )
 def test_item_forms(item: str, forms: tuple[str, ...]) -> None:
@@ -281,6 +292,31 @@ def test_find_item_creates_frozen_search_and_offers_first() -> None:
     assert s["item"] == "key"
 
 
+@pytest.mark.parametrize(
+    ("saved", "asked"),
+    [
+        ("water bottle", "water bottles"),
+        ("water bottles", "water bottle"),
+        ("lens", "lenses"),
+        ("lenses", "lens"),
+        ("contact lens", "contact lenses"),
+    ],
+)
+def test_find_item_matches_singular_and_plural_labels(saved: str, asked: str) -> None:
+    # Yosief on #82: both directions used to return no_match for multiword labels and lens.
+    store = S.SearchStore(FakeConn([cand(1, item=saved)]))
+    r = store.find_item(CONV, asked, [])
+    assert r.kind == "answered" and r.view.sighting_id == sid(1)
+
+
+def test_find_item_keeps_glass_and_glasses_apart() -> None:
+    store = S.SearchStore(FakeConn([cand(1, item="glasses"), cand(2, item="wine glass")]))
+    assert store.find_item(CONV, "glass", []).kind == "no_match"
+    assert store.find_item(CONV, "wine glasses", []).kind == "no_match"
+    assert store.find_item(CONV, "glasses", []).view.sighting_id == sid(1)
+    assert store.find_item(CONV, "wine glass", []).view.sighting_id == sid(2)
+
+
 def test_find_item_no_match_still_replaces_active_search() -> None:
     conn = FakeConn([cand(1)])
     store = S.SearchStore(conn)
@@ -288,8 +324,10 @@ def test_find_item_no_match_still_replaces_active_search() -> None:
     r = store.find_item(CONV, "umbrella", [])
     assert r.kind == "no_match" and r.view is None and not r.has_more
     assert [s["active"] for s in conn.searches] == [False, True]
-    # Rejecting after a no-match search: nothing else to offer.
-    assert store.reject_match(CONV).kind == "exhausted"
+    # Rejecting after a no-match search: nothing was offered, so ask which item (§7.7),
+    # and the earlier keys search is not resumed.
+    r = store.reject_match(CONV)
+    assert r.kind == "needs_item" and r.view is None
 
 
 def test_reject_match_walks_distinct_entries_then_exhausts() -> None:

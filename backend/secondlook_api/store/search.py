@@ -6,7 +6,10 @@
 - ``reject_match`` offers the next entry not yet offered, skipping entries whose
   spoken answer would be identical (same item, detail, room, location). When none
   is left the result is ``exhausted`` ("I don't have another match.").
-- ``reject_match`` with no active search returns ``needs_item`` (ask which item).
+- ``reject_match`` with no active search returns ``needs_item`` (ask which item). So does
+  an active search with no candidates (the last ``find_item`` was ``no_match``): nothing
+  was offered, so "I don't have another match" would be wrong (Ade on #82). The empty
+  search stays active so that it still replaces the earlier one.
 - Retrieval matches singular and plural item forms ("key" finds "keys").
 
 Nothing here hides or deletes sightings: rejection is scoped to the active search.
@@ -39,13 +42,26 @@ _SINGLE_FORM = frozenset(
 _VOWELS = "aeiou"
 
 
-def item_forms(item: str) -> tuple[str, ...]:
-    """The item as asked plus its singular or plural form, lowercased and trimmed."""
-    word = item.strip().lower()
-    if not word:
-        raise ValueError("item is empty")
-    if word in _SINGLE_FORM or " " in word:
+# Singular -> plural pairs the suffix rules get wrong; looked up in both directions.
+_IRREGULAR = {
+    "lens": "lenses",
+    "knife": "knives",
+    "scarf": "scarves",
+    "leaf": "leaves",
+    "mouse": "mice",
+    "child": "children",
+}
+_IRREGULAR_BACK = {plural: single for single, plural in _IRREGULAR.items()}
+
+
+def _word_forms(word: str) -> tuple[str, ...]:
+    """One lowercased word plus its singular or plural form."""
+    if word in _SINGLE_FORM:
         return (word,)
+    if word in _IRREGULAR:
+        return (word, _IRREGULAR[word])
+    if word in _IRREGULAR_BACK:
+        return (word, _IRREGULAR_BACK[word])
     if word.endswith("s") and not word.endswith("ss"):
         if word.endswith("ies") and len(word) > 3:
             other = word[:-3] + "y"
@@ -61,6 +77,19 @@ def item_forms(item: str) -> tuple[str, ...]:
     else:
         other = word + "s"
     return (word, other)
+
+
+def item_forms(item: str) -> tuple[str, ...]:
+    """The item as asked plus its singular or plural form, lowercased and trimmed.
+
+    For a label of several words only the last word changes ("water bottle" <->
+    "water bottles", "reading glasses" stays as is), MASTER_SPEC §13.1.
+    """
+    label = item.strip().lower()  # same normalization as normalize_item (stored items)
+    if not label:
+        raise ValueError("item is empty")
+    head, sep, last = label.rpartition(" ")
+    return tuple(head + sep + w for w in _word_forms(last))
 
 
 @dataclass(frozen=True)
@@ -309,6 +338,8 @@ class SearchStore:
                     return SearchResult("needs_item")
                 search_id, item, _attributes, candidate_ids, offered_ids = row
                 candidate_ids = list(candidate_ids or [])
+                if not candidate_ids:  # last find_item was no_match: nothing was offered
+                    return SearchResult("needs_item")
                 offered_ids = list(offered_ids or [])
                 rows = (
                     c.execute(VIEWS_SQL, {"ids": candidate_ids}).fetchall() if candidate_ids else []
