@@ -8,7 +8,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
+Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109)
 
 ---
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
 | M2 Independent development | 20 | 13 | 5 | 0 | — |
-| M3 Component integration | 6 | 0 | 2 | 0 | C3, C4 not reached |
+| M3 Component integration | 6 | 1 | 1 | 0 | C3 reached 2026-12-06; C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
 
@@ -30,14 +30,14 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | Vision | 11 | 7 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
 | Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
 | Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
-| Shared (ALL) | 8 | 2 | C3 typed recall E2E (M3-ALL-01) |
+| Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
 
 ### Checkpoint approvals
 | Checkpoint | Vision | Text | Integration | Date |
 |---|---|---|---|---|
 | C1 contracts v0.1 + architecture | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-05 (PR #6) |
 | C2 contracts v1.0 frozen | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-06 (PR #74, merged aa9cf25; sign-offs on #36) |
-| C3 typed recall E2E | — | ☐ | ☐ | |
+| C3 typed recall E2E | — | ☑ Ade | ☑ Chipo | 2026-12-06 (deployed run on `ceec632`, rules-parser fallback + real composer; Text sign-off on #109) |
 | C4 live walkthrough E2E | ☐ | ☐ | ☐ | |
 | C5 release baseline | ☐ | ☐ | ☐ | |
 
@@ -131,7 +131,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M3 — Component integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | IN_REVIEW | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 | Checkpoint C3. Issue #109. Branch integration/e2e-typed-recall, stacked on #95. 13 conversations in fixtures/e2e/typed_recall.json pass in-process (CI); deployed run (`smoke_deployed.py --script`) pending the #95 deploy |
+| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | COMPLETED | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 (085d02e) | Checkpoint C3. Issue #109. 13 conversations (19 steps) in fixtures/e2e/typed_recall.json pass in-process in CI. Deployed run 2026-12-06 ~08:25 UTC on main `ceec632`: PASS health + 13/13 PASS script (evidence on #109). Providers: `TEXT_PROVIDER=modal` with no text worker deployed, so the rules-parser fallback (#75) plus the real composer; the LLM parser path is not yet run E2E. Text signed off C3 on #109 (Ade, 2026-12-06), accepting this rules-parser run for C3; the deployed LLM-parser path stays a separate validation |
 | M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4 |
