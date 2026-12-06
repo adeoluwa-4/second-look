@@ -55,6 +55,8 @@ class TextProvider(Protocol):
         tz: str,
         now: datetime,
         still_processing: bool,
+        *,
+        item: str | None = None,
     ) -> str: ...
 
 
@@ -86,7 +88,7 @@ class _MockTextStandIn:
     def parse_question(self, text, known_items):
         raise NotImplementedError(self._todo)
 
-    def compose_answer(self, view, outcome, tz, now, still_processing):
+    def compose_answer(self, view, outcome, tz, now, still_processing, *, item=None):
         raise NotImplementedError(self._todo)
 
 
@@ -120,7 +122,7 @@ class ModalTextClient:
     def parse_question(self, text, known_items):
         raise NotImplementedError(self._todo)
 
-    def compose_answer(self, view, outcome, tz, now, still_processing):
+    def compose_answer(self, view, outcome, tz, now, still_processing, *, item=None):
         # CPU and pure (§7.4): will call secondlook_text.compose in-process.
         raise NotImplementedError(self._todo)
 
