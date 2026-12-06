@@ -187,10 +187,13 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 | `VISION_PROVIDER`, `TEXT_PROVIDER`, `STT_PROVIDER` | `mock` | `modal` |
 | `DATABASE_URL` / `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | test schema | Modal secret `second-look-supabase` |
 | `QWEN_CAP_PER_MIN` | 10 | 10 (cap test: 5, 3) |
+| `PARSER_TIMEOUT_S` | 1.5 | 1.5 (> 0 and ≤ 10) |
 | `HOUSEHOLD_TZ` | America/Chicago | America/Chicago |
 | `DEMO_TOKEN` | dev value | Modal secret; treated as public (§10) |
 | `VISION_MODEL` | — | `Qwen/Qwen3-VL-4B-Instruct` (contingency per ADR-0002) |
 | App | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_TOKEN` | — |
+
+`PARSER_TIMEOUT_S` is how long the backend waits for the parser LLM before the rules parser answers (§11). The default keeps a slow model inside NFR-1 (≤ 2 s question to answer). The cap keeps the rules answer ahead of the app's 15 s request timeout; a cold worker (90-100 s) always falls back. The backend passes it to `parse_question` as `timeout_s` (decided on #53, set in #75).
 
 ---
 
@@ -427,11 +430,15 @@ def embed_images(images: list[bytes]) -> list[list[float]]: ...   # 384 floats e
 
 # text/  (owner: Text)
 def transcribe(audio: bytes, mime: str) -> TranscribeResult: ...            # GPU
-def parse_question(text: str, known_items: list[str]) -> ParsedQuestion: ...  # GPU (LLM) w/ CPU rules fallback
+def parse_question(text: str, known_items: list[str],
+                   *, timeout_s: float | None = None) -> ParsedQuestion: ...  # GPU (LLM) w/ CPU rules fallback;
+                   # the backend passes PARSER_TIMEOUT_S; on timeout or any LLM failure the rules answer is used
 def compose_answer(view: SightingView | None, outcome: Outcome,
                    tz: str, now: datetime, still_processing: bool,
-                   *, item: str | None = None) -> str: ...  # CPU, pure; item names the
-                   # item for no_match and the suggestion for needs_clarification (PR #45)
+                   *, item: str | None = None,
+                   exhausted: bool = False) -> str: ...  # CPU, pure; item names the item for no_match and
+                   # the suggestion for needs_clarification (PR #45); exhausted (no_match only) gives
+                   # "I don't have another match." after "Those aren't mine" (§7.7, #50, #86)
 ```
 
 Each function ships with a mock in the same package (`vision/mock.py`, `text/mock.py`) returning fixture data. The backend selects implementations through `backend/providers.py` based on config.
@@ -458,7 +465,7 @@ Each function ships with a mock in the same package (`vision/mock.py`, `text/moc
 ### 7.7 Search and continuation [AGREED; from A4, X1, feedback and C1]
 
 - A `find_item` question creates an **active search** for the conversation: an ordered list of candidate `sighting_id`s (attribute match desc, `seen_at` desc, `sighting_id` asc), frozen when created.
-- `reject_match` returns the next entry not yet offered, **skipping entries that would produce an identical spoken answer** (same item, detail, room, location). When exhausted: "I don't have another match."
+- `reject_match` returns the next entry not yet offered, **skipping entries that would produce an identical spoken answer** (same item, detail, room, location). When exhausted: "I don't have another match." (outcome `no_match`, composed with `exhausted=True`; #50)
 - `reject_match` with no active search → ask which item. A new item request replaces the active search.
 - Rejection is scoped to the active search; nothing persists or hides history.
 - **Clarification (C1):** when the item is only described, the parser returns `item = null` and a `suggested_item` taken from `known_items`; the backend stores it as the **pending item** for the conversation and answers "Do you mean the <item>?" (`needs_clarification`). The pending item is never searched until `reply = "yes"`. With no `suggested_item` (e.g. "I can't find it."), it asks which item. The next reply consumes the pending item either way: `reply = "yes"` clears it and runs the search for that item; `"no"` clears it and asks what to look for. A `yes` or `no` with no pending item (for example a second "yes" after a "no") never searches a previously suggested item; the backend asks what to look for. Any new item request also clears the pending item.
