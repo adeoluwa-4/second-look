@@ -15,9 +15,9 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 12 | 10 | 2 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 11 | 6 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 0 | 3 | 0 | — |
+| M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
+| M1 Shared foundations | 11 | 7 | 2 | 0 | C2 not reached |
+| M2 Independent development | 20 | 3 | 0 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -25,10 +25,10 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
-| Vision | 11 | 2 | M0-VIS-02 datasets and test photos (#7) |
-| Text | 11 | 4 | M1-TXT-01, M2-TXT-01, M2-TXT-03 in review (#45); then M2-TXT-02 LLM parser (needs M1-INT-07) and M2-TXT-05 Ask screen |
-| Integration | 30 | 8 | M1-INT-01 contracts package |
-| Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
+| Vision | 11 | 3 | M2-VIS-01 screening in review (#73); then M2-VIS-02 room matcher and M2-VIS-04 Modal vision worker |
+| Text | 11 | 7 | M2-TXT-05 Ask screen (#62); then M4-TXT-01 keyboard-flow test on the demo phone |
+| Integration | 30 | 9 | M1-INT-04 backend skeleton and M1-INT-03 DB migration in review; then M2-INT-02 frame intake and M2-INT-06 query orchestration |
+| Shared (ALL) | 8 | 2 | C2 sign-off on the contract suite (M1-INT-06, #74) |
 
 ### Checkpoint approvals
 | Checkpoint | Vision | Text | Integration | Date |
@@ -73,7 +73,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M0-INT-04 | Resolve PR #2 (integration design rev 2 + review response) | INT | P1 | — | COMPLETED | PR merged or closed with a note pointing to MASTER_SPEC | docs/ | #2 | Closed; superseded by design-v1 |
 | M0-INT-05 | Update Integration docs for the keyboard-dictation decision (diagram, privacy, errors, tests, roadmap, tracker) | INT | P1 | M0-TXT-02 | IN_REVIEW | No design-v1 doc lists Whisper or a development build in the demo path | docs/design-v1/ | #23 | Branch integration/voice-followup; also applies the open #21 review fixes |
 | M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | #17 | Issue #14 · `vision/doc-sync` |
-| M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | IN_REVIEW | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #27 | Team approved 15 synthetic stills in place of phone photos. Survey and labels posted in #7. Feeds M2-VIS-05. Branch vision/dataset-survey |
+| M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | COMPLETED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #27 | Team approved 15 synthetic stills in place of phone photos. Survey and labels posted in #7. Feeds M2-VIS-05. Branch vision/dataset-survey |
 | M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #19 | Decision part done at C1; voice guide submitted on text/doc-sync (#13); issue #12 tracks the remaining input decision |
 | M0-TXT-02 | Name the demo phone; choose the demo voice input | TXT | P0 | — | COMPLETED | Phone and input recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #21 | Issue #12. iPhone 16, iOS 26.2; Expo Go keyboard dictation and typing |
 | M0-TXT-03 | Update VOICE_AUDIO.md input paths to keyboard dictation | TXT | P1 | M0-TXT-02 | COMPLETED | VOICE_AUDIO.md matches MASTER_SPEC §6.2 / §9 | docs/VOICE_AUDIO.md | #26 | Issue #22 |
@@ -82,9 +82,9 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M1-INT-01 | Contracts package v0.2.0 (MASTER_SPEC §7.3; 0.2.0 adds `ParsedQuestion.suggested_item`, #8) with valid/invalid unit tests | INT | P0 | M0-ALL-01, M0-INT-01 | COMPLETED | All models import; tests cover each field rule | shared/secondlook_shared/contracts/, tests/contracts/ | #41 | Issue #29 |
-| M1-INT-02 | Settings + provider selection (`*_PROVIDER=mock|modal`) | INT | P0 | M1-INT-01 | IN_REVIEW | Switching env var swaps implementation with no code change; tested | shared/secondlook_shared/config.py, backend/secondlook_api/providers.py | | Issue #30 |
+| M1-INT-02 | Settings + provider selection (`*_PROVIDER=mock|modal`) | INT | P0 | M1-INT-01 | COMPLETED | Switching env var swaps implementation with no code change; tested | shared/secondlook_shared/config.py, backend/secondlook_api/providers.py | #53 | Issue #30 |
 | M1-INT-03 | DB migration v1 + test-DB approach (O10) | INT | P0 | M1-INT-01 | NOT_STARTED | Migration applies twice cleanly to a fresh test schema; tables mirror contracts; no image/audio columns | db/migrations/0001_init.sql, scripts/reset.py | | Supabase project `aobiysdymkjzjsjjeyqo` exists, empty |
-| M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | NOT_STARTED | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | | |
+| M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | IN_REVIEW | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | #76 | Issue #32. Deploy pending the second-look-demo secret |
 | M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | IN_REVIEW | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33 |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | #70 | Issue #34. O4 closed at C1 |
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | #35 | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for. Branch text/fixtures: 33 questions (37 with text/rules-compose), 6 clarification sequences, 24 answer cases (29 with text/rules-compose); depends on #41 |
@@ -107,9 +107,9 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Text
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | IN_REVIEW | Passes utterance table; never invents items | text/secondlook_text/rules.py | #45 | Also the fallback; aliases per MASTER_SPEC §13.1 (#39). From text/rules-compose (#48), merged into #45; the mock uses it |
-| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | IN_REVIEW | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | #71 | Issue #61. parse.py + prompts/parse_question.txt, tested against a stand-in model; the timeout comes from the backend's PARSER_TIMEOUT_S setting (#50, agreed on #53); real-model check now possible (#44 merged) |
-| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | IN_REVIEW | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
+| M2-TXT-01 | Rules parser + aliases | TXT | P0 | C1 | COMPLETED | Passes utterance table; never invents items | text/secondlook_text/rules.py | #45 | Also the fallback; aliases per MASTER_SPEC §13.1 (#39). From text/rules-compose (#48), merged into #45; the mock uses it |
+| M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | COMPLETED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | #71 | Issue #61. parse.py + prompts/parse_question.txt, tested against a stand-in model; the timeout comes from the backend's PARSER_TIMEOUT_S setting (#50, agreed on #53); real-model check now possible (#44 merged) |
+| M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | COMPLETED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
 | M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | NOT_STARTED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Revised by PR #21 |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |

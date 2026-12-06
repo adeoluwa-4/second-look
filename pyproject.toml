@@ -36,6 +36,8 @@ text = []
 dev = [
     "pytest==9.2.0",
     "ruff==0.17.6",
+    # FastAPI TestClient (tests/api)
+    "httpx2==2.18.0",
 ]
 
 [tool.setuptools.packages.find]
