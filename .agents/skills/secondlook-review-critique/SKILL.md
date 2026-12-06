@@ -99,7 +99,7 @@ The person who opened the PR:
    | Reviewer | Finding | Decision (Accept / Reject / Defer) | Reason |
    |---|---|---|---|
 
-4. Updates the documents or code, and `docs/design-v1/TASK_TRACKER.md` if tasks change.
+4. Updates the documents or code, and `docs/design-v1/TASK_TRACKER.md` if tasks change. Don't hand-edit the progress rows; run `python scripts/tracker_counts.py --write`.
 5. Requests another review cycle only when needed.
 6. Obtains final human approval before merging.
 7. For contract or behaviour changes, includes the sequence table (section 1, step 5) in the PR description, so reviewers check it instead of building it.
