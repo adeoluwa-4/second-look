@@ -23,6 +23,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -458,6 +459,15 @@ def test_case9_worker_crash_is_failed_not_empty(walk):
     assert walk.ask("Where are my keys?")["outcome"] == "no_match"
 
 
+def _spoken_time(seen_at: datetime) -> str:
+    """The time as the composer says it (household time; "yesterday" across midnight)."""
+    zone = ZoneInfo(load_settings().household_tz)
+    seen = seen_at.astimezone(zone)
+    clock = f"{seen.hour % 12 or 12}:{seen.minute:02d} {'AM' if seen.hour < 12 else 'PM'}"
+    days = (datetime.now(zone).date() - seen.date()).days
+    return f"yesterday at {clock}" if days == 1 else f"at {clock}"
+
+
 def test_case10_doorway_item_has_no_room_and_the_answer_names_none(walk):
     walk.room("Kitchen", KITCHEN_REFS)
     walk.room("Living room", LIVING_REFS)
@@ -473,7 +483,16 @@ def test_case10_doorway_item_has_no_room_and_the_answer_names_none(walk):
     assert row.room_id is None and row.room_tentative is False
     answer = walk.ask("Where are my glasses?")
     assert answer["outcome"] == "answered"
-    assert "on the ledge beside the doorway" in answer["answer"]
-    # The composer leaves an unknown room out (compose.py): no room is named or guessed.
-    assert "Kitchen" not in answer["answer"] and "Living room" not in answer["answer"]
-    assert "probably" not in answer["answer"]
+    text = answer["answer"]
+    # §12.2 case 10 and §8: the answer gives the landmark and leaves the unknown room out,
+    # with its connecting words. Exact sentence, as the composer words it.
+    assert text == (
+        f"I last saw the dark framed glasses on the ledge beside the doorway "
+        f"{_spoken_time(row.last_seen_at)}."
+    )
+    assert "on the ledge beside the doorway" in text
+    # No room phrase for any room: neither "in the <room>" nor "probably in the <room>".
+    for name in ("Kitchen", "Living room"):
+        assert f"in the {name}" not in text and f"probably in the {name}" not in text
+        assert name.lower() not in text.lower()
+    assert " in the " not in text and "probably" not in text
