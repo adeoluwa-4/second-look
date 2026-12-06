@@ -6,7 +6,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (voice revision, PR #21)
+Last updated: 2026-12-06 (Modal retention wording, #42)
 
 ---
 
@@ -16,7 +16,7 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 10 | 1 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 10 | 0 | 1 | 0 | C2 not reached |
+| M1 Shared foundations | 11 | 1 | 1 | 0 | C2 not reached |
 | M2 Independent development | 20 | 0 | 0 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
@@ -27,7 +27,7 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 |---|---|---|---|
 | Vision | 11 | 1 | M0-VIS-02 datasets and test photos (#7) |
 | Text | 11 | 3 | M2-TXT-01 rules parser and M2-TXT-03 answer composer (unblocked) |
-| Integration | 29 | 4 | M1-INT-01 contracts package |
+| Integration | 30 | 5 | M1-INT-01 contracts package |
 | Shared (ALL) | 8 | 2 | M1 contracts once the scaffold lands |
 
 ### Checkpoint approvals
@@ -45,7 +45,6 @@ Last updated: 2026-12-06 (voice revision, PR #21)
 | # | Blocker | Blocks | Owner | Resolution |
 |---|---|---|---|---|
 | B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M3-INT-01 | INT | M1-INT-07 |
-| B4 | Modal terms for household images not yet checked (O7); spending limits are set | Any live household frames (M3) | INT | M1-INT-08 |
 
 ## 3. Upcoming dependencies
 | When this completes | It unblocks |
@@ -91,7 +90,8 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | NOT_STARTED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | NOT_STARTED | CI fails on any contract drift; O4 decided | tests/contracts/ | | Checkpoint C2 |
 | M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | NOT_STARTED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py | | Blocker B2; long pole; run in parallel from now |
-| M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | IN_PROGRESS | Limits set and notification on; credits recorded; Modal terms checked | — | | Usage limit $35, spend limit $5, $29 credit left (2026-12-05); terms check remaining |
+| M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | COMPLETED | Limits set and notification on; credits recorded; Modal terms checked | — | #PR | Issue #38. Usage limit $35, spend limit $5, $29 credit left (2026-12-05) |
+| M1-INT-09 | Correct the "images never stored" wording for Modal's 7-day input retention; close O7 and B4 | INT | P1 | M1-INT-08 | IN_REVIEW | No design-v1 doc claims zero retention on Modal's side | docs/design-v1/ | #PR | Issue #42. Branch integration/retention-wording |
 
 ### M2 — Independent development
 #### Vision

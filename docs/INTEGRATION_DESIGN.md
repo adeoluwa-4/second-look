@@ -540,8 +540,8 @@ Storing every frame would be ~216 MB/hour and fill the free tier in under 5 hour
 
 | Data | Where | Retention |
 |---|---|---|
-| Camera frames | Server memory only; phone cache file deleted after upload | Seconds |
-| Room walkthrough images | Memory during embedding | Seconds; only embeddings kept |
+| Camera frames | Server memory only; phone cache file deleted after upload | Seconds in our code; Modal may retain function inputs up to 7 days, encrypted ([security guide](https://modal.com/docs/guide/security), #38) |
+| Room walkthrough images | Memory during embedding | Seconds in our code; only embeddings kept; Modal may retain function inputs up to 7 days, encrypted |
 | Native speech audio | Never leaves the phone (on-device mode), not persisted | None |
 | Whisper fallback audio | Uploaded, transcribed in memory | Seconds |
 | Transcripts, answers, sightings | Supabase | Demo duration |
