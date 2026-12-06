@@ -57,7 +57,8 @@ app = modal.App("second-look")
         modal.Secret.from_name("second-look-supabase"),  # DATABASE_URL
         modal.Secret.from_name("second-look-demo"),  # DEMO_TOKEN
     ],
-    min_containers=0,  # scale to zero; CPU only, no gpu=
+    # Demo freeze (#154, runbook F2): one warm container. Back to 0 after the demo (P1).
+    min_containers=1,  # CPU only, no gpu=
 )
 @modal.asgi_app()
 def api():

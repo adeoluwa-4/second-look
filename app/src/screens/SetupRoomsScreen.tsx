@@ -7,35 +7,48 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { Room } from '../api';
-import { api, ApiError } from '../api';
+import { api } from '../api';
 import { pickSmallPictureSize, takeCachedPicture, useOnInterruption } from '../camera/camera';
 import { deleteCached, purgeCache } from '../camera/frameCache';
 import { MAX_REFERENCE_BATCH, uploadThenDiscard, uuidV4 } from '../camera/uploadPolicy';
 import { formatPhotoCount } from '../voice/announce';
 import { announceChange } from '../voice/announceNative';
+import { formatActionError, isNotFoundError } from './errorText';
 import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
 import { colors } from '../theme';
-
-function describeError(e: unknown): string {
-  if (e instanceof ApiError) return `${e.code}: ${e.message}`;
-  return e instanceof Error ? e.message : String(e);
-}
 
 const NAME_MAX = 60;
 
 export default function SetupRoomsScreen() {
   const [rooms, setRooms] = useState<Room[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ roomId: string; name: string } | null>(null);
   const [shootingRoom, setShootingRoom] = useState<Room | null>(null);
+  const hasRoomsRef = useRef(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (opts?: { keepMessage?: boolean }) => {
+    setLoading(true);
+    setLoadError(null);
+    if (!opts?.keepMessage) setMessage(null);
     try {
-      setRooms(await api.listRooms());
+      const list = await api.listRooms();
+      hasRoomsRef.current = true;
+      setRooms(list);
     } catch (e) {
-      setMessage(`Could not load rooms: ${describeError(e)}`);
+      const reason = formatActionError('Could not load rooms', e);
+      if (!hasRoomsRef.current) {
+        setLoadError(reason);
+      } else if (opts?.keepMessage) {
+        setMessage((prev) => prev ?? reason);
+      } else {
+        setMessage(reason);
+      }
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -47,15 +60,23 @@ export default function SetupRoomsScreen() {
     if (message) announceChange(message);
   }, [message]);
 
+  useEffect(() => {
+    if (loadError) announceChange(loadError);
+  }, [loadError]);
+
   const run = useCallback(
     async (label: string, fn: () => Promise<unknown>) => {
       setBusy(true);
       setMessage(null);
       try {
         await fn();
-        await refresh();
+        await refresh({ keepMessage: true });
       } catch (e) {
-        setMessage(`${label}: ${describeError(e)}`);
+        setMessage(formatActionError(label, e));
+        if (isNotFoundError(e)) {
+          setRenaming(null);
+          await refresh({ keepMessage: true });
+        }
       } finally {
         setBusy(false);
       }
@@ -70,7 +91,7 @@ export default function SetupRoomsScreen() {
         onDone={(note) => {
           setShootingRoom(null);
           setMessage(note);
-          void refresh();
+          void refresh({ keepMessage: note !== null });
         }}
       />
     );
@@ -106,7 +127,13 @@ export default function SetupRoomsScreen() {
           <Body>{message}</Body>
         </View>
       )}
-      {rooms === null && <Body>Loading rooms...</Body>}
+      {rooms === null && loading && <Body>Loading rooms...</Body>}
+      {rooms === null && !loading && loadError && (
+        <View accessibilityLiveRegion="polite">
+          <Body>{loadError}</Body>
+          <Button label="Try again" disabled={busy} onPress={() => void refresh()} />
+        </View>
+      )}
       {rooms?.length === 0 && <Body>No rooms yet.</Body>}
 
       {rooms?.map((room) => (
@@ -207,7 +234,7 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
       const pic = await takeCachedPicture(cameraRef.current, 'references', uuidV4());
       if (pic) setUris((u) => [...u, pic.uri]);
     } catch (e) {
-      setError(`Photo failed: ${describeError(e)}`);
+      setError(formatActionError('Could not take the photo', e));
     } finally {
       setWorking(false);
     }
@@ -228,8 +255,10 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
     setWorking(false);
     if (out.ok) {
       onDone(`${room.name}: added ${out.value.added ?? batch.length}, now ${out.value.reference_count} photos.`);
+    } else if (isNotFoundError(out.error)) {
+      onDone(formatActionError('Upload failed and photos were deleted', out.error));
     } else {
-      setError(`Upload failed, photos deleted: ${describeError(out.error)}`);
+      setError(formatActionError('Upload failed and photos were deleted', out.error));
     }
   }, [room, onDone]);
 
