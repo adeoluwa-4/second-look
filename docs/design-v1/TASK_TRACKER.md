@@ -117,7 +117,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 #### Integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | NOT_STARTED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | | |
+| M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | IN_REVIEW | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | | Issue #63. Branch integration/rooms-routes; in-memory store until the Postgres store; multipart field `images`; mock embeds once #75 merges |
 | M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | NOT_STARTED | Duplicate → `already_received`; closed session → 409; future time rejected | backend/.../sessions.py, intake.py | | |
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | NOT_STARTED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/.../queue.py | | Drop policy per O5/O6 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | NOT_STARTED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/.../store/ | | |
