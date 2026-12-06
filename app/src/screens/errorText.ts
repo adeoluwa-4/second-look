@@ -80,9 +80,21 @@ function readApiErrorCode(e: unknown): string | null {
   return null;
 }
 
+/** Backend message for POST/PATCH /rooms when another room has the name (ignoring case). */
+const ROOM_NAME_TAKEN = /another room already has this name/i;
+
+export const ROOM_NAME_TAKEN_EXPLANATION: ErrorExplanation = {
+  text: 'A room with that name already exists, so use a different name or take photos in the existing room.',
+  retryable: false,
+};
+
 /** Map an API or unexpected error to one plain sentence and whether retrying can help. */
 export function explainError(e: unknown): ErrorExplanation {
   const code = readApiErrorCode(e);
+  if (code === 'INVALID_INPUT') {
+    const message = (e as { message?: unknown }).message;
+    if (typeof message === 'string' && ROOM_NAME_TAKEN.test(message)) return ROOM_NAME_TAKEN_EXPLANATION;
+  }
   if (code !== null && Object.prototype.hasOwnProperty.call(ERROR_EXPLANATIONS, code)) {
     return ERROR_EXPLANATIONS[code as AppErrorCode];
   }
