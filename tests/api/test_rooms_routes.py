@@ -1,8 +1,17 @@
 """Rooms and reference photos (M2-INT-01, MASTER_SPEC §7.2 routes 2-7). Mocks only."""
 
+import os
 from uuid import UUID, uuid4
 
 import pytest
+
+# Needs the api extra: skip on a `.[dev]`-only install, fail in CI (see test_app.py).
+if os.environ.get("CI") == "true":
+    import fastapi  # noqa: F401
+else:
+    pytest.importorskip("fastapi")
+    pytest.importorskip("starlette.testclient")
+
 from fastapi.testclient import TestClient
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.routes.rooms import MAX_REFERENCE_BATCH, MAX_REFERENCE_BYTES

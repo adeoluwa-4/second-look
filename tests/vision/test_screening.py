@@ -1,9 +1,12 @@
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from secondlook_shared.contracts import ScreeningDecision
 
-pytest.importorskip("cv2")
+# CI installs the vision extra, so there a missing OpenCV must fail, not skip.
+if os.environ.get("CI") != "true":
+    pytest.importorskip("cv2")
 
 import cv2
 import numpy as np
