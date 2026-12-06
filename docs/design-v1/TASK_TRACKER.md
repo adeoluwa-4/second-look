@@ -21,7 +21,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
 | M2 Independent development | 20 | 15 | 3 | 0 | — |
 | M3 Component integration | 6 | 1 | 1 | 0 | C3 reached 2026-12-06; C4 not reached |
-| M4 Validation & refinement | 6 | 1 | 0 | 0 | — |
+| M4 Validation & refinement | 7 | 1 | 1 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
 
 ### By workstream
@@ -29,7 +29,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 |---|---|---|---|
 | Vision | 11 | 9 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
 | Text | 11 | 9 | M4-ALL-01 camera + microphone concurrency on the demo phone (with Integration, after the #79/#102 deploy) |
-| Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
+| Integration | 31 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
 | Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
 
 ### Checkpoint approvals
@@ -143,6 +143,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M4-VIS-01 | Cap test 10 / 5 / 3 per min | VIS + INT | P1 | C4, O6 | NOT_STARTED | Recall, delay, GPU cost per cap recorded; cap chosen by agreed rule | tests/vision/cap/ | | Define "within ~5%" first |
 | M4-TXT-01 | Keyboard-flow test on demo phone | TXT | P1 | M2-TXT-05 | COMPLETED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | #164 | Issue #151. 2026-12-06, iPhone 16, iOS 27.2.1 (known difference from 26.2), Expo Go over tunnel, app in fake mode: five Ask-screen keyboard checks passed, dictation worked with ~1 s delay (end of speech to text in field), and follow-up checks (speech playback, camera-open operation, offline) completed with no failures reported ([evidence on #151](https://github.com/adeoluwa-4/second-look/issues/151#issuecomment-7456870158)). Not tested: a real-backend lookup (fake mode only), covered by M3-ALL-02 |
 | M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/, scripts/latency_under_load.py | | Prep: `scripts/latency_under_load.py` (#130) measures idle vs 1 fps-loaded p50/p95; Chipo runs it on the deployed stack after C4 (M3-ALL-02); not run yet |
+| M4-INT-02 | Ask screen: one-tap "Those aren't mine" button after an answer (FR-12, §13 criterion 4) | INT | P1 | M2-TXT-05, M2-INT-05 | IN_REVIEW | Shown only after `answered`; sends `Those aren't mine.` with the same request and conversation as typed input; accessible label; disabled while a request is in flight; app tests pass; Ade's check on the demo phone | app/src/voice/ask.ts, app/src/screens/AskScreen.tsx | #191 | Issue #176. Branch integration/reject-match-button; reviewer Ade (Ask screen owner) |
 | M4-ALL-01 | Camera + microphone concurrency on demo phone | TXT + INT | P0 | M2-TXT-05, M2-INT-07 | NOT_STARTED | Capture continues while listening, or the agreed fallback is documented | — | | Pausing capture needs Vision approval |
 | M4-ALL-02 | Defect triage and fixes | ALL | P0 | C4 | NOT_STARTED | No open P0 defects | — | | |
 | M4-VIS-02 | Contingency model evaluation (only if runtime fails) | VIS | P2 | B2 unresolved | DEFERRED | Same-contract proof test passes; Vision approves | — | | ADR-0002 clause |
