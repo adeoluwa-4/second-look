@@ -38,7 +38,7 @@ export interface ErrorEnvelope {
 
 // §7.2 #1 GET /health
 export type DbPing = 'ok' | 'timeout' | 'unreachable' | 'not_configured';
-export type WorkerState = 'warm' | 'cold' | 'unknown' | 'mock' | 'in_process';
+export type WorkerState = 'warm' | 'cold' | 'not_deployed' | 'unknown' | 'mock';
 
 export interface HealthResponse {
   status: string;

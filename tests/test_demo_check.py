@@ -229,3 +229,11 @@ def test_backend_without_live_fields_warns(token_file, script, capsys) -> None:
 def test_live_lines_never_fail_on_odd_bodies() -> None:
     assert dc.live_lines({"workers": "x"})[0].startswith("WARN live:")
     assert dc.live_lines({"db_ping": "ok", "workers": {}})[1].startswith("WARN live vision")
+
+
+def test_parser_worker_state_is_a_note(token_file, script, capsys) -> None:
+    workers = {"vision": "modal", "vision_state": "warm", "text_state": "not_deployed"}
+    code, out = _live_run(token_file, script, capsys, workers=workers)
+    assert code == 0
+    assert "NOTE live text: parser worker not_deployed (questions use the rules parser)" in out
+    assert "WARN live" not in out  # a note is not a warning

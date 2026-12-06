@@ -7,8 +7,9 @@ Steps, one line each (PASS / FAIL / WARN / SKIP / NOTE):
 1. **health**: ``GET /api/v1/health`` returns 200, ``status == "ok"`` and the repo's
    ``contract_version`` (``smoke_deployed.check_health``). From the same response, the live
    state (#142): ``db_ping`` other than ``ok`` FAILs (the demo cannot answer without the
-   database); a vision worker that is not ``warm`` WARNs (cold start 90-100 s); a backend that
-   predates #142 (no live fields) WARNs.
+   database); a vision worker that is not ``warm`` WARNs (cold start 90-100 s); the parser
+   worker's state is a NOTE (it may stay undeployed, #139); a backend that predates #142 (no
+   live fields) WARNs.
 2. **script**: ``smoke_deployed.py --script``, the C3 typed-recall conversations, on a
    database holding only the seed. These are ordinary questions: like any question from the
    phone, each one adds its conversation, search and ``messages`` rows (no sightings, frames
@@ -135,6 +136,10 @@ def live_lines(health: dict) -> list[str]:
             f"WARN live vision: {vision!r}, not 'warm'; deploy with min_containers=1 and wait "
             "for the container before the demo (cold start 90-100 s)"
         )
+    text = workers.get("text_state")
+    if text is not None:
+        why = " (questions use the rules parser)" if text == "not_deployed" else ""
+        lines.append(f"NOTE live text: parser worker {text}{why}")
     return lines
 
 

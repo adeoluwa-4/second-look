@@ -656,9 +656,9 @@
             "enum": [
               "warm",
               "cold",
+              "not_deployed",
               "unknown",
-              "mock",
-              "in_process"
+              "mock"
             ],
             "title": "Text State",
             "type": "string"
@@ -675,9 +675,9 @@
             "enum": [
               "warm",
               "cold",
+              "not_deployed",
               "unknown",
-              "mock",
-              "in_process"
+              "mock"
             ],
             "title": "Vision State",
             "type": "string"

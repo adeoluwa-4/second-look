@@ -36,8 +36,8 @@ class FakeDatabase:
 def stats_lookup(runners=None, error=None, delay_s=0.0):
     calls = []
 
-    def lookup(app_name, function_name):
-        calls.append((app_name, function_name))
+    def lookup(app_name, class_name, method):
+        calls.append((app_name, class_name, method))
 
         def get_current_stats():
             time.sleep(delay_s)
@@ -101,7 +101,7 @@ def test_vision_warm_or_cold_from_runner_count(modal_secrets, runners, state) ->
     body = _health(_app(lookup=lookup, vision_provider="modal"))
     assert body["workers"]["vision"] == "modal" and body["workers"]["vision_state"] == state
     # The class's service function, never a method call on the worker.
-    assert lookup.calls == [("second-look-vision", "VisionWorker")]
+    assert lookup.calls == [("second-look-vision", "VisionWorker", "analyze_frame")]
 
 
 def test_vision_probe_failure_or_hang_is_unknown(modal_secrets) -> None:
@@ -129,10 +129,32 @@ def test_db_and_vision_probes_run_together(modal_secrets) -> None:
     assert body["db_ping"] == "timeout" and body["workers"]["vision_state"] == "unknown"
 
 
-def test_text_state(modal_secrets) -> None:
+def test_text_state_probes_the_parser_worker() -> None:
     assert _health(_app())["workers"]["text_state"] == "mock"
-    body = _health(_app(text_provider="modal"))
-    assert body["workers"]["text_state"] == "in_process"  # no parser worker yet (#139)
+    lookup = stats_lookup(runners=0)
+    body = _health(_app(lookup=lookup, text_provider="modal", database_url=FAKE_DB_URL))
+    assert body["workers"]["text_state"] == "cold"
+    assert lookup.calls == [("second-look-text", "TextWorker", "complete_json")]
+
+
+class NotFoundError(Exception):
+    """Stands in for modal.exception.NotFoundError (matched by name)."""
+
+
+def test_undeployed_worker_is_not_deployed(modal_secrets) -> None:
+    # The parser worker may stay undeployed for the demo (#139).
+    lookup = stats_lookup(error=NotFoundError("App 'second-look-text' not found"))
+    body = _health(
+        _app(
+            lookup=lookup,
+            text_provider="modal",
+            vision_provider="modal",
+            database_url=FAKE_DB_URL,
+        )
+    )
+    assert body["workers"]["text_state"] == "not_deployed"
+    assert body["workers"]["vision_state"] == "not_deployed"
+    assert "second-look-text" not in str(body)  # the error text is never reported
 
 
 def test_results_are_cached_so_public_calls_do_not_hammer() -> None:
@@ -193,5 +215,5 @@ def test_default_lookup_uses_a_method_of_the_class_never_a_call(monkeypatch) -> 
         Cls=FakeCls, Function=SimpleNamespace(from_name=no_function_lookup)
     )
     monkeypatch.setitem(sys.modules, "modal", fake_modal)
-    assert h.modal_warm_probe("second-look-vision", "VisionWorker")() == "warm"
+    assert h.modal_warm_probe("second-look-vision", "VisionWorker", "analyze_frame")() == "warm"
     assert seen == [("second-look-vision", "VisionWorker"), "stats"]

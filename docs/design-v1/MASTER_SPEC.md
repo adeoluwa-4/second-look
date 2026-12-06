@@ -297,7 +297,7 @@ All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 model
 
 | # | Method · Path | Request | Response |
 |---|---|---|---|
-| 1 | `GET /health` | — | `{status, db, db_ping, db_ping_ms, workers: {vision, text, stt, vision_state, text_state}, contract_version, config: {cap_per_min, vision_model}}`. Live state (#142): `db_ping` is a `SELECT 1` bounded to 1 s (`ok`/`timeout`/`unreachable`/`not_configured`); `vision_state` is `warm`/`cold` from the deployed worker's container count (never a worker call), `unknown` if Modal does not answer in 1 s, `mock` on mocks; `text_state` is `in_process` until a parser worker is deployed. Cached 5 s; no error details or secrets |
+| 1 | `GET /health` | — | `{status, db, db_ping, db_ping_ms, workers: {vision, text, stt, vision_state, text_state}, contract_version, config: {cap_per_min, vision_model}}`. Live state (#142): `db_ping` is a `SELECT 1` bounded to 1 s (`ok`/`timeout`/`unreachable`/`not_configured`); `vision_state` is `warm`/`cold` from the deployed worker's container count (never a worker call), `not_deployed` if Modal has no such app, `unknown` if Modal does not answer in 1 s, `mock` on mocks; `text_state` is the same for the parser worker (#139; undeployed means the rules parser answers). Cached 5 s; no error details or secrets |
 | 2 | `POST /rooms` | `{name}` | `Room` |
 | 3 | `GET /rooms` | — | `Room[]` with `reference_count` |
 | 4 | `PATCH /rooms/{room_id}` | `{name}` | `Room` |

@@ -133,7 +133,7 @@ def test_health_reports_modes_never_secrets() -> None:
     # Nothing listens at the fake URL and modal is not installed here: bounded failures.
     assert body["db_ping"] in ("timeout", "unreachable") and body["db_ping_ms"] is None
     assert body["workers"]["vision_state"] == "unknown"
-    assert body["workers"]["text_state"] == "in_process"
+    assert body["workers"]["text_state"] == "unknown"
     assert TOKEN not in resp.text and "fake-db-password" not in resp.text
 
 
