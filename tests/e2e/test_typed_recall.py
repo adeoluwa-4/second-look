@@ -197,9 +197,6 @@ def test_every_seed_key_and_golden_exists() -> None:
     for conv in CONVERSATIONS:
         for step in conv["steps"]:
             assert step.get("sighting", "keys") in demo_keys, step
-            if step["golden"] == "compose.NO_MORE_MATCHES":
-                assert step["answer"] == compose.NO_MORE_MATCHES
-                continue
             golden = GOLDENS[step["golden"]]  # KeyError: unknown golden id
             assert golden["outcome"] == step["outcome"], step["golden"]
             if "{when}" in step["answer"]:
