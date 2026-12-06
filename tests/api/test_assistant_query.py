@@ -6,6 +6,9 @@ are the real ones; SQL is covered by tests/api/test_search.py.
 """
 
 import contextlib
+import io
+import json
+import logging
 import re
 import time
 from datetime import UTC, datetime, timedelta
@@ -17,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.assistant import KNOWN_ITEMS, decide
+from secondlook_api.logs import LOGGER_NAME, JsonFormatter
 from secondlook_api.queue import QueuedFrame
 from secondlook_api.store import conversations as conv_mod
 from secondlook_api.store.conversations import (
@@ -734,3 +738,67 @@ def test_pg_record_message_strips_nul() -> None:
 def test_nul_in_the_question_is_answered(h: Harness) -> None:
     out = h.ask(f"Where is my remote{chr(0)}?")
     assert out["outcome"] == "answered"
+
+
+# ---------------------------------------------------------------- failure reasons in logs (#118)
+
+
+@contextlib.contextmanager
+def json_log_lines():
+    """The formatted lines the secondlook_api logger writes, through the real JsonFormatter."""
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    logger = logging.getLogger(LOGGER_NAME)
+    logger.addHandler(handler)
+    lines: list[dict] = []
+    try:
+        yield lines
+    finally:
+        logger.removeHandler(handler)
+        lines.extend(json.loads(line) for line in stream.getvalue().splitlines() if line)
+
+
+def test_storage_failure_reason_reaches_the_formatted_log() -> None:
+    h = Harness()
+
+    @contextlib.contextmanager
+    def down():
+        raise StorageUnavailable("OperationalError")
+        yield
+
+    h.app.state.query_stores = down
+    with json_log_lines() as lines:
+        h.ask("Where are my keys?")
+    (entry,) = [e for e in lines if e["msg"] == "storage_unavailable"]
+    assert entry["stage"] == "search" and entry["error_type"] == "OperationalError"
+    assert "Where are my keys" not in json.dumps(lines)  # the question is never logged
+
+
+def test_parser_failure_reason_reaches_the_formatted_log(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*args, **kwargs):
+        raise ConnectionError("worker down")
+
+    monkeypatch.setattr(text_parse, "parse_question", boom)
+    with json_log_lines() as lines:
+        r = h.client.post(URL, json={"text": "keys?", "input_mode": "typed"}, headers=AUTH)
+    assert r.status_code == 503
+    (entry,) = [e for e in lines if e["msg"] == "parse_failed"]
+    assert entry["stage"] == "parse" and entry["error_type"] == "ConnectionError"
+
+
+def test_message_insert_failure_reason_reaches_the_formatted_log(h: Harness) -> None:
+    """Ade on #114 (Minor): the best-effort message insert logs error_type, which the
+    JsonFormatter keeps (``error`` was dropped)."""
+
+    def broken(message):
+        raise StorageUnavailable("DataError")
+
+    h.conversations.record_message = broken
+    with json_log_lines() as lines:
+        assert h.ask("Where is my remote?")["outcome"] == "answered"
+    (entry,) = [e for e in lines if e["msg"] == "message_not_recorded"]
+    assert entry["stage"] == "log" and entry["error_type"] == "DataError"
+    assert "Where is my remote" not in json.dumps(lines)  # the question is never logged
