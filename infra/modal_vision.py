@@ -76,6 +76,9 @@ image = gpu_image.uv_pip_install(
 ).env({"HF_HUB_OFFLINE": "1"})
 for _name, _path in LOCAL_PACKAGES.items():
     image = image.add_local_dir(ROOT / _path, f"/root/{_name}", ignore=_IGNORE)
+# The module imports infra.images at load time; without this the container can't import it
+# (first deploy, #58). Same as gpu_smoke.py.
+image = image.add_local_python_source("infra")
 
 app = modal.App(APP_NAME)
 
@@ -97,11 +100,14 @@ class VisionWorker:
         # Qwen (vLLM) and DINOv2 load once per container from the Volume (HF_HUB_OFFLINE).
         # A missing VISION_DB_URL fails each frame ("room references unavailable") instead of
         # the container start, so the error shows on the frames and no GPU boot is wasted.
+        from secondlook_vision.logs import configure_logging
         from secondlook_vision.qwen_client import QwenClient
         from secondlook_vision.references import PostgresReferenceSource
         from secondlook_vision.rooms import DinoV2Embedder
         from secondlook_vision.worker import VisionPipeline
 
+        # Without this, INFO lines such as "loaded room references ..." are dropped (#172).
+        configure_logging()
         self.pipeline = VisionPipeline(
             DinoV2Embedder(device="cuda", local_files_only=True),
             QwenClient(),

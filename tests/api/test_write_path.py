@@ -8,6 +8,7 @@ tests/db/test_write_path_live.py (``db`` marker).
 
 import asyncio
 import time
+import types
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -325,19 +326,39 @@ def test_worker_does_not_retry_a_timeout() -> None:
     assert statuses == ["failed"] and vision.calls == 1
 
 
-@pytest.mark.parametrize(("delay", "calls", "status"), [(0.0, 2, "completed"), (0.3, 1, "failed")])
-def test_retry_only_if_a_whole_call_still_fits(monkeypatch, delay, calls, status) -> None:
+@pytest.mark.parametrize(
+    ("fail_at", "calls", "status"), [(0.25, 2, "completed"), (0.375, 1, "failed")]
+)
+def test_retry_only_if_a_whole_call_still_fits(monkeypatch, fail_at, calls, status) -> None:
     """Yosief on #111, combined with this handler: a non-timeout failure late in the
-    budget starts no second call that could outlive the queue slot. Scaled: deadline
-    0.5 s, call 0.2 s, cancel margin 0.05 s; a retry needs 0.25 s left."""
-    monkeypatch.setattr(providers, "CANCEL_MARGIN_S", 0.05)
-    statuses, _, vision, _ = run_frames(
-        [RuntimeError("crash"), "keys"],
-        delay=delay,
-        worker_timeout_s=0.5,
-        vision_call_timeout_s=0.2,
-    )
-    assert statuses == [status] and vision.calls == calls
+    budget starts no second call that could outlive the queue slot. On a fake clock
+    (the handler's ``time.perf_counter``), so machine load cannot change the result:
+    deadline 1.0 s, call 0.5 s, cancel margin 0.25 s; a retry needs 0.75 s left."""
+    clock = [0.0]
+    monkeypatch.setattr(worker, "time", types.SimpleNamespace(perf_counter=lambda: clock[0]))
+    monkeypatch.setattr(providers, "CANCEL_MARGIN_S", 0.25)
+
+    class ClockVision(ScriptedVision):
+        def analyze_frame(self, *args):
+            clock[0] += fail_at  # the call takes fail_at seconds on the fake clock
+            return super().analyze_frame(*args)
+
+    async def scenario():
+        sessions = MemorySessionStore()
+        writes = MemoryWriteStore(sessions)
+        session = sessions.create_session(T0)
+        rec = FrameRecord(uuid4(), session.session_id, T0, "queued")
+        sessions.claim_frame(rec)
+        vision = ClockVision([RuntimeError("crash"), "keys"])
+        handle = worker.make_handler(
+            vision, writes, lambda: 0, worker_timeout_s=1.0, call_timeout_s=0.5
+        )
+        await handle(
+            QueuedFrame(rec.frame_id, rec.session_id, rec.captured_at, True, "anchor", JPEG)
+        )
+        return sessions.get_frame(rec.frame_id).status, vision.calls
+
+    assert asyncio.run(scenario()) == (status, calls)
 
 
 def test_worker_reported_failure_is_failed() -> None:
@@ -620,3 +641,63 @@ def test_pg_store_skips_the_room_lock_when_no_room_is_named() -> None:
 def test_app_memory_write_store_checks_the_room_store() -> None:
     app = create_app(load_settings(demo_token=TOKEN))
     assert app.state.write_store.room_ids == app.state.room_store.room_ids
+
+
+# ---------------------------------------------------------------- retention (§7.6.7, #146)
+
+
+def _retention_scene():
+    """A session ended at T0 with one frame of each kind, and an open session."""
+    s = Scene()
+    keys_frame, merged_frame, empty, failed, running = (s.frame(i * 2) for i in range(5))
+    assert s.writes.record_analysis(analysis(keys_frame, vs()), 5)
+    assert s.writes.record_analysis(analysis(merged_frame, vs()), 5)  # last_frame_id only
+    assert s.writes.record_analysis(analysis(empty), 5)  # completed, no sightings
+    assert s.writes.record_failure(failed.frame_id, "model error", 5)
+    s.writes.mark(running.frame_id, "running")
+    s.sessions.close_session(s.session.session_id, T0)
+    other = s.sessions.create_session(T0)
+    open_frame = FrameRecord(uuid4(), other.session_id, T0 + timedelta(seconds=1), "queued")
+    assert s.sessions.claim_frame(open_frame)
+    s.sessions.set_frame_status(open_frame.frame_id, "skipped_blurry")
+    return s, keys_frame, merged_frame, empty, failed, running, open_frame
+
+
+def test_prune_drops_only_unreferenced_terminal_frames_of_ended_sessions() -> None:
+    s, keys_frame, merged_frame, empty, failed, running, open_frame = _retention_scene()
+    assert s.writes.prune_frames(T0 + timedelta(minutes=1)) == 2
+    gone = {f.frame_id for f in (empty, failed)}
+    assert all(s.sessions.get_frame(f) is None for f in gone)
+    assert not gone & set(s.writes.errors)
+    # Kept: referenced by sighting.frame_id / last_frame_id, still running, open session.
+    for kept in (keys_frame, merged_frame, running, open_frame):
+        assert s.sessions.get_frame(kept.frame_id) is not None
+    (row,) = s.rows()
+    assert (row.frame_id, row.last_frame_id) == (keys_frame.frame_id, merged_frame.frame_id)
+    assert s.writes.prune_frames(T0 + timedelta(minutes=1)) == 0  # idempotent
+
+
+def test_prune_waits_for_the_retry_window_after_the_session_ends() -> None:
+    s, *_ = _retention_scene()
+    assert s.writes.prune_frames(T0) == 0  # ended at T0: not strictly before the cutoff
+    assert s.writes.prune_frames(T0 - timedelta(minutes=5)) == 0
+
+
+def test_sweeper_prunes_with_the_stale_age() -> None:
+    import dataclasses
+
+    s, _keys, _merged, empty, *_ = _retention_scene()
+    # T0 is a fixed test time; move the end into the real past for the sweeper's "now".
+    sid = s.session.session_id
+    record = s.sessions.get_session(sid)
+    past = datetime.now(UTC) - timedelta(minutes=10)
+    s.sessions._sessions[sid] = dataclasses.replace(record, ended_at=past)
+    assert asyncio.run(worker.prune_frames(s.writes, timedelta(minutes=3))) == 2
+    assert s.sessions.get_frame(empty.frame_id) is None
+
+
+def test_pg_prune_sql_shape() -> None:
+    sql = " ".join(writes_sql.PRUNE_FRAMES_SQL.split())
+    assert "c.ended_at < %(ended_before)s" in sql
+    assert "f.status NOT IN ('queued', 'running')" in sql
+    assert "s.frame_id = f.frame_id OR s.last_frame_id = f.frame_id" in sql

@@ -254,7 +254,8 @@ async def add_reference_frames(
     images: Annotated[list[UploadFile], File()],
 ) -> ReferenceFramesAdded:
     store = rooms_of(request)
-    if store.get_room(room_id) is None:
+    # The Postgres room store is synchronous: keep it off the event loop (#147).
+    if await run_in_threadpool(store.get_room, room_id) is None:
         raise _not_found()
     if not 1 <= len(images) <= MAX_REFERENCE_BATCH:
         raise ApiError("INVALID_INPUT", f"images: send 1-{MAX_REFERENCE_BATCH} photos")
@@ -279,7 +280,7 @@ async def add_reference_frames(
     if len(vectors) != len(images) or any(len(v) != EMBEDDING_SIZE for v in vectors):
         raise ApiError("MODEL_UNAVAILABLE", "room matcher returned an unexpected result")
 
-    result = store.add_references(room_id, vectors)
+    result = await run_in_threadpool(store.add_references, room_id, vectors)
     if result is None:  # deleted while embedding
         raise _not_found()
     record, version = result
