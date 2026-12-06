@@ -41,6 +41,9 @@ dev = [
 where = ["shared", "vision", "text", "backend"]
 include = ["secondlook_*"]
 
+[tool.setuptools.package-data]
+secondlook_text = ["prompts/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
