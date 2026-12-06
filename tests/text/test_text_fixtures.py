@@ -97,6 +97,7 @@ def test_mock_composer_matches_table(case: dict) -> None:
         datetime.fromisoformat(case["now"]),
         case["still_processing"],
         item=case.get("item"),
+        exhausted=case.get("exhausted", False),
     )
     assert answer == case["expected"]
     assert len(answer) <= ANSWER_MAX_LENGTH
