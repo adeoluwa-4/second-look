@@ -54,6 +54,7 @@ class SessionStore(Protocol):
     def get_session(self, session_id: UUID) -> SessionRecord | None: ...
     def close_session(self, session_id: UUID, now: datetime) -> SessionRecord: ...
     def claim_frame(self, frame: FrameRecord) -> bool: ...
+    def release_frame(self, frame_id: UUID) -> None: ...
     def set_frame_status(
         self, frame_id: UUID, status: FrameStatus, *, is_anchor: bool | None = None
     ) -> None: ...
@@ -94,6 +95,11 @@ class MemorySessionStore:
                 return False
             self._frames[frame.frame_id] = frame
             return True
+
+    def release_frame(self, frame_id: UUID) -> None:
+        """Undo a claim whose screening failed unexpectedly, so a retry is processed."""
+        with self._lock:
+            self._frames.pop(frame_id, None)
 
     def set_frame_status(
         self, frame_id: UUID, status: FrameStatus, *, is_anchor: bool | None = None

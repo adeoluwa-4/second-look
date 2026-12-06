@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid1, uuid4
 
 import pytest
+import starlette.formparsers as starlette_formparsers
 from fastapi.testclient import TestClient
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.intake import (
@@ -244,6 +245,72 @@ def test_too_large_is_413(client: TestClient) -> None:
     assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
 
 
+class _SpoolSpy:
+    """Records every temporary file Starlette's multipart parser creates and whether it
+    rolled over to disk."""
+
+    def __init__(self) -> None:
+        self.created = 0
+        self.rolled = 0
+
+    def factory(self):
+        spy = self
+        base = starlette_formparsers.SpooledTemporaryFile
+
+        class Spied(base):  # type: ignore[misc, valid-type]
+            def __init__(self, *args, **kwargs) -> None:
+                spy.created += 1
+                super().__init__(*args, **kwargs)
+
+            def rollover(self) -> None:
+                spy.rolled += 1
+                super().rollover()
+
+        return Spied
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_oversized_body_is_413_before_parsing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, chunked: bool
+) -> None:
+    # Yosief on #79: the 413 came after Starlette had spooled the upload to disk (§10).
+    spy = _SpoolSpy()
+    monkeypatch.setattr(starlette_formparsers, "SpooledTemporaryFile", spy.factory())
+    sid = start(client)
+    big = JPEG[:4] + b"x" * (2 * 1024 * 1024)  # past Starlette's 1 MB spool size
+    boundary = "b0undary"
+    body = (
+        (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="image"; filename="frame.jpg"\r\n'
+            "Content-Type: image/jpeg\r\n\r\n"
+        ).encode()
+        + big
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+    headers = {**AUTH, "Content-Type": f"multipart/form-data; boundary={boundary}"}
+    if chunked:  # no Content-Length: the limit is enforced while reading
+        content = (body[i : i + 64 * 1024] for i in range(0, len(body), 64 * 1024))
+    else:
+        content = body
+    r = client.post(f"{API_PREFIX}/vision/frames", content=content, headers=headers)
+    assert r.status_code == 413 and code(r) == "PAYLOAD_TOO_LARGE"
+    assert r.headers["X-Request-ID"] == r.json()["error"]["request_id"]
+    assert spy.created == 0 and spy.rolled == 0
+    assert client.get(f"{API_PREFIX}/vision/sessions/{sid}", headers=AUTH).status_code == 200
+
+
+def test_frame_within_the_body_limit_is_never_spooled_to_disk(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spy = _SpoolSpy()
+    monkeypatch.setattr(starlette_formparsers, "SpooledTemporaryFile", spy.factory())
+    sid = start(client)
+    r = upload(client, sid, image=JPEG[:4] + b"x" * (MAX_FRAME_BYTES - 4))
+    assert r.status_code == 202
+    assert spy.created == 1 and spy.rolled == 0
+
+
 def test_exactly_300kb_is_accepted(client: TestClient) -> None:
     sid = start(client)
     r = upload(client, sid, image=JPEG[:4] + b"x" * (MAX_FRAME_BYTES - 4))
@@ -339,6 +406,25 @@ def test_late_frame_is_accepted_without_screening() -> None:
     assert screen.calls == [t]  # the late frame never reached screen()
     # The next in-order frame is screened again.
     assert upload(c, sid, captured_at=t + timedelta(seconds=1)).json()["status"] == "queued"
+
+
+def test_unexpected_screening_error_releases_the_claim_for_a_retry() -> None:
+    # Yosief on #79: a 500 used to leave the frame claimed and "pending" with an empty
+    # queue, and the retry answered already_received.
+    c = client_with(ScriptedScreen([RuntimeError("screening bug")]))
+    sid = start(c)
+    fid = str(uuid4())
+    t = datetime.now(UTC)
+    r = upload(c, sid, frame_id=fid, captured_at=t)
+    assert r.status_code == 500 and code(r) == "INTERNAL"
+    assert c.app.state.session_store.get_frame(UUID(fid)) is None
+    info = c.get(f"{API_PREFIX}/vision/sessions/{sid}", headers=AUTH).json()
+    assert info["frames_pending"] == 0
+    retry = upload(c, sid, frame_id=fid, captured_at=t)
+    assert retry.status_code == 202 and retry.json()["status"] == "queued"
+    assert c.get(f"{API_PREFIX}/vision/status", headers=AUTH).json()["queue_depth"] == 1
+    info = c.get(f"{API_PREFIX}/vision/sessions/{sid}", headers=AUTH).json()
+    assert info["frames_pending"] == 1
 
 
 def test_undecodable_image_is_415() -> None:
