@@ -91,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.room_store = rooms.MemoryRoomStore()
         memory = MemorySessionStore()
         app.state.session_store = memory
-        app.state.write_store = MemoryWriteStore(memory)
+        app.state.write_store = MemoryWriteStore(memory, room_ids=app.state.room_store.room_ids)
     app.state.vision = get_vision_provider(settings, room_ids=app.state.room_store.room_ids)
     app.state.refs_version = lambda: app.state.room_store.refs_version
     app.state.frame_queue = FrameQueue.from_settings(settings)
