@@ -10,6 +10,8 @@ Checks:
 
 The demo token is read from ``--token-file`` (a ``DEMO_TOKEN=...`` line, default
 ``~/.env.demo``). It is sent only in the Authorization header and never printed or logged.
+Redirects are never followed (a 3xx fails the check), so the token cannot be forwarded to
+another origin; plain http is accepted only for an exact loopback host.
 Exit code: 0 when every check that ran passed, 1 otherwise.
 """
 
@@ -19,6 +21,7 @@ import argparse
 import json
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -57,11 +60,45 @@ def read_token(path: Path) -> str:
     raise SmokeError(f"no DEMO_TOKEN= line in {path}")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow redirects: urllib would forward the Authorization header to the new
+    location, even another origin or plain http. A 3xx is returned as-is and fails the check."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def validate_url(url: str) -> str | None:
+    """Return an error message, or None if the base URL is acceptable.
+
+    https to any host; plain http only to an exact loopback hostname. No credentials, query
+    or fragment in the URL."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        parts.port  # noqa: B018 (raises ValueError on a malformed port)
+    except ValueError:
+        return "--url is not a valid URL"
+    if not parts.hostname:
+        return "--url needs a host"
+    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+        return "--url must not contain credentials, a query or a fragment"
+    if parts.scheme == "https":
+        return None
+    if parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS:
+        return None
+    return "--url must be https (plain http only for localhost, 127.0.0.1 or ::1)"
+
+
 def urllib_transport(timeout: float) -> Transport:
+    opener = urllib.request.build_opener(_NoRedirect)
+
     def send(method: str, url: str, headers: dict[str, str], body: bytes | None):
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with opener.open(req, timeout=timeout) as resp:
                 return resp.status, resp.read()
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read()
@@ -141,8 +178,8 @@ def main(argv: list[str] | None = None, send: Transport | None = None) -> int:
     parser.add_argument("--token-file", type=Path, default=DEFAULT_TOKEN_FILE)
     parser.add_argument("--timeout", type=float, default=120.0, help="seconds per request")
     args = parser.parse_args(argv)
-    if not args.url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
-        parser.error("--url must be https (or http://localhost)")
+    if (problem := validate_url(args.url)) is not None:
+        parser.error(problem)
     try:
         token = read_token(args.token_file)
     except SmokeError as exc:

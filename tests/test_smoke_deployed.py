@@ -1,7 +1,9 @@
 """scripts/smoke_deployed.py, offline: a fake transport stands in for HTTP; no real URL is called."""
 
+import http.server
 import importlib.util
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -133,9 +135,91 @@ def test_missing_token_file(tmp_path, capsys) -> None:
     assert "cannot read token file" in capsys.readouterr().out
 
 
-def test_plain_http_refused(token_file) -> None:
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.invalid",
+        "http://localhost.evil.example",
+        "http://127.0.0.1.evil.example",
+        "http://localhost@evil.example",
+        "https://user:pw@example.invalid",
+        "https://example.invalid/?x=1",
+        "ftp://example.invalid",
+        "https://",
+        "https://example.invalid:notaport",
+    ],
+)
+def test_bad_urls_refused_before_token_is_read(tmp_path, url) -> None:
+    missing = tmp_path / "absent"  # would print "cannot read token file" if it were read
     with pytest.raises(SystemExit):
-        sd.main(["--url", "http://example.invalid", "--token-file", str(token_file)])
+        sd.main(["--url", url, "--token-file", str(missing)], send=FakeTransport({}))
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://example.invalid", "http://localhost:8000", "http://127.0.0.1", "http://[::1]:8000"],
+)
+def test_good_urls_accepted(url) -> None:
+    assert sd.validate_url(url) is None
+
+
+def _server(handler_cls):
+    server = http.server.HTTPServer(("127.0.0.1", 0), handler_cls)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_real_transport_does_not_follow_redirects() -> None:
+    """The real urllib transport, against two loopback servers (no external network)."""
+    seen: list[str | None] = []
+
+    class Target(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST
+
+        def log_message(self, *args):
+            pass
+
+    target = _server(Target)
+
+    class Redirector(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/steal")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST
+
+        def log_message(self, *args):
+            pass
+
+    redirector = _server(Redirector)
+    auth = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+    base = f"http://127.0.0.1:{redirector.server_port}"
+    try:
+        send = sd.urllib_transport(timeout=5)
+        assert send("POST", f"{base}/api/v1/assistant/query", auth, b"{}")[0] == 302
+        assert send("GET", f"{base}/api/v1/health", auth, None)[0] == 302
+        assert seen == []  # the other origin never received a request, so never the token
+    finally:
+        redirector.shutdown()
+        target.shutdown()
+
+
+def test_redirect_fails_the_check(token_file, capsys) -> None:
+    routes = {
+        ("GET", "/api/v1/health"): (200, HEALTH),
+        ("POST", "/api/v1/assistant/query"): (307, {}),
+    }
+    rc, out, _ = _run(token_file, routes, capsys)
+    assert rc == 1
+    assert "FAIL query: HTTP 307" in out
 
 
 def test_read_token_variants(tmp_path) -> None:
