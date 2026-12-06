@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
+import type { AccessibilityRole } from 'react-native';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, space, type } from '../theme';
 
 // Shared building blocks: large text, large touch targets, one accent colour.
+
+// Cap Dynamic Type scaling so 20 pt base text and buttons stay legible without clipping (#180).
+export const MAX_FONT_SCALE = 1.5;
 
 export function Screen({ children }: { children: ReactNode }) {
   return (
@@ -18,8 +22,12 @@ export function Screen({ children }: { children: ReactNode }) {
   );
 }
 
-export function Body({ children }: { children: ReactNode }) {
-  return <Text style={styles.body}>{children}</Text>;
+export function Body({ children, accessibilityRole }: { children: ReactNode; accessibilityRole?: AccessibilityRole }) {
+  return (
+    <Text accessibilityRole={accessibilityRole} maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>
+      {children}
+    </Text>
+  );
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
@@ -68,6 +76,7 @@ export function Button({
       ]}
     >
       <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={[
           styles.buttonText,
           variant === 'primary' ? { color: colors.onAccent } : { color: colors.accent },

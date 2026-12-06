@@ -5,11 +5,12 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { api } from '../api';
 import type { AssistantResponse } from '../api';
 import { buildQuery, canRejectMatch, fieldAfterQuery, REJECT_MATCH_TEXT } from '../voice/ask';
+import { announceChange, speakOrAnnounceAnswer } from '../voice/announceNative';
 import { getConversationId, setConversationId } from '../voice/conversation';
 import { describeAskError, EMPTY_QUESTION } from '../voice/messages';
-import { speak, stopSpeaking } from '../voice/speak';
+import { stopSpeaking } from '../voice/speak';
 import { colors, radius, space, type } from '../theme';
-import { Body, Button, Eyebrow } from './ui';
+import { Body, Button, Eyebrow, MAX_FONT_SCALE } from './ui';
 
 // Ask screen (M2-TXT-05, Text). The mic button focuses the field; the user taps the iPhone
 // keyboard microphone to dictate, or types. Nothing is sent until Search is pressed, because
@@ -42,6 +43,7 @@ export default function AskScreen() {
     const text = fromField ? question.trim() : phrase;
     if (!text) {
       setProblem(EMPTY_QUESTION); // never submit an empty question
+      announceChange(EMPTY_QUESTION);
       return;
     }
     if (submitting.current) return;
@@ -57,11 +59,13 @@ export default function AskScreen() {
       setResponse(r);
       const ok = r.outcome !== 'storage_unavailable';
       setQuestion((q) => fieldAfterQuery(q, text, fromField, ok));
-      speak(r.answer); // the same text that is shown
+      void speakOrAnnounceAnswer(r.answer); // VoiceOver announces instead of talking over expo-speech
     } catch (e) {
       if (!mounted.current) return;
       setQuestion((q) => fieldAfterQuery(q, text, fromField, false));
-      setProblem(describeAskError(e));
+      const message = describeAskError(e);
+      setProblem(message);
+      announceChange(message);
     } finally {
       submitting.current = false;
       if (mounted.current) setBusy(false);
@@ -76,7 +80,7 @@ export default function AskScreen() {
       automaticallyAdjustKeyboardInsets
     >
       <Eyebrow>Ask</Eyebrow>
-      <Body>Type a question, or tap the microphone on the iPhone keyboard.</Body>
+      <Body accessibilityRole="header">Type a question, or tap the microphone on the iPhone keyboard.</Body>
 
       <Pressable
         accessibilityRole="button"
@@ -84,7 +88,9 @@ export default function AskScreen() {
         style={styles.mic}
         onPress={() => field.current?.focus()}
       >
-        <Text style={styles.micLabel}>Open keyboard to dictate</Text>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.micLabel}>
+          Open keyboard to dictate
+        </Text>
       </Pressable>
 
       <TextInput
@@ -92,6 +98,7 @@ export default function AskScreen() {
         accessibilityLabel="Your question"
         placeholder="Where are my keys?"
         placeholderTextColor={colors.inkSoft}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         style={styles.field}
         value={question}
         onChangeText={(t) => {
@@ -110,14 +117,20 @@ export default function AskScreen() {
 
       {problem && (
         <View accessibilityLiveRegion="polite" style={styles.problem}>
-          <Text style={styles.problemText}>{problem}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problemText}>
+            {problem}
+          </Text>
         </View>
       )}
 
       {response && !problem && (
         <View accessibilityLiveRegion="polite" style={styles.answerBox}>
-          <Text style={styles.asked}>You asked: {response.transcript}</Text>
-          <Text style={styles.answer}>{response.answer}</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.asked}>
+            You asked: {response.transcript}
+          </Text>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.answer}>
+            {response.answer}
+          </Text>
           {response.outcome === 'needs_clarification' && (
             <Body>Answer yes or no, or say which item you mean.</Body>
           )}
@@ -131,7 +144,7 @@ export default function AskScreen() {
           )}
           <View style={styles.row}>
             <View style={styles.rowItem}>
-              <Button label="Say it again" variant="secondary" onPress={() => speak(response.answer)} />
+              <Button label="Say it again" variant="secondary" onPress={() => void speakOrAnnounceAnswer(response.answer)} />
             </View>
             <View style={styles.rowItem}>
               <Button label="Stop" variant="quiet" onPress={stopSpeaking} />

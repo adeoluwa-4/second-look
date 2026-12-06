@@ -17,6 +17,7 @@ from secondlook_shared.contracts import CONTRACT_VERSION
 from .assistant import router as assistant_router
 from .body_limit import MULTIPART_OVERHEAD, PART_OVERHEAD, BodyLimit
 from .errors import REQUEST_ID_HEADER, error_response, install_error_handlers
+from .health import HealthProbes
 from .health import router as health_router
 from .intake import MAX_FRAME_BYTES, SessionScreening, default_screening
 from .intake import router as intake_router
@@ -84,6 +85,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.text = get_text_provider(settings)
     app.state.database = Database(settings)
     app.state.query_stores = app.state.database.stores
+    # GET /health live state (#142): bounded DB ping and Modal warm/cold, cached briefly.
+    app.state.health_probes = HealthProbes.from_settings(settings, app.state.database)
     install_error_handlers(app)
     # Added before request_context, so it runs inside it (request ID and logging apply).
     # Upload bodies are capped before multipart parsing (§7.1, §10).

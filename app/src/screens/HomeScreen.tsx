@@ -6,7 +6,9 @@ import { api, ApiError } from '../api';
 import { config } from '../config';
 import type { ScreenProps } from '../navigation';
 import { colors, fonts, radius, space, type } from '../theme';
-import { ActionRow, Body, Button, Card, Eyebrow, Mark, Screen } from './ui';
+import { formatHealthStatus } from '../voice/announce';
+import { announceChange } from '../voice/announceNative';
+import { ActionRow, Body, Button, Card, Eyebrow, MAX_FONT_SCALE, Mark, Screen } from './ui';
 
 type Health = { state: 'loading' } | { state: 'ok'; detail: string } | { state: 'error'; message: string };
 
@@ -40,6 +42,11 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
     void check();
   }, [check]);
 
+  useEffect(() => {
+    if (health.state === 'ok') announceChange(formatHealthStatus('ok', health.detail));
+    else if (health.state === 'error') announceChange(formatHealthStatus('error', health.message));
+  }, [health]);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.paper, paddingTop: insets.top }}>
       <Screen>
@@ -53,7 +60,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
             {health.state === 'loading' && <ActivityIndicator color={colors.accent} accessibilityLabel="Checking backend" />}
             {health.state === 'ok' && <Eyebrow>Ready</Eyebrow>}
             {health.state === 'error' && <Text style={styles.bad}>BACKEND UNAVAILABLE</Text>}
-            <Text style={styles.statusText}>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.statusText}>
               {health.state === 'loading' && 'Checking the backend…'}
               {health.state === 'ok' &&
                 (api.mode === 'real' ? `Connected. ${health.detail}` : 'Demo mode. Answers are canned, no backend needed.')}
