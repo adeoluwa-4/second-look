@@ -1,0 +1,54 @@
+"""Backend on Modal: CPU only, scales to zero (MASTER_SPEC §5.1, §5.6, ADR-0001).
+
+Deploy from the repo root (Windows: set PYTHONUTF8=1 first):
+
+    python -m modal deploy infra/modal_app.py
+
+Needs two Modal secrets (create once; values never go in the repo or chat):
+
+    python -m modal secret create second-look-supabase DATABASE_URL=<session pooler URL>
+    python -m modal secret create second-look-demo DEMO_TOKEN=<random token>
+
+Generate the token with ``python -c "import secrets; print(secrets.token_urlsafe(24))"``.
+It is treated as public (§10): rotate it after the event.
+
+Tests never import this module: it is the only place that imports ``modal``.
+"""
+
+from pathlib import Path
+
+import modal
+
+ROOT = Path(__file__).resolve().parent.parent
+_IGNORE = ["**/__pycache__", "**/*.pyc"]
+
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    # Same pins as local: the [api] extra plus the base dependencies.
+    .pip_install_from_pyproject(str(ROOT / "pyproject.toml"), optional_dependencies=["api"])
+    # MASTER_SPEC §5.6: deployed providers are modal.
+    .env({"VISION_PROVIDER": "modal", "TEXT_PROVIDER": "modal", "STT_PROVIDER": "modal"})
+    # /root is on sys.path in Modal containers.
+    .add_local_dir(
+        ROOT / "shared" / "secondlook_shared", "/root/secondlook_shared", ignore=_IGNORE
+    )
+    .add_local_dir(ROOT / "backend" / "secondlook_api", "/root/secondlook_api", ignore=_IGNORE)
+)
+
+app = modal.App("second-look")
+
+
+@app.function(
+    image=image,
+    secrets=[
+        modal.Secret.from_name("second-look-supabase"),  # DATABASE_URL
+        modal.Secret.from_name("second-look-demo"),  # DEMO_TOKEN
+    ],
+    min_containers=0,  # scale to zero; CPU only, no gpu=
+)
+@modal.asgi_app()
+def api():
+    from secondlook_api.app import create_app
+
+    # Settings are read here: a bad or missing secret stops the container at startup.
+    return create_app()
