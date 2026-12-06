@@ -91,11 +91,16 @@ REJECT = re.compile(
     r"\b(those|these|that|this|they|it|them) (is|are) not (mine|it|them|the right \w+|right)\b"
     r"|\bnot mine\b|\bnot that one\b|\bwrong (one|ones)\b"
     r"|\bit is not (here|there)\b|\bthey are not (here|there)\b"
-    # Asking for the next match ("show me the next one", "another one", "what about another"):
-    # the same step as "those aren't mine". With no active search the route asks which item.
-    r"|\b(?:the )?(?:next|another|other) (?:one|ones|match|matches|result|results)\b"
+)
+# Asking for the next match ("show me the next one", "another one", "what about another"):
+# the same step as "those aren't mine". With no active search the route asks which item.
+# Only when no item is named and nothing is negated: "Where are my keys? I have the other
+# ones." asks about the keys, and "I don't need another one." confirms the match.
+NEXT_MATCH = re.compile(
+    r"\b(?:the )?(?:next|another|other) (?:one|ones|match|matches|result|results)\b"
     r"|^(?:(?:show|give|get|try|what about) (?:me )?)?(?:the )?(?:next|another)[.!?]*$"
 )
+NEGATION = re.compile(r"\b(?:no|not|never|nothing|without)\b")
 # "my keys? no wait, my wallet": what follows the correction wins.
 CORRECTION = re.compile(r"\b(?:no[ ,]+wait|wait[ ,]+no|i mean)\b")
 YES = frozenset({"yes", "yeah", "yep", "yup", "correct", "right", "sure", "exactly"})
@@ -212,6 +217,11 @@ def _item_in(clause: str, known: list[str]) -> tuple[str | None, str | None, lis
     return None, None, []
 
 
+def _names_item(t: str, known: list[str]) -> bool:
+    """True when the text names a known item or an alias of one."""
+    return _find_word(t, known + list(ALIASES)) is not None
+
+
 def parse_question(text: str, known_items: list[str]) -> ParsedQuestion:
     """Rules parser with the same output shape as the LLM path (``parser="rules"``)."""
     known = [k.strip().lower() for k in known_items]
@@ -220,6 +230,8 @@ def parse_question(text: str, known_items: list[str]) -> ParsedQuestion:
     if WHO.search(t):
         return ParsedQuestion(intent="identify_person", parser="rules")
     if REJECT.search(t):
+        return ParsedQuestion(intent="reject_match", parser="rules")
+    if NEXT_MATCH.search(t) and not NEGATION.search(t) and not _names_item(t, known):
         return ParsedQuestion(intent="reject_match", parser="rules")
 
     reply = None
