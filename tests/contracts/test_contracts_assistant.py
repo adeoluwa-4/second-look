@@ -5,7 +5,17 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from secondlook_shared.contracts import AssistantResponse, QueryText, SightingView, Source
+from secondlook_shared.contracts import (
+    ANSWER_MAX_LENGTH,
+    DETAIL_MAX_LENGTH,
+    ITEM_MAX_LENGTH,
+    LOCATION_MAX_LENGTH,
+    ROOM_NAME_MAX_LENGTH,
+    AssistantResponse,
+    QueryText,
+    SightingView,
+    Source,
+)
 
 T1 = "2026-12-05T14:30:00-06:00"
 T2 = "2026-12-05T14:31:10-06:00"
@@ -149,7 +159,7 @@ def test_response_item_normalized() -> None:
         {"intent": "search"},
         {"input_mode": "voice"},
         {"answer": ""},
-        {"answer": "a" * 301},
+        {"answer": "a" * (ANSWER_MAX_LENGTH + 1)},
         {"attributes": ["a", "b", "c", "d"]},
         {"transcript": "t" * 2001},
         {"extra": 1},
@@ -165,3 +175,15 @@ def test_response_item_required_but_nullable() -> None:
     del data["item"]
     with pytest.raises(ValidationError):
         AssistantResponse.model_validate(data)
+
+
+def test_response_answer_at_field_caps_validates() -> None:
+    # The longest sentence the composer can build from a valid SightingView (agreed template
+    # plus the still-processing suffix) must fit the answer cap (PR #41 review, Ade).
+    answer = (
+        f"I last saw the {'d' * DETAIL_MAX_LENGTH} {'i' * ITEM_MAX_LENGTH} "
+        f"{'l' * LOCATION_MAX_LENGTH}, probably in the {'r' * ROOM_NAME_MAX_LENGTH}, "
+        "on Wednesday at 12:45 PM. I'm still processing some recent views."
+    )
+    assert len(answer) <= ANSWER_MAX_LENGTH
+    AssistantResponse.model_validate(response(answer=answer, still_processing=True))
