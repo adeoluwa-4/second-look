@@ -7,24 +7,44 @@ already reached a terminal status writes nothing (§12.2 case 3). ``record_failu
 marks ``failed`` with a reason only, never image data; a failed analysis never becomes
 an empty result (§12.2 case 9).
 
+A room deleted while its frame was being analyzed (Yosief on #129) does not lose the
+frame: a sighting that names a room that no longer exists is kept with ``room_id`` null
+and ``room_tentative`` false (:func:`clear_missing_rooms`), as if the room's own delete had
+nulled it. In Postgres the named rooms are read ``FOR KEY SHARE`` inside the write
+transaction, so a concurrent delete waits for the commit and then nulls the new rows
+through ``ON DELETE SET NULL``.
+
 ``PgWriteStore`` uses the ``frames`` and ``sightings`` tables; ``MemoryWriteStore``
 applies the same rule to ``MemorySessionStore`` frames, for tests and runs without a
 database.
 """
 
 import threading
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from secondlook_shared.contracts import FrameAnalysis, FrameStatus
+from secondlook_shared.contracts import FrameAnalysis, FrameStatus, VisionSighting
 
 from ..sessions import MemorySessionStore
 from .merge import ExistingSighting, Insert, Merge, plan_writes
 from .pg import Pg
 
 WRITABLE: frozenset[str] = frozenset({"queued", "running"})
+
+
+def clear_missing_rooms(
+    sightings: Iterable[VisionSighting], live_room_ids: Collection[UUID]
+) -> list[VisionSighting]:
+    """Sightings with any room that no longer exists set to unknown (room deleted)."""
+    return [
+        s
+        if s.room_id is None or s.room_id in live_room_ids
+        else s.model_copy(update={"room_id": None, "room_tentative": False})
+        for s in sightings
+    ]
 
 
 class WriteStore(Protocol):
@@ -68,8 +88,13 @@ class StoredSighting:
 
 
 class MemoryWriteStore:
-    def __init__(self, sessions: MemorySessionStore) -> None:
+    def __init__(
+        self,
+        sessions: MemorySessionStore,
+        room_ids: Callable[[], Iterable[UUID]] | None = None,
+    ) -> None:
         self.sessions = sessions
+        self.room_ids = room_ids  # current rooms; None: room ids are not checked
         self._lock = threading.Lock()
         self.sightings: dict[UUID, StoredSighting] = {}
         self.errors: dict[UUID, str] = {}
@@ -90,6 +115,11 @@ class MemoryWriteStore:
             frame = self.sessions.get_frame(analysis.frame_id)
             if frame is None or frame.status not in WRITABLE:
                 return False
+            if self.room_ids is not None:
+                live = set(self.room_ids())
+                analysis = analysis.model_copy(
+                    update={"sightings": clear_missing_rooms(analysis.sightings, live)}
+                )
             items = {s.item for s in analysis.sightings}
             existing = [
                 s.existing()
@@ -171,6 +201,11 @@ WHERE session_id = %(session_id)s AND status = 'completed' AND captured_at < %(c
 ORDER BY captured_at DESC, frame_id DESC
 LIMIT 1
 """
+# Rooms the frame names that still exist; FOR KEY SHARE makes a concurrent room delete
+# wait until this write commits (then ON DELETE SET NULL clears the new rows).
+LOCK_ROOMS_SQL = """
+SELECT room_id FROM rooms WHERE room_id = ANY(%(room_ids)s) FOR KEY SHARE
+"""
 MERGE_CANDIDATES_SQL = """
 SELECT sighting_id, session_id, item, detail, room_id, location_norm,
        frame_id, last_frame_id, last_seen_at
@@ -233,6 +268,11 @@ class PgWriteStore:
             row = c.execute(LOCK_FRAME_SQL, {"frame_id": a.frame_id}).fetchone()
             if row is None or row[0] not in WRITABLE:
                 return False
+            named = sorted({s.room_id for s in a.sightings if s.room_id is not None}, key=str)
+            if named:
+                rows = c.execute(LOCK_ROOMS_SQL, {"room_ids": named}).fetchall()
+                live = {r[0] for r in rows}
+                a = a.model_copy(update={"sightings": clear_missing_rooms(a.sightings, live)})
             prev = c.execute(
                 PREVIOUS_COMPLETED_SQL, {"session_id": a.session_id, "captured_at": a.captured_at}
             ).fetchone()

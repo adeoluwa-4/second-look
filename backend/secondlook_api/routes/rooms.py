@@ -15,10 +15,9 @@ rejected, and a name that matches another room ignoring case is rejected (400
 ``INVALID_INPUT``; §7.1 has no general conflict code).
 
 ``RoomStore`` is the storage interface. ``MemoryRoomStore`` keeps everything in
-process memory; the Postgres store (``rooms``, ``room_references``,
-``reference_state`` in db/migrations/0001_init.sql, where ``ON DELETE SET NULL``
-nulls sightings) replaces it without changing the routes; it enforces the
-case-insensitive name rule with a unique index on ``lower(name)``.
+process memory (no ``DATABASE_URL``); ``store.rooms.PgRoomStore`` keeps it in Postgres
+(``rooms``, ``room_references``, ``reference_state``; ``ON DELETE SET NULL`` nulls
+sightings) with the same behaviour, so the routes don't change.
 """
 
 import threading
@@ -46,12 +45,20 @@ JPEG_MAGIC = b"\xff\xd8\xff"
 
 @dataclass
 class RoomRecord:
+    """A room. ``references`` holds the vectors in memory; a database store leaves it empty
+    and sets ``stored_count`` instead, so listing rooms never loads the vectors."""
+
     room_id: UUID
     name: str
     references: list[list[float]] = field(default_factory=list)
+    stored_count: int | None = None
+
+    @property
+    def reference_count(self) -> int:
+        return self.stored_count if self.stored_count is not None else len(self.references)
 
     def to_contract(self) -> Room:
-        return Room(room_id=self.room_id, name=self.name, reference_count=len(self.references))
+        return Room(room_id=self.room_id, name=self.name, reference_count=self.reference_count)
 
 
 class RoomNameTaken(Exception):
@@ -279,7 +286,7 @@ async def add_reference_frames(
     return ReferenceFramesAdded(
         room_id=room_id,
         added=len(vectors),
-        reference_count=len(record.references),
+        reference_count=record.reference_count,
         refs_version=version,
     )
 
