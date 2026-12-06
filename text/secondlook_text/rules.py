@@ -203,12 +203,13 @@ def _generic_item(clause: str) -> str | None:
 
 def _is_inflection(word: str, target: str) -> bool:
     """True for singular/plural inflections of a known item (kept as said, not a typo)."""
-    if word == f"{target}s" or (
-        target.endswith(("s", "x", "z", "ch", "sh")) and word == f"{target}es"
-    ):
-        return True
-    # Allow dropping a plural -s (e.g. "keys" -> "key") without exempting "glasse" from "glasses".
-    return target.endswith("s") and not target.endswith(("ss", "sses")) and word == target[:-1]
+    if not target.endswith("s"):
+        return word == f"{target}s" or (
+            target.endswith(("x", "z", "ch", "sh")) and word == f"{target}es"
+        )
+    # Allow dropping trailing -s on already-plural items (e.g. "keys" -> "key") without
+    # exempting extra-s typos like "keyss", "glassess", or "glasse".
+    return not target.endswith(("ss", "sses")) and word == target[:-1]
 
 
 def _one_edit_apart(a: str, b: str) -> bool:

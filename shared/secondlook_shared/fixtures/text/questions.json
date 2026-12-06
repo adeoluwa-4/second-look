@@ -545,6 +545,28 @@
       }
     },
     {
+      "id": "typo-keyss",
+      "text": "Where are my keyss?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      }
+    },
+    {
+      "id": "typo-glassess",
+      "text": "Where are my glassess?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "glasses"
+      }
+    },
+    {
       "id": "typo-remtoe",
       "text": "Where is my remtoe?",
       "expected": {
