@@ -1,0 +1,33 @@
+{
+  "frame_id": "e80ffd93-6c8c-4dca-b8b0-a06c103f5231",
+  "session_id": "3d9949bd-97b5-4765-bb23-36736d690ab9",
+  "captured_at": "2026-12-05T14:10:05-06:00",
+  "status": "completed",
+  "room_match_score": 0.9,
+  "refs_version": 2,
+  "model": "mock",
+  "sightings": [
+    {
+      "item": "remote",
+      "detail": "black with a red button",
+      "room_id": "3de5059b-ef63-4fca-98d4-0056e4af9cea",
+      "room_tentative": false,
+      "location": "on the coffee table beside the book",
+      "bbox": [
+        0.6,
+        0.4,
+        0.2,
+        0.5
+      ]
+    },
+    {
+      "item": "remote",
+      "detail": "black with a pale navigation ring",
+      "room_id": "3de5059b-ef63-4fca-98d4-0056e4af9cea",
+      "room_tentative": false,
+      "location": "on the round side table beside the coaster",
+      "bbox": null
+    }
+  ],
+  "error": null
+}

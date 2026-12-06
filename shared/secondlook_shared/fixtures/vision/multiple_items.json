@@ -1,0 +1,28 @@
+{
+  "frame_id": "8a40ddab-3f92-4d97-a83b-d6fb9027efa3",
+  "session_id": "3d9949bd-97b5-4765-bb23-36736d690ab9",
+  "captured_at": "2026-12-05T14:10:06-06:00",
+  "status": "completed",
+  "room_match_score": 0.94,
+  "refs_version": 2,
+  "model": "mock",
+  "sightings": [
+    {
+      "item": "keys",
+      "detail": "blue tag",
+      "room_id": "1819e481-7d59-4f76-a5c1-f2bb994654c1",
+      "room_tentative": false,
+      "location": "on the counter beside the fruit bowl",
+      "bbox": null
+    },
+    {
+      "item": "wallet",
+      "detail": "brown leather",
+      "room_id": "1819e481-7d59-4f76-a5c1-f2bb994654c1",
+      "room_tentative": false,
+      "location": "on the counter beside the folded towel",
+      "bbox": null
+    }
+  ],
+  "error": null
+}

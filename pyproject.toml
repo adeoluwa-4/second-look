@@ -41,6 +41,10 @@ dev = [
 where = ["shared", "vision", "text", "backend"]
 include = ["secondlook_*"]
 
+[tool.setuptools.package-data]
+secondlook_shared = ["fixtures/vision/*.json", "fixtures/vision/invalid/*.json"]
+secondlook_text = ["prompts/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
