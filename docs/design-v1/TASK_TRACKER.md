@@ -19,7 +19,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
-| M2 Independent development | 20 | 13 | 5 | 0 | — |
+| M2 Independent development | 20 | 15 | 3 | 0 | — |
 | M3 Component integration | 6 | 1 | 0 | 0 | C3 reached 2026-12-06; C4 not reached |
 | M4 Validation & refinement | 6 | 1 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -27,7 +27,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
-| Vision | 11 | 7 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
+| Vision | 11 | 9 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
 | Text | 11 | 9 | M4-ALL-01 camera + microphone concurrency on the demo phone (with Integration, after the #79/#102 deploy) |
 | Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
 | Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
@@ -46,7 +46,6 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 ## 2. Current blockers
 | # | Blocker | Blocks | Owner | Resolution |
 |---|---|---|---|---|
-| B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M3-INT-01 | INT | M1-INT-07 |
 
 ## 3. Upcoming dependencies
 | When this completes | It unblocks |
@@ -102,8 +101,8 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-VIS-01 | Screening: sharpness, whole + regional change, near-duplicate grouping, fixed 10 s anchor | VIS | P0 | C1 | COMPLETED | Unit tests: extra views never move the anchor; duplicates dropped; regional change detected | vision/secondlook_vision/screening.py, tests/vision/ | #73 | Merged db7ae10 (#73); issue #55 closed. Issue #55. Threshold tuning in M2-VIS-06 |
 | M2-VIS-02 | Room embedding + matcher (cosine, margin over next different room, smoothing, unknown) | VIS | P0 | C1 | COMPLETED | Tests on stored vectors: return visit matches; ambiguous → unknown | vision/secondlook_vision/rooms.py | #84 | Merged f715254 (#84); issue #56 closed. Issue #56. Stored-vector tests pass. Calibration in #60. |
 | M2-VIS-03 | Qwen3-VL description: prompt, guided JSON, normalization → FrameAnalysis | VIS | P0 | C2 | COMPLETED | Output validates; failure ≠ empty; unsupported room/location → null | vision/secondlook_vision/describe.py, normalize.py, prompts/ | #103 | Merged (#103); issue #57 closed |
-| M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | IN_REVIEW | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | #119 | Issue #58. Branch vision/modal-worker, stacked on #111 and #103. Reads references with the read-only role (#58, option A); needs Integration's role migration, the second-look-vision-db secret and a Postgres room store. Not yet run on a GPU. Blocked by B2 |
-| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | IN_PROGRESS | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | #138 | Issue #59. Branch vision/proof-run. Scorer and labels format merged (#112). Labels for 20 photos and the Modal provider in (#138); real-model run pending. Photos stay local; images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
+| M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | COMPLETED | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | #119 | Merged 3b04f93 (#119), image fix 10a200e (#163). Issue #58. Branch vision/modal-worker, stacked on #111 and #103. Reads references with the read-only role (#58, option A); needs Integration's role migration, the second-look-vision-db secret and a Postgres room store. Run on Modal L4 on 2026-12-06: test frame completed with the read-only role (#58, #157). |
+| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | COMPLETED | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | #138 | Merged f5b5845 (#138). Real-model run on Modal L4, 2026-12-06: recall 17/17, 5 invented, surface 16/17, 2.01 s/frame (warm), JSON 20/20; details on #59. Photos stay local; images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
 | M2-VIS-06 | Decide O5: thresholds, reference counts, refresh limits, queue depth/expiry | VIS | P0 | M2-VIS-02 | COMPLETED | Values recorded in MASTER_SPEC | docs/design-v1/MASTER_SPEC.md | #87 | Merged 099b4f8 (#87); issue #60 closed. Issue #60. Starting settings in MASTER_SPEC §6.1, including M2-INT-03 queue policy. Phone, DINOv2, and cap calibration pending. |
 
 #### Text
