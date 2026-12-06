@@ -18,17 +18,33 @@ model-cache/
 *.pth
 *.onnx
 *.safetensors
-*.heic
-*.HEIC
-*.jpg
-*.jpeg
-*.png
-*.mp4
-*.mov
-*.MOV
-*.wav
-*.m4a
-*.mp3
+# Media (MASTER_SPEC §10): images, video and audio in any letter case.
+# Checked by scripts/privacy_audit.py (M3-INT-04).
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[hH][eE][iI][cC]
+*.[hH][eE][iI][fF]
+*.[gG][iI][fF]
+*.[wW][eE][bB][pP]
+*.[bB][mM][pP]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[mM][pP]4
+*.[mM][oO][vV]
+*.[mM]4[vV]
+*.[wW][eE][bB][mM]
+*.[aA][vV][iI]
+*.3[gG][pP]
+*.[wW][aA][vV]
+*.[mM]4[aA]
+*.[mM][pP]3
+*.[aA][aA][cC]
+*.[cC][aA][fF]
+*.[oO][gG][gG]
+*.[fF][lL][aA][cC]
+*.[oO][pP][uU][sS]
+*.[aA][mM][rR]
 
 # Local agent skills
 .agents/skills/
