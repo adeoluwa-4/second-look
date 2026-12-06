@@ -2,11 +2,12 @@
 // to POST /vision/frames, stop the session. Every cached frame is deleted after its 202 or 4xx,
 // after its final retry, when the app is backgrounded or the screen closes, and on app start.
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { FrameStatus, SessionStopped } from '../api';
 import { api } from '../api';
+import { getRemembered, subscribeRemembered } from '../api/fakeMemory';
 import { pickSmallPictureSize, takeCachedPicture, useOnInterruption } from '../camera/camera';
 import { deleteCached, isTooLarge, purgeCache } from '../camera/frameCache';
 import {
@@ -29,7 +30,7 @@ import {
   type NetworkWarningState,
   nextNetworkWarningState,
 } from './errorText';
-import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
+import { Body, Button, Card, Eyebrow, MAX_FONT_SCALE, Screen } from './ui';
 import { colors } from '../theme';
 
 /** What happened to each frame on the phone: a 202 intake status, or a phone-side outcome. */
@@ -67,6 +68,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const [counts, setCounts] = useState<Partial<Record<FrameOutcome, number>>>({});
   const [summary, setSummary] = useState<SessionStopped | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const remembered = useSyncExternalStore(subscribeRemembered, getRemembered);
   const [networkWarning, setNetworkWarning] = useState<NetworkWarningState>(INITIAL_NETWORK_WARNING);
 
   const sessionRef = useRef<string | null>(null);
@@ -277,6 +279,19 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
         <View accessibilityLiveRegion="polite">
           <Body>{CAPTURE_NETWORK_WARNING}</Body>
         </View>
+      )}
+
+      {api.mode === 'fake' && remembered.length > 0 && (
+        <Card tone="accent">
+          <Eyebrow>Remembered so far (demo)</Eyebrow>
+          <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
+            {remembered.map((r) => (
+              <Body key={r.text}>
+                {r.room}: {r.text}
+              </Body>
+            ))}
+          </View>
+        </Card>
       )}
 
       {error && (
