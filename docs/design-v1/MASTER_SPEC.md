@@ -25,14 +25,14 @@ All three owners approved this spec at checkpoint C1 (PR #6; decisions in `signo
 
 ### Reference implementation
 
-The reference is the `integration_feedback` snapshot: `main` at commit `4f49232` ("Integration planning complete", adds `docs/INTEGRATION_FEEDBACK.md`), merged as `36985ea`. **It contains design documents only. No application code, dependencies, configuration or tests exist in the reference or in the new codebase.** Nothing below is implemented yet.
+The reference is the `integration_feedback` snapshot: `main` at commit `4f49232` ("Integration planning complete", adds `docs/INTEGRATION_FEEDBACK.md`), merged as `36985ea`. **It contains design documents only: no application code, dependencies, configuration or tests.** What the new codebase implements is tracked in `TASK_TRACKER.md`, not in this spec.
 
 | Reference document | Workstream | Role in this spec |
 |---|---|---|
 | `docs/COMPUTER_VISION.md` | Vision | Primary source for vision behavior |
 | `docs/VOICE_AUDIO.md` | Text (voice/audio) | Primary source for question, speech and answer behavior |
 | `docs/INTEGRATION_DESIGN.md` (rev 1 on `main`; rev 2 in PR #2) | Integration | Hosting, API, storage, measured benchmarks |
-| `docs/INTEGRATION_REVIEW_RESPONSE.md` (PR #2) | Integration | Proposed resolutions to the integration review |
+| `docs/INTEGRATION_REVIEW_RESPONSE.md` (PR #2; not on `main`) | Integration | Proposed resolutions to the integration review |
 | `docs/INTEGRATION_FEEDBACK.md` | Vision reviewer | Replies to the response (Agree/Modify per item) |
 
 Where the reference docs conflict, this spec states the resolution and its label. Superseded proposals are listed in §14.3.
@@ -188,8 +188,10 @@ text | audio(→ text.transcribe) → text.parse_question → ParsedQuestion
 | `DATABASE_URL` / `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | test schema | Modal secret `second-look-supabase` |
 | `QWEN_CAP_PER_MIN` | 10 | 10 (cap test: 5, 3) |
 | `PARSER_TIMEOUT_S` | 1.5 | 1.5 (> 0 and ≤ 10) |
+| `QUEUE_MAX_DEPTH`, `QUEUE_EXPIRY_S`, `QUEUE_FULL_POLICY` | 10, 90, `drop_oldest` | same (O5 starting values, §6.1) |
+| `QUEUE_MAX_IN_FLIGHT`, `WORKER_TIMEOUT_S` | 2, 60 | same |
 | `HOUSEHOLD_TZ` | America/Chicago | America/Chicago |
-| `DEMO_TOKEN` | dev value | Modal secret; treated as public (§10) |
+| `DEMO_TOKEN` | dev value | Modal secret `second-look-demo`; treated as public (§10) |
 | `VISION_MODEL` | — | `Qwen/Qwen3-VL-4B-Instruct` (contingency per ADR-0002) |
 | App | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_TOKEN` | — |
 
@@ -309,7 +311,7 @@ All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 model
 | 12 | `GET /vision/status` | — | `{queue_depth, running, calls_last_min, latest_completed_captured_at}` |
 | 13 | `GET /observations` | `item, attributes, limit, cursor` | `SightingView[]` + `next_cursor` (debug/caretaker view) |
 | 14 | `GET /observations/{sighting_id}` | — | `SightingView` |
-| 15 | `POST /assistant/query` | JSON `QueryText` or multipart `audio`, `conversation_id` | `AssistantResponse` |
+| 15 | `POST /assistant/query` | JSON `QueryText` (`conversation_id` in the body); multipart `audio` is DEFERRED (ADR-0004) | `AssistantResponse` |
 | 16 | `GET /conversations/{id}/messages` | — | message list (stretch) |
 
 Not public, by decision ADR-0003: room identification, item description, observation writes.
@@ -441,7 +443,7 @@ def compose_answer(view: SightingView | None, outcome: Outcome,
                    # "I don't have another match." after "Those aren't mine" (§7.7, #50, #86)
 ```
 
-Each function ships with a mock in the same package (`vision/mock.py`, `text/mock.py`) returning fixture data. The backend selects implementations through `backend/providers.py` based on config.
+Each function ships with a mock in the same package (`vision/secondlook_vision/mock.py`, `text/secondlook_text/mock.py`) returning fixture data. The backend selects implementations through `backend/secondlook_api/providers.py` based on config.
 
 ### 7.5 Validation requirements
 

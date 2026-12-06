@@ -8,7 +8,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
+Last updated: 2026-12-06 (docs consistency pass: Integration rows match merged PRs)
 
 ---
 
@@ -17,9 +17,9 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 ### By milestone
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
-| M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
+| M0 Architecture & setup | 12 | 12 | 0 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
-| M2 Independent development | 20 | 12 | 2 | 0 | — |
+| M2 Independent development | 20 | 12 | 4 | 0 | — |
 | M3 Component integration | 6 | 0 | 1 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -29,7 +29,7 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 |---|---|---|---|
 | Vision | 11 | 6 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
 | Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
-| Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
+| Integration | 30 | 19 | M2-INT-02 intake (#79) and M2-INT-04 write path (#102) in review; M2-INT-07 app capture (#72 merged) awaits the phone check; then M3-INT-01 live vision swap |
 | Shared (ALL) | 8 | 2 | C3 typed recall E2E (M3-ALL-01) |
 
 ### Checkpoint approvals
@@ -46,7 +46,7 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 ## 2. Current blockers
 | # | Blocker | Blocks | Owner | Resolution |
 |---|---|---|---|---|
-| B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M3-INT-01 | INT | M1-INT-07 |
+| B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M3-INT-01 | INT | **Resolved** by M1-INT-07 (#44): vLLM 0.19.1 runs Qwen3-VL-4B on the L4 |
 
 ## 3. Upcoming dependencies
 | When this completes | It unblocks |
@@ -73,7 +73,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M0-INT-02 | PR template (git skill update and branch protection deferred, C1 D-I7) | INT | P2 | — | COMPLETED | Template in `.github/` | .github/pull_request_template.md | #15 | Issue #11 |
 | M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | COMPLETED | CI green on an empty PR | .github/workflows/ci.yml | #20 | Issue #10. First merged into integration/scaffold by mistake (#18) |
 | M0-INT-04 | Resolve PR #2 (integration design rev 2 + review response) | INT | P1 | — | COMPLETED | PR merged or closed with a note pointing to MASTER_SPEC | docs/ | #2 | Closed; superseded by design-v1 |
-| M0-INT-05 | Update Integration docs for the keyboard-dictation decision (diagram, privacy, errors, tests, roadmap, tracker) | INT | P1 | M0-TXT-02 | IN_REVIEW | No design-v1 doc lists Whisper or a development build in the demo path | docs/design-v1/ | #23 | Branch integration/voice-followup; also applies the open #21 review fixes |
+| M0-INT-05 | Update Integration docs for the keyboard-dictation decision (diagram, privacy, errors, tests, roadmap, tracker) | INT | P1 | M0-TXT-02 | COMPLETED | No design-v1 doc lists Whisper or a development build in the demo path | docs/design-v1/ | #24 | Merged (#24); issue #23 closed. Branch integration/voice-followup; also applies the open #21 review fixes |
 | M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | #17 | Issue #14 · `vision/doc-sync` |
 | M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | COMPLETED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #27 | Team approved 15 synthetic stills in place of phone photos. Survey and labels posted in #7. Feeds M2-VIS-05. Branch vision/dataset-survey |
 | M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #19 | Decision part done at C1; voice guide submitted on text/doc-sync (#13); issue #12 tracks the remaining input decision |
@@ -120,12 +120,12 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | COMPLETED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | #83 | Merged c4f26d6 (#83); issue #63 closed. Issue #63. Branch integration/rooms-routes; in-memory store until the Postgres store; multipart field `images`; mock embeds once #75 merges |
-| M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | NOT_STARTED | Duplicate → `already_received`; closed session → 409; future time rejected | backend/.../sessions.py, intake.py | | |
+| M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | IN_REVIEW | Duplicate → `already_received`; closed session → 409; future time rejected | backend/secondlook_api/sessions.py, intake.py | #79 | Issue #64. Branch integration/intake (targets main; #78 merged); in-memory session store until M2-INT-04; screening stand-in until #73 |
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | COMPLETED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | #78 | Issue #65. Branch integration/queue, stacked on #76. In-flight cap 2 and worker deadline 60 s (Ade, #65). Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
-| M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | NOT_STARTED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/.../store/ | | |
+| M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | IN_REVIEW | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/secondlook_api/store/, worker.py | #102 | Issue #66. Branch integration/write-path, stacked on #79 (intake); Postgres stores when DATABASE_URL is set; live test tests/db/test_write_path_live.py |
 | M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | COMPLETED | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/secondlook_api/store/search.py | #82 | Merged 62c7673 (#82); issue #67 closed. Issue #67. Branch integration/search (base main since #77 merged). Search transitions lock the conversation row (Ade, #67); live race test passed on a throwaway Postgres (Ade, #82); CI db run is #98. Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
 | M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | COMPLETED | Typed and audio paths return identical `answer`; each outcome tested | backend/secondlook_api/assistant.py | #95 | Merged 87d0b1f (#95); issue #50 closed. Issue #50. Branch integration/assistant-query, stacked on #82 (search); typed path only (server audio deferred, ADR-0004) |
-| M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | IN_REVIEW | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | #72 | Issue #68. Branch integration/app-capture; fake API client; phone check pending |
+| M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | IN_REVIEW | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | #72 | Merged (#72). Issue #68. Branch integration/app-capture; fake API client; phone check pending |
 | M2-INT-08 | Seed and reset scripts | INT | P1 | M1-INT-03 | COMPLETED | Seed creates demo rooms and sightings; reset clears session data | scripts/seed.py, scripts/reset.py | #85 | Merged 16d0f24 (#85); issue #69 closed. Issue #69. Branch integration/seed. `public` seeded on the Supabase project |
 
 ### M3 — Component integration
