@@ -8,7 +8,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
+Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109)
 
 ---
 
