@@ -17,7 +17,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 7 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 3 | 0 | 0 | — |
+| M2 Independent development | 20 | 3 | 1 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -119,7 +119,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 |---|---|---|---|---|---|---|---|---|---|
 | M2-INT-01 | Rooms CRUD + reference-frames routes (mock embed) | INT | P0 | C2 | NOT_STARTED | API tests pass; rename keeps ID; delete nulls sightings' room | backend/secondlook_api/routes/rooms.py | | |
 | M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | NOT_STARTED | Duplicate → `already_received`; closed session → 409; future time rejected | backend/.../sessions.py, intake.py | | |
-| M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | IN_PROGRESS | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | | Issue #65. Branch integration/queue (on backend-skeleton); PR waits for the backend-skeleton PR. Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
+| M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | IN_REVIEW | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | | Issue #65. PR #78, stacked on #76. In-flight cap 2 and worker deadline 60 s (Ade, #65). Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | NOT_STARTED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/.../store/ | | |
 | M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | NOT_STARTED | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/.../store/search.py | | Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
 | M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | NOT_STARTED | Typed and audio paths return identical `answer`; each outcome tested | backend/.../routes/assistant.py | | |

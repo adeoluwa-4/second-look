@@ -9,8 +9,13 @@ views first (O6: a clear new view beats a duplicate anchor).
 Depth, expiry and the equal-priority policy are open decision O5 (Vision,
 M2-VIS-06, #60); the Settings defaults are provisional starting values.
 
+At most ``QUEUE_MAX_IN_FLIGHT`` worker calls run at once, each with a
+``WORKER_TIMEOUT_S`` deadline, so a worker that never returns cannot pile up
+tasks or image bytes; expiry and status keep working while every slot is busy.
+
 Image bytes live only in memory (§10). Every frame that leaves the queue
-(dispatched and finished, evicted, dropped or expired) has its bytes released.
+(dispatched and finished, failed, timed out, evicted, dropped, expired or left
+over at shutdown) has its bytes released.
 The caller records the frame's status (§7.6); this module touches no database.
 State is per process: the backend runs as one container (INTEGRATION_DESIGN
 §7.5), and losing queued frames on restart is acceptable (frames are disposable).
@@ -130,15 +135,17 @@ class FrameQueue:
         max_depth: int,
         expiry_s: float,
         full_policy: QueueFullPolicy,
+        max_in_flight: int = 2,
         clock: Clock = time.monotonic,
         burst: int = 1,
     ) -> None:
-        if max_depth < 1 or expiry_s <= 0:
-            raise ValueError("max_depth must be >= 1 and expiry_s > 0")
+        if max_depth < 1 or expiry_s <= 0 or max_in_flight < 1:
+            raise ValueError("max_depth and max_in_flight must be >= 1 and expiry_s > 0")
         self.cap_per_min = cap_per_min
         self.max_depth = max_depth
         self.expiry_s = expiry_s
         self.full_policy = full_policy
+        self.max_in_flight = max_in_flight
         self._clock = clock
         self._bucket = TokenBucket(cap_per_min, burst=burst, now=clock())
         self._queued: list[QueuedFrame] = []
@@ -153,6 +160,7 @@ class FrameQueue:
             max_depth=settings.queue_max_depth,
             expiry_s=settings.queue_expiry_s,
             full_policy=settings.queue_full_policy,
+            max_in_flight=settings.queue_max_in_flight,
             clock=clock,
         )
 
@@ -191,7 +199,9 @@ class FrameQueue:
     # ------------------------------------------------------------ dispatch
 
     def take_next(self) -> Dispatch:
-        """Expire stale frames, then hand out the oldest frame if the cap allows."""
+        """Expire stale frames, then hand out the oldest frame if a worker slot is free
+        and the cap allows. Expiry runs even when every slot is busy; a busy slot does
+        not use up a token."""
         now = self._clock()
         expired = tuple(f for f in self._queued if now - f.enqueued_at > self.expiry_s)
         if expired:
@@ -200,6 +210,9 @@ class FrameQueue:
                 f.release()
         if not self._queued:
             return Dispatch(None, expired, None)
+        if len(self._running) >= self.max_in_flight:
+            # Wait for a slot; the dispatcher polls at its idle interval.
+            return Dispatch(None, expired, float("inf"))
         if not self._bucket.try_take(now):
             return Dispatch(None, expired, self._bucket.wait_s(now))
         frame = self._queued.pop(0)
@@ -216,6 +229,13 @@ class FrameQueue:
             self._latest_completed is None or frame.captured_at > self._latest_completed
         ):
             self._latest_completed = frame.captured_at
+
+    def clear(self) -> tuple[QueuedFrame, ...]:
+        """Remove every queued (not running) frame and release its bytes (shutdown)."""
+        left, self._queued = tuple(self._queued), []
+        for f in left:
+            f.release()
+        return left
 
     # ------------------------------------------------------------ reporting
 
@@ -253,32 +273,43 @@ async def run_dispatcher(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     stop: asyncio.Event,
     idle_s: float = 0.25,
+    worker_timeout_s: float = 60.0,
+    shutdown_timeout_s: float | None = None,
 ) -> None:
-    """Feed the worker until ``stop`` is set, then wait for running frames.
+    """Feed the worker until ``stop`` is set, then wind down.
 
     Each dispatched frame runs as its own task, so a slow worker call does not
-    hold back the next frame the cap allows.
+    hold back the next frame the cap allows; the queue limits how many run at once.
+    A call that exceeds ``worker_timeout_s`` is cancelled and recorded as failed.
+
+    On stop: frames still queued are released and reported through ``on_expired``
+    (they will never run); running calls get ``shutdown_timeout_s`` (default
+    ``worker_timeout_s``) to finish, then are cancelled and recorded as failed.
     """
     tasks: set[asyncio.Task[None]] = set()
+
+    async def report_expired(frames: tuple[QueuedFrame, ...]) -> None:
+        for f in frames:
+            if on_expired is not None:
+                with contextlib.suppress(Exception):
+                    await on_expired(f)
 
     async def run_one(frame: QueuedFrame) -> None:
         completed = False
         try:
-            completed = await handle(frame)
-        except Exception as exc:  # noqa: BLE001 -- worker failure is recorded as failed, never empty
+            completed = await asyncio.wait_for(handle(frame), worker_timeout_s)
+        except Exception as exc:  # noqa: BLE001 -- worker failure or timeout is recorded as failed
             logger.warning(
                 "frame failed in worker",
                 extra={"frame_id": str(frame.frame_id), "error_type": type(exc).__name__},
             )
         finally:
+            # Also runs when cancelled at shutdown: the frame is failed and its bytes released.
             queue.finish(frame, completed=bool(completed))
 
     while not stop.is_set():
         d = queue.take_next()
-        for f in d.expired:
-            if on_expired is not None:
-                with contextlib.suppress(Exception):
-                    await on_expired(f)
+        await report_expired(d.expired)
         if d.frame is not None:
             task = asyncio.create_task(run_one(d.frame))
             tasks.add(task)
@@ -286,5 +317,11 @@ async def run_dispatcher(
             await sleep(0)
             continue
         await sleep(idle_s if d.wait_s is None else min(max(d.wait_s, 0.01), idle_s))
+
+    await report_expired(queue.clear())
     if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+        grace = worker_timeout_s if shutdown_timeout_s is None else shutdown_timeout_s
+        _, stuck = await asyncio.wait(set(tasks), timeout=grace)
+        for t in stuck:
+            t.cancel()
+        await asyncio.gather(*tasks, *stuck, return_exceptions=True)

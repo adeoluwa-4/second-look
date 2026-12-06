@@ -186,7 +186,7 @@ def test_rejects_unselected_reason() -> None:
 
 def test_dispatch_is_fifo() -> None:
     clock = Clock()
-    q = make_queue(clock, cap_per_min=60)
+    q = make_queue(clock, cap_per_min=60, max_in_flight=3)
     fs = [frame("anchor", i=0), frame("changed", i=1), frame("anchor", i=2)]
     for f in fs:
         q.admit(f)
@@ -236,6 +236,44 @@ def test_expiry_happens_even_while_capped() -> None:
     d = q.take_next()
     assert d.frame is None and len(d.expired) == 1
     assert q.status().queue_depth == 0
+
+
+def test_in_flight_cap_is_checked_before_a_token_is_taken() -> None:
+    clock = Clock()
+    q = make_queue(clock, cap_per_min=60, max_in_flight=1)
+    a, b = frame(i=0), frame(i=1)
+    q.admit(a)
+    q.admit(b)
+    assert q.take_next().frame is a
+    clock.advance(5.0)  # a token is due, but the only slot is busy
+    d = q.take_next()
+    assert d.frame is None and d.wait_s == float("inf")
+    assert q.status().calls_last_min == 1
+    q.finish(a, completed=False)
+    assert q.take_next().frame is b  # the token was not used up while waiting
+
+
+def test_expiry_and_status_while_every_slot_is_busy() -> None:
+    clock = Clock()
+    q = make_queue(clock, cap_per_min=60, max_depth=5, expiry_s=10.0, max_in_flight=2)
+    running = [frame(i=0), frame(i=1)]
+    for f in running:
+        q.admit(f)
+    assert q.take_next().frame is running[0]
+    clock.advance(1.0)
+    assert q.take_next().frame is running[1]
+    waiting = [frame(i=2), frame(i=3)]
+    for f in waiting:
+        q.admit(f)
+    s = q.status()
+    assert (s.running, s.queue_depth) == (2, 2)
+    clock.advance(11.0)
+    d = q.take_next()
+    assert d.frame is None and d.expired == tuple(waiting)
+    assert all(f.image is None for f in waiting)
+    s = q.status()
+    assert (s.running, s.queue_depth, s.calls_last_min) == (2, 0, 2)
+    assert all(f.image is not None for f in running)  # still with the worker
 
 
 # ---------------------------------------------------------------- status and still_processing
@@ -312,8 +350,21 @@ def test_queue_settings_defaults_and_validation(monkeypatch: pytest.MonkeyPatch)
     assert s.queue_max_depth == 10
     assert s.queue_expiry_s == 90.0
     assert s.queue_full_policy == "drop_oldest"
+    assert s.queue_max_in_flight == 2
+    assert s.worker_timeout_s == 60.0
     q = FrameQueue.from_settings(s, clock=Clock())
     assert q.max_depth == 10 and q.cap_per_min == s.qwen_cap_per_min
+    assert q.max_in_flight == 2
+
+    monkeypatch.setenv("QUEUE_MAX_IN_FLIGHT", "0")
+    with pytest.raises(SettingsError, match="QUEUE_MAX_IN_FLIGHT"):
+        load_settings()
+    monkeypatch.setenv("QUEUE_MAX_IN_FLIGHT", "2")
+    monkeypatch.setenv("WORKER_TIMEOUT_S", "0")
+    with pytest.raises(SettingsError, match="WORKER_TIMEOUT_S"):
+        load_settings()
+    monkeypatch.delenv("QUEUE_MAX_IN_FLIGHT")
+    monkeypatch.delenv("WORKER_TIMEOUT_S")
 
     monkeypatch.setenv("QUEUE_FULL_POLICY", "drop_new")
     monkeypatch.setenv("QUEUE_MAX_DEPTH", "4")
@@ -395,5 +446,83 @@ def test_dispatcher_marks_worker_exception_failed_and_keeps_going() -> None:
         assert a.image is None
         assert q.status().latest_completed_captured_at == b.captured_at
         assert q.status().running == 0
+
+    asyncio.run(scenario())
+
+
+def test_dispatcher_times_out_a_worker_that_never_returns() -> None:
+    async def scenario() -> None:
+        clock = Clock(0.0)
+        q = make_queue(clock, cap_per_min=600, max_depth=10, max_in_flight=2)
+        fs = [frame(i=i) for i in range(4)]
+        for f in fs:
+            q.admit(f)
+        never = asyncio.Event()
+        stop = asyncio.Event()
+        peak = 0
+
+        async def handle(f: QueuedFrame) -> bool:
+            nonlocal peak
+            peak = max(peak, q.status().running)
+            await never.wait()  # the worker never answers
+            return True
+
+        async def fake_sleep(s: float) -> None:
+            clock.advance(s)
+            await asyncio.sleep(0.01)  # real time, so the worker deadline can pass
+            if q.status().queue_depth == 0 and q.status().running == 0:
+                stop.set()
+
+        await asyncio.wait_for(
+            run_dispatcher(q, handle, sleep=fake_sleep, stop=stop, worker_timeout_s=0.05), 5
+        )
+        assert peak <= 2  # never more calls at once than slots
+        assert all(f.image is None for f in fs)  # every timed-out frame released its bytes
+        s = q.status()
+        assert (s.running, s.queue_depth, s.calls_last_min) == (0, 0, 4)
+        assert s.latest_completed_captured_at is None  # timeouts are failures
+
+    asyncio.run(scenario())
+
+
+def test_shutdown_cancels_stuck_workers_and_releases_queued_frames() -> None:
+    async def scenario() -> None:
+        clock = Clock(0.0)
+        q = make_queue(clock, cap_per_min=60, max_depth=10, max_in_flight=2)
+        fs = [frame(i=i) for i in range(4)]
+        for f in fs:
+            q.admit(f)
+        stop = asyncio.Event()
+        expired: list[UUID] = []
+
+        async def handle(f: QueuedFrame) -> bool:
+            await asyncio.Event().wait()  # stuck
+            return True
+
+        async def on_expired(f: QueuedFrame) -> None:
+            expired.append(f.frame_id)
+
+        async def fake_sleep(s: float) -> None:
+            clock.advance(s)
+            await asyncio.sleep(0)
+            if q.status().running == 2:
+                stop.set()
+
+        await asyncio.wait_for(
+            run_dispatcher(
+                q,
+                handle,
+                on_expired=on_expired,
+                sleep=fake_sleep,
+                stop=stop,
+                worker_timeout_s=60.0,
+                shutdown_timeout_s=0.05,
+            ),
+            5,
+        )
+        assert expired == [fs[2].frame_id, fs[3].frame_id]  # never ran: reported, not left queued
+        assert all(f.image is None for f in fs)
+        s = q.status()
+        assert (s.running, s.queue_depth) == (0, 0)
 
     asyncio.run(scenario())
