@@ -89,8 +89,11 @@ HAVE_IT = re.compile(r"\b(found|have|got|grabbed)\b")
 WHO = re.compile(r"\bwho (is|are)\b|\brecogni[sz]e (this|that|the) (person|man|woman)\b")
 REJECT = re.compile(
     r"\b(those|these|that|this|they|it|them) (is|are) not (mine|it|them|the right \w+|right)\b"
-    r"|\bnot mine\b|\bwrong (one|ones)\b|\bit is not (here|there)\b|\bthey are not (here|there)\b"
+    r"|\bnot mine\b|\bnot that one\b|\bwrong (one|ones)\b"
+    r"|\bit is not (here|there)\b|\bthey are not (here|there)\b"
 )
+# "my keys? no wait, my wallet": what follows the correction wins.
+CORRECTION = re.compile(r"\b(?:no[ ,]+wait|wait[ ,]+no|i mean)\b")
 YES = frozenset({"yes", "yeah", "yep", "yup", "correct", "right", "sure", "exactly"})
 NO = frozenset({"no", "nope", "nah"})
 FILLER = frozenset({"um", "uh", "oh", "well", "okay", "ok", "please"})
@@ -224,6 +227,10 @@ def parse_question(text: str, known_items: list[str]) -> ParsedQuestion:
     clauses = _clauses(t)
     cued = [c for c in clauses if FIND_CUES.search(c)]
     candidates = list(reversed(cued)) or [c for c in reversed(clauses) if not HAVE_IT.search(c)]
+
+    corrections = list(CORRECTION.finditer(t))
+    if corrections:  # an item named after the last correction is tried first
+        candidates = _clauses(t[corrections[-1].end() :]) + candidates
 
     for clause in candidates:
         item, suggestion, attributes = _item_in(clause, known)
