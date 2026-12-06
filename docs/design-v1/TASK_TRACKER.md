@@ -16,8 +16,8 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 11 | 10 | 1 | 0 | C2 reached 2026-12-06 |
-| M2 Independent development | 20 | 4 | 7 | 0 | — |
+| M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
+| M2 Independent development | 20 | 5 | 7 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -26,8 +26,8 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 3 | M2-VIS-01 screening in review (#73); then M2-VIS-02 room matcher and M2-VIS-04 Modal vision worker |
-| Text | 11 | 7 | M2-TXT-05 Ask screen (#62); then M4-TXT-01 keyboard-flow test on the demo phone |
-| Integration | 30 | 13 | M2-INT-02 frame intake (#79), M2-INT-05 search (#82), M2-INT-08 seed (#85) in review; then M2-INT-06 query orchestration (#50) |
+| Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
+| Integration | 30 | 14 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
 | Shared (ALL) | 8 | 2 | C3 typed recall E2E (M3-ALL-01) |
 
 ### Checkpoint approvals
@@ -85,7 +85,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-INT-02 | Settings + provider selection (`*_PROVIDER=mock|modal`) | INT | P0 | M1-INT-01 | COMPLETED | Switching env var swaps implementation with no code change; tested | shared/secondlook_shared/config.py, backend/secondlook_api/providers.py | #53 | Issue #30 |
 | M1-INT-03 | DB migration v1 + test-DB approach (O10) | INT | P0 | M1-INT-01 | COMPLETED | Migration applies twice cleanly to a fresh test schema; tables mirror contracts; no image/audio columns | db/migrations/0001_init.sql, scripts/db_migrate.py, scripts/reset.py, tests/db/ | #77 | Issue #31. `test` migrated twice; `public` migrated |
 | M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | COMPLETED | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | #76 | Issue #32. Deployed on Modal; health OK |
-| M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | IN_REVIEW | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33 |
+| M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | COMPLETED | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33. Ade: Expo Go on iPhone, real mode, Home shows "Backend OK" from the deployed Modal backend (2026-12-06, comment on #33) |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | #70 | Issue #34. O4 closed at C1 |
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | #35 | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for. Branch text/fixtures: 33 questions (37 with text/rules-compose), 6 clarification sequences, 24 answer cases (29 with text/rules-compose); depends on #41 |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | COMPLETED | CI fails on any contract drift; O4 decided | tests/contracts/ | #74 | Checkpoint C2. Issue #36. Merged aa9cf25, CI green; 496 contract tests pass. Ali, Ade and Chipo signed off C2 on #36 |
@@ -111,7 +111,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-TXT-02 | LLM parser: guided JSON, copy-check, fallback to rules | TXT | P0 | C1, M1-INT-07 | COMPLETED | Passes utterance table; invalid LLM output falls back; `parser` field set | text/secondlook_text/parse.py, prompts/ | #71 | Issue #61. parse.py + prompts/parse_question.txt, tested against a stand-in model; the timeout comes from the backend's PARSER_TIMEOUT_S setting (#50, agreed on #53); real-model check now possible (#44 merged) |
 | M2-TXT-03 | Answer composer (neutral, omits missing parts, household tz, day when not today, processing suffix) | TXT | P0 | C1 | COMPLETED | Golden tests for every null combination, day boundary, each outcome | text/secondlook_text/compose.py | | From text/rules-compose (#48), merged into #45; golden cases in fixtures/text/answers.json |
 | M2-TXT-04 | Whisper worker (`transcribe`) | TXT | P1 | M1-INT-07 | DEFERRED | Contract test passes; warm latency recorded | text/secondlook_text/transcribe.py, infra/modal_text.py | | Not in the demo (PR #21) |
-| M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | IN_PROGRESS | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | | Issue #62. Expo Go demo-phone check pending. |
+| M2-TXT-05 | Ask screen: mic button focuses the question field (keyboard dictation), typing, explicit submit, TTS after submit | TXT | P0 | M1-INT-05 | COMPLETED | Works in Expo Go on the demo iPhone; dictated and typed questions sent as `input_mode: typed`; answer shown and spoken | app/src/voice/, app/src/screens/Ask* | #81, #91 | Issue #62, closed. Ade's Expo Go check on his iPhone against the fake client passed 2026-12-06 (dictation, typing, Ask from Capture, same conversation across screens, fresh conversation per capture session). |
 | M2-TXT-06 | Development build on confirmed demo phone | TXT | P1 | M2-TXT-05 | DEFERRED | Native recognizer produces a final transcript on device | app/app.json (plugin), local build only | | Not in the demo (PR #21) |
 
 #### Integration
@@ -121,7 +121,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-INT-02 | Capture sessions + frame intake (atomic claim, statuses, MIME/size, timestamp sanity) | INT | P0 | C2 | NOT_STARTED | Duplicate → `already_received`; closed session → 409; future time rejected | backend/.../sessions.py, intake.py | | |
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | COMPLETED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | #78 | Issue #65. Branch integration/queue, stacked on #76. In-flight cap 2 and worker deadline 60 s (Ade, #65). Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | NOT_STARTED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/.../store/ | | |
-| M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | NOT_STARTED | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/.../store/search.py | | Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
+| M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | IN_REVIEW | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/secondlook_api/store/search.py | #82 | Issue #67. Branch integration/search (base main since #77 merged). Search transitions lock the conversation row (Ade, #67); live race test passed on a throwaway Postgres (Ade, #82); CI db run is #98. Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
 | M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | NOT_STARTED | Typed and audio paths return identical `answer`; each outcome tested | backend/.../routes/assistant.py | | |
 | M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | IN_REVIEW | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | #72 | Issue #68. Branch integration/app-capture; fake API client; phone check pending |
 | M2-INT-08 | Seed and reset scripts | INT | P1 | M1-INT-03 | IN_REVIEW | Seed creates demo rooms and sightings; reset clears session data | scripts/seed.py, scripts/reset.py | #85 | Issue #69. Branch integration/seed. `public` seeded on the Supabase project |
