@@ -72,6 +72,7 @@ export class HttpApiClient implements ApiClient {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs);
     let res: Response;
+    let data: unknown = null;
     try {
       res = await fetch(`${this.opts.baseUrl}${path}`, {
         method,
@@ -83,6 +84,14 @@ export class HttpApiClient implements ApiClient {
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
+      // The timer also covers reading the body, so a stalled body ends in TIMEOUT.
+      if (res.status !== 204) {
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+      }
     } catch (e) {
       if (controller.signal.aborted) {
         throw new ApiError('TIMEOUT', `No response after ${this.opts.timeoutMs / 1000} s`);
@@ -91,15 +100,11 @@ export class HttpApiClient implements ApiClient {
     } finally {
       clearTimeout(timer);
     }
+    if (controller.signal.aborted) {
+      throw new ApiError('TIMEOUT', `No response after ${this.opts.timeoutMs / 1000} s`);
+    }
 
     if (res.status === 204) return undefined as T;
-
-    let data: unknown = null;
-    try {
-      data = await res.json();
-    } catch {
-      data = null;
-    }
 
     if (!res.ok) {
       if (isErrorEnvelope(data)) {

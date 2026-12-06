@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 // Shared building blocks for the placeholder screens: large text, large touch targets.
 
 export function Screen({ children }: { children: ReactNode }) {
-  return <ScrollView contentContainerStyle={styles.screen}>{children}</ScrollView>;
+  return <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 }
 
 export function Body({ children }: { children: ReactNode }) {
