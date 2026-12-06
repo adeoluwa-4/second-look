@@ -1,0 +1,449 @@
+{
+  "description": "Questions with the ParsedQuestion the rules parser must return (M1-TXT-01). parser is always \"rules\". known_items applies to every case unless a case overrides it.",
+  "known_items": [
+    "keys",
+    "wallet",
+    "glasses",
+    "remote",
+    "mug",
+    "phone"
+  ],
+  "cases": [
+    {
+      "id": "va4-stressed-keys",
+      "text": "I’m stressed. I can’t find my keys.",
+      "expected": {
+        "intent": "find_item",
+        "item": "keys",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "VOICE_AUDIO §4"
+    },
+    {
+      "id": "va4-found-keys-where-wallet",
+      "text": "I found my keys, but where’s my wallet?",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "VOICE_AUDIO §4: two items is not a reason to ask"
+    },
+    {
+      "id": "va4-red-glasses",
+      "text": "Where are my red glasses?",
+      "expected": {
+        "intent": "find_item",
+        "item": "glasses",
+        "attributes": [
+          "red"
+        ],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "VOICE_AUDIO §4: keep the colour"
+    },
+    {
+      "id": "va4-cant-find-it",
+      "text": "I can’t find it.",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "VOICE_AUDIO §4: ask which item"
+    },
+    {
+      "id": "where-keys",
+      "text": "Where are my keys?",
+      "expected": {
+        "intent": "find_item",
+        "item": "keys",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "where-wallet",
+      "text": "Where's my wallet?",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "looking-for-keys",
+      "text": "I'm looking for my keys.",
+      "expected": {
+        "intent": "find_item",
+        "item": "keys",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "cant-find-wallet",
+      "text": "I can't find my wallet.",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "stressed-long",
+      "text": "I'm really stressed right now because I can't find my keys.",
+      "expected": {
+        "intent": "find_item",
+        "item": "keys",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "where-put-phone",
+      "text": "Where did I put my phone?",
+      "expected": {
+        "intent": "find_item",
+        "item": "phone",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "lost-reading-glasses",
+      "text": "I lost my reading glasses again",
+      "expected": {
+        "intent": "find_item",
+        "item": "glasses",
+        "attributes": [
+          "reading"
+        ],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "remote-red-button",
+      "text": "Where's the remote with the red button?",
+      "expected": {
+        "intent": "find_item",
+        "item": "remote",
+        "attributes": [
+          "red"
+        ],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "exclaim-keys",
+      "text": "My keys!",
+      "expected": {
+        "intent": "find_item",
+        "item": "keys",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "two-items-first",
+      "text": "Where are my keys and my wallet?",
+      "expected": {
+        "intent": "find_item",
+        "item": "keys",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "first named item; the second can be asked next"
+    },
+    {
+      "id": "correction-no-wait",
+      "text": "Where are my keys? No wait, my wallet",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "self-correction: the later item wins"
+    },
+    {
+      "id": "correction-i-mean",
+      "text": "Where's my keys, I mean my wallet",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "is-remote-in-kitchen",
+      "text": "Is my remote in the kitchen?",
+      "expected": {
+        "intent": "find_item",
+        "item": "remote",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "singular-key",
+      "text": "Where is my key?",
+      "expected": {
+        "intent": "find_item",
+        "item": "key",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "copied as said; the backend matches key/keys"
+    },
+    {
+      "id": "unseen-laptop",
+      "text": "Can you help me find my laptop?",
+      "expected": {
+        "intent": "find_item",
+        "item": "laptop",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "unseen-umbrella",
+      "text": "Where is my umbrella?",
+      "expected": {
+        "intent": "find_item",
+        "item": "umbrella",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "describe-keys",
+      "text": "Where's the thing I open the door with?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "keys"
+      },
+      "note": "described known item -> suggestion"
+    },
+    {
+      "id": "describe-wallet",
+      "text": "the thing I keep my money in",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "wallet"
+      },
+      "note": "described known item -> suggestion"
+    },
+    {
+      "id": "alias-specs",
+      "text": "Have you seen my specs?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": "glasses"
+      },
+      "note": "alias -> suggestion, not item"
+    },
+    {
+      "id": "describe-keys-not-known",
+      "text": "Where's the thing I open the door with?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "known_items": [
+        "wallet"
+      ],
+      "note": "keys never seen -> no suggestion, ask which item"
+    },
+    {
+      "id": "alias-not-known",
+      "text": "Have you seen my specs?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "known_items": [
+        "keys",
+        "wallet"
+      ],
+      "note": "suggestion not in known_items -> dropped"
+    },
+    {
+      "id": "vague-thing",
+      "text": "Where's my thing?",
+      "expected": {
+        "intent": "find_item",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "no item -> ask which item"
+    },
+    {
+      "id": "reply-yes",
+      "text": "Yes",
+      "expected": {
+        "intent": "unknown",
+        "item": null,
+        "attributes": [],
+        "reply": "yes",
+        "suggested_item": null
+      },
+      "note": "standalone yes; backend decides from the pending item"
+    },
+    {
+      "id": "reply-no",
+      "text": "No",
+      "expected": {
+        "intent": "unknown",
+        "item": null,
+        "attributes": [],
+        "reply": "no",
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reply-um-yeah",
+      "text": "Um, yeah",
+      "expected": {
+        "intent": "unknown",
+        "item": null,
+        "attributes": [],
+        "reply": "yes",
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reply-no-wallet",
+      "text": "No, the wallet",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": "no",
+        "suggested_item": null
+      },
+      "note": "new item clears the pending one"
+    },
+    {
+      "id": "reject-not-mine",
+      "text": "Those aren't mine.",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-not-here",
+      "text": "It's not here",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-not-that-one",
+      "text": "Not that one",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-thats-not-it",
+      "text": "That's not it",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "who-person",
+      "text": "Who is this person?",
+      "expected": {
+        "intent": "identify_person",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "found-only",
+      "text": "I found my keys.",
+      "expected": {
+        "intent": "unknown",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "no question asked"
+    },
+    {
+      "id": "off-topic",
+      "text": "What time is it?",
+      "expected": {
+        "intent": "unknown",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    }
+  ]
+}
