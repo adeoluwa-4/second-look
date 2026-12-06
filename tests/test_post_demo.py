@@ -104,6 +104,8 @@ def _apply(files, capsys, fake, send=None, extra=()):
 def test_dry_run_prints_plan_and_touches_nothing(files, capsys, monkeypatch) -> None:
     old, new = files
     monkeypatch.setattr(pd, "RealModal", lambda: pytest.fail("dry run must not reach Modal"))
+    # Other tests may have imported modal already; a None entry makes any import fail here.
+    monkeypatch.setitem(sys.modules, "modal", None)
     rc, out = _run(["--url", BASE, "--token-file", str(old), "--new-token-file", str(new)], capsys)
     assert rc == 0
     assert out.startswith("PLAN (dry run")
@@ -112,7 +114,6 @@ def test_dry_run_prints_plan_and_touches_nothing(files, capsys, monkeypatch) -> 
     assert "Modal secret second-look-demo" in out
     assert OLD not in out
     assert not new.exists()
-    assert "modal" not in sys.modules
 
 
 def test_apply_happy_path(files, capsys) -> None:
@@ -146,15 +147,61 @@ def test_existing_new_token_file_stops_before_any_change(files, capsys) -> None:
     assert new.read_text(encoding="utf-8") == "DEMO_TOKEN=keep-me\n"
 
 
-def test_secret_failure_removes_new_file_and_hides_message(files, capsys) -> None:
+def test_secret_failure_keeps_candidate_and_hides_message(files, capsys) -> None:
     fake = FakeModal(secret_error=RuntimeError("boom with value xyz"))
     rc, out, send = _apply(files, capsys, fake)
     assert rc == 1
-    assert "FAIL rotate: secret second-look-demo not updated (RuntimeError)" in out
+    assert "FAIL rotate: secret second-look-demo update raised RuntimeError; outcome unknown" in out
     assert "xyz" not in out
-    assert not files[1].exists()
+    assert files[1].exists()  # kept: the outcome is unknown
     assert "SKIP tokens: skipped" in out
     assert send.calls == []
+    assert "PASS rotate" not in out and not out.rstrip().endswith("PASS post-demo")
+
+
+def test_lost_reply_after_saved_update_keeps_the_live_token(files, capsys) -> None:
+    """Modal saved the new token but the reply was lost: the token must stay on disk."""
+
+    class LostReply(FakeModal):
+        def update_secret(self, name, key, value):
+            super().update_secret(name, key, value)
+            raise TimeoutError("reply lost")
+
+    fake = LostReply()
+    rc, out, _ = _apply(files, capsys, fake)
+    assert rc == 1
+    live = _secret_value(fake)
+    assert live and files[1].read_text(encoding="utf-8") == f"DEMO_TOKEN={live}\n"
+    assert "outcome unknown" in out and "old token is still live" not in out
+    assert "Run --verify" in out
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--interval", "-1"],
+        ["--interval", "0"],
+        ["--interval", "nan"],
+        ["--wait", "-5"],
+        ["--wait", "inf"],
+        ["--timeout", "0"],
+    ],
+)
+def test_bad_timing_is_rejected_before_any_change(files, capsys, extra) -> None:
+    old, new = files
+    fake = FakeModal(running={"api": 2, "VisionWorker": 2})
+    send = FakeTransport(lambda: OLD)
+    argv = ["--url", BASE, "--token-file", str(old), "--new-token-file", str(new), "--apply"]
+
+    def sleep(s):
+        raise AssertionError("sleep must not run")
+
+    with pytest.raises(SystemExit) as exc:
+        # extra goes last so a bad --wait overrides nothing else
+        pd.main(argv + extra, send=send, ops=fake, sleep=sleep, clock=lambda: 0.0)
+    assert exc.value.code == 2
+    assert fake.scaled == [] and fake.secret == {} and send.calls == []
+    assert not new.exists()
 
 
 def test_old_token_still_accepted_points_to_redeploy(files, capsys) -> None:

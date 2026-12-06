@@ -17,8 +17,10 @@ prints the plan. It does not import ``modal`` and makes no request.
 2. **rotate**: a new token from ``secrets.token_urlsafe(24)`` is written to
    ``--new-token-file`` (default ``~/.env.demo.new``; created exclusively, mode 0600, the
    run stops if it exists), then merged into the Modal secret ``second-look-demo``
-   (``Secret.update``, which keeps the secret's other keys and its ID). If the upload fails
-   the new file is deleted. The token is never printed, logged or put on a command line.
+   (``Secret.update``, which keeps the secret's other keys and its ID). If the update raises,
+   the outcome is unknown (the reply may be lost after Modal saved the token), so the new
+   file is kept and the run fails; ``--verify`` then shows which token is live. The token is
+   never printed, logged or put on a command line.
 3. **drain**: waits (``--wait`` seconds) until the backend has no running container, so
    none is left that started with the old secret.
 4. **tokens**: ``GET /api/v1/rooms`` (read-only) with the old token must give 401 and with
@@ -33,6 +35,9 @@ container, so step 5 asks Modal instead.
 after a redeploy: if the old token still works in step 4, redeploy ``infra/modal_app.py``
 (runbook P3) and run ``--verify`` again.
 
+``--wait`` must be zero or more, ``--interval`` and ``--timeout`` more than zero (all
+finite); bad values stop the run before anything changes.
+
 Exit code: 0 when every step passed, 1 otherwise (2 for bad arguments). Tests use fake Modal
 and HTTP adapters (``tests/test_post_demo.py``); never run ``--apply`` outside the
 post-demo step.
@@ -42,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import math
 import os
 import secrets
 import sys
@@ -200,12 +206,15 @@ class Runner:
         try:
             self.ops.update_secret(SECRET_NAME, SECRET_KEY, token)
         except Exception as exc:  # noqa: BLE001
-            new_file.unlink(missing_ok=True)
-            # Only the exception type: the message is never printed here.
+            # The update may have been saved before the error (a lost reply), so the candidate
+            # is kept: deleting it could leave a live token nobody holds. Only the exception
+            # type is printed, never its message.
             self.line(
                 False,
-                f"rotate: secret {SECRET_NAME} not updated ({type(exc).__name__}); "
-                f"{new_file} removed, the old token is still live",
+                f"rotate: secret {SECRET_NAME} update raised {type(exc).__name__}; outcome "
+                f"unknown. The candidate token is kept in {new_file}. Run --verify: if the new "
+                f"token gets 200 the rotation took; if the old one does, remove {new_file} "
+                "and rerun --apply",
             )
             return None
         self.line(True, f"rotate: {SECRET_KEY} in {SECRET_NAME} updated; new token in {new_file}")
@@ -315,6 +324,14 @@ def main(
     parser.add_argument("--interval", type=float, default=DEFAULT_INTERVAL_S)
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds per request")
     args = parser.parse_args(argv)
+    for name, value, minimum_ok in (
+        ("--wait", args.wait, args.wait >= 0),
+        ("--interval", args.interval, args.interval > 0),
+        ("--timeout", args.timeout, args.timeout > 0),
+    ):
+        if not (math.isfinite(value) and minimum_ok):
+            bound = "zero or more" if name == "--wait" else "more than zero"
+            parser.error(f"{name} must be a finite number, {bound} (got {value})")
     if (problem := smoke.validate_url(args.url)) is not None:
         parser.error(problem)
     if args.new_token_file.expanduser().resolve() == args.token_file.expanduser().resolve():
