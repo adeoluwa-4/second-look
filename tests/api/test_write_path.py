@@ -7,6 +7,7 @@ tests/db/test_write_path_live.py (``db`` marker).
 """
 
 import asyncio
+import base64
 import io
 import json
 import logging
@@ -323,6 +324,76 @@ def test_worker_failing_twice_is_failed_not_empty() -> None:
     statuses, writes, vision, _ = run_frames([RuntimeError("a"), RuntimeError("b")])
     assert statuses == ["failed"] and vision.calls == 2 and writes.sightings == {}
     assert next(iter(writes.errors.values())) == "RuntimeError"
+
+
+@pytest.mark.parametrize(
+    ("script", "outcome", "error_type", "calls"),
+    [
+        (["keys"], "completed", None, 1),
+        (
+            [RuntimeError("vision private text"), RuntimeError("vision private text")],
+            "failed",
+            "RuntimeError",
+            2,
+        ),
+        (["failed"], "failed", "VisionReportedFailure", 1),
+        (["keys"], "not_written", None, 1),
+        (["keys"], "cancelled", None, 0),
+    ],
+)
+def test_frame_log_is_structured_and_contains_no_media(
+    caplog, monkeypatch, script, outcome, error_type, calls
+):
+    vision = ScriptedVision(script)
+    scene = Scene()
+    rec = scene.frame(0)
+    frame = QueuedFrame(rec.frame_id, rec.session_id, rec.captured_at, True, "anchor", JPEG)
+
+    async def run():
+        handle = worker.make_handler(vision, scene.writes, lambda: 0)
+        if outcome == "not_written":
+            monkeypatch.setattr(scene.writes, "record_analysis", lambda *args: False)
+        if outcome != "cancelled":
+            assert await handle(frame) is (outcome == "completed")
+            return
+
+        entered = asyncio.Event()
+
+        async def pause_analysis(fn, *args):
+            if fn == vision.analyze_frame:
+                entered.set()
+                await asyncio.Future()
+            return fn(*args)
+
+        monkeypatch.setattr(worker, "run_in_threadpool", pause_analysis)
+        task = asyncio.create_task(handle(frame))
+        await asyncio.wait_for(entered.wait(), 2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+        asyncio.run(run())
+
+    assert vision.calls == calls
+    records = [record for record in caplog.records if record.getMessage() == "frame"]
+    assert len(records) == 1
+    rendered = JsonFormatter().format(records[0])
+    entry = json.loads(rendered)
+    assert entry["level"] == "INFO"
+    assert entry["frame_id"] == str(frame.frame_id)
+    assert entry["session_id"] == str(frame.session_id)
+    assert entry["stage"] == "analyze"
+    assert entry["outcome"] == outcome
+    assert isinstance(entry["duration_ms"], int) and entry["duration_ms"] >= 0
+    assert entry.get("error_type") == error_type
+    for private in (
+        "synthetic",
+        base64.b64encode(JPEG).decode(),
+        "vision private text",
+        "model error",
+    ):
+        assert private not in rendered
 
 
 def test_worker_does_not_retry_a_timeout() -> None:
