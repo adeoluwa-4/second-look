@@ -12,9 +12,10 @@ Rules (they match how the rows were counted by hand):
 - "In progress / review" counts IN_PROGRESS and IN_REVIEW. DEFERRED rows still count as tasks.
 - Text columns (Checkpoint, Next task) are never changed.
 
-``--write`` also resolves git conflict hunks that lie entirely inside the two progress tables:
-it keeps the first side of each hunk (the text columns) and recomputes the counts. In a
-``git merge`` that is your branch; in a rebase the sides swap, so check ``git diff`` after.
+``--write`` also resolves git conflict hunks that lie entirely inside the two progress tables
+when the two sides differ only in the numbers: it recomputes them. If the sides differ in a
+text column (Checkpoint, Next task) or a row is on one side only, it writes nothing, names
+each row with both texts, and exits 3: pick the right text by hand, then rerun ``--write``.
 A conflict anywhere else is left alone and the script exits 2.
 """
 
@@ -39,6 +40,16 @@ CONFLICT_START, CONFLICT_MID, CONFLICT_END = "<<<<<<<", "=======", ">>>>>>>"
 
 class TrackerError(Exception):
     """The tracker cannot be parsed or has conflicts outside the progress tables."""
+
+
+class TextConflict(TrackerError):
+    """Both sides of a progress-table conflict changed a text column (Checkpoint, Next task).
+
+    The script cannot know which text is right, so it changes nothing and exits 3."""
+
+
+# Text (not derived) columns per progress table: header -> {index: column name}.
+TEXT_COLUMNS = {MILESTONE_HEADER: {5: "Checkpoint"}, WORKSTREAM_HEADER: {3: "Next task"}}
 
 
 def _cells(line: str) -> list[str]:
@@ -89,8 +100,14 @@ def count_tasks(lines: list[str]) -> tuple[Counter, Counter]:
 
 
 def _resolve_progress_conflicts(lines: list[str]) -> list[str]:
-    """Keep the current side of conflict hunks that sit inside the progress tables."""
+    """Resolve conflict hunks that sit inside the progress tables.
+
+    When the two sides differ only in the numbers, keep the current side (the numbers are
+    recomputed next). When they differ in a text column, or a row is on one side only, raise
+    :class:`TextConflict` naming each row, rather than silently keeping one side's text.
+    """
     out: list[str] = []
+    differences: list[str] = []
     i = 0
     while i < len(lines):
         if not lines[i].startswith(CONFLICT_START):
@@ -109,9 +126,41 @@ def _resolve_progress_conflicts(lines: list[str]) -> list[str]:
         )
         if not in_tables:
             raise TrackerError(f"conflict outside the progress tables at line {i + 1}")
+        labels = (lines[i][len(CONFLICT_START) :].strip(), lines[end][len(CONFLICT_END) :].strip())
+        differences.extend(_text_differences(before, ours, theirs, labels))
         out.extend(ours)
         i = end + 1
+    if differences:
+        raise TextConflict(
+            "both sides changed text in the progress tables; nothing was written:\n"
+            + "\n".join(f"  - {d}" for d in differences)
+            + "\nIn each conflict hunk, edit the text cells to what they should be (the numbers"
+            " don't matter), keep one copy of each row, remove the markers, then rerun --write."
+        )
     return out
+
+
+def _text_differences(
+    header: str, ours: list[str], theirs: list[str], labels: tuple[str, str]
+) -> list[str]:
+    """Rows of one hunk whose text columns differ between the two sides, or that one side lacks.
+
+    ``labels`` are the names after the conflict markers (e.g. ``HEAD``, ``origin/main``)."""
+    columns = TEXT_COLUMNS[header]
+    first, second = (label or default for label, default in zip(labels, ("ours", "theirs")))
+    mine = {_cells(ln)[0]: _cells(ln) for ln in ours}
+    other = {_cells(ln)[0]: _cells(ln) for ln in theirs}
+    found = []
+    for row in list(mine) + [r for r in other if r not in mine]:
+        if row not in mine or row not in other:
+            found.append(f"row {row!r} is only on the {first if row in mine else second} side")
+            continue
+        for index, name in columns.items():
+            a = mine[row][index] if index < len(mine[row]) else ""
+            b = other[row][index] if index < len(other[row]) else ""
+            if a != b:
+                found.append(f"row {row!r}, {name}: {first} {a!r} / {second} {b!r}")
+    return found
 
 
 def _rewrite_table(lines: list[str], header: str, key_of, counts: Counter, cols) -> None:
@@ -168,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.check and CONFLICT_START in text:
             raise TrackerError("tracker has conflict markers; run --write or resolve them")
         new = recompute(text)
+    except TextConflict as exc:
+        print(f"tracker_counts: {exc}", file=sys.stderr)
+        return 3
     except TrackerError as exc:
         print(f"tracker_counts: {exc}", file=sys.stderr)
         return 2
