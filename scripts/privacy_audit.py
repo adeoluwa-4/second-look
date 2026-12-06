@@ -45,7 +45,8 @@ SERVER_DIRS = (
     "vision/secondlook_vision",
     "infra",
 )
-LOG_SCAN_DIRS = ("backend/secondlook_api",)
+# Check B scans every server package, not only the backend (Text and Vision log too).
+LOG_SCAN_DIRS = SERVER_DIRS
 LOGS_MODULE = "backend/secondlook_api/logs.py"
 
 # Column names that suggest a column holds media (or an encoding of it).
@@ -383,6 +384,22 @@ def allowed_log_fields(root: Path = ROOT) -> tuple[str, ...]:
     return ()
 
 
+def _local_entrypoint_lines(tree: ast.AST) -> set[int]:
+    """Lines inside a ``@app.local_entrypoint()`` function: that code runs on the
+    operator's machine (``modal run``), not on the server, so its print() is not a
+    server log. Its calls are still checked for bodies and bytes."""
+    lines: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for dec in node.decorator_list:
+            target = dec.func if isinstance(dec, ast.Call) else dec
+            name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")
+            if name == "local_entrypoint":
+                lines.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    return lines
+
+
 def audit_logs(root: Path = ROOT, dirs: Iterable[str] = LOG_SCAN_DIRS) -> list[Finding]:
     check = "B. Logs"
     found: list[Finding] = []
@@ -412,7 +429,9 @@ def audit_logs(root: Path = ROOT, dirs: Iterable[str] = LOG_SCAN_DIRS) -> list[F
     leaks, extras, prints, calls = [], [], [], 0
     for path in _python_files(root, dirs):
         rel = path.relative_to(root).as_posix()
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        local = _local_entrypoint_lines(tree)
+        for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             is_print = isinstance(node.func, ast.Name) and node.func.id == "print"
@@ -423,7 +442,7 @@ def audit_logs(root: Path = ROOT, dirs: Iterable[str] = LOG_SCAN_DIRS) -> list[F
             bad = _sensitive(n for v in values for n in _names_in(v))
             if bad:
                 leaks.append(f"{rel}:{node.lineno} ({', '.join(bad)})")
-            if is_print:
+            if is_print and node.lineno not in local:
                 prints.append(f"{rel}:{node.lineno}")
             for k in node.keywords:
                 if k.arg == "extra" and isinstance(k.value, ast.Dict):
@@ -731,8 +750,22 @@ def run_spool_tests(root: Path = ROOT) -> Finding:
         check=False,
     )
     last = (proc.stdout.strip().splitlines() or ["no output"])[-1]
-    status = "PASS" if proc.returncode == 0 else "WARN" if proc.returncode == 5 else "FAIL"
-    return Finding("C. Server disk", SPOOL_VERIFIED, status, last)
+    return Finding("C. Server disk", SPOOL_VERIFIED, spool_status(proc.returncode, last), last)
+
+
+def _count(summary: str, word: str) -> int:
+    match = re.search(rf"(\d+) {word}", summary)
+    return int(match.group(1)) if match else 0
+
+
+def spool_status(returncode: int, summary: str) -> str:
+    """PASS only when the no-spool tests actually ran and passed. A zero exit with
+    every test skipped (or some skipped) is not verification, so it is WARN."""
+    if returncode not in (0, 5):
+        return "FAIL"
+    if returncode == 0 and _count(summary, "passed") > 0 and _count(summary, "skipped") == 0:
+        return "PASS"
+    return "WARN"
 
 
 # ---------------------------------------------------------------------------- D. git

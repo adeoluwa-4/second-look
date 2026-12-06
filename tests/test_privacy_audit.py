@@ -223,6 +223,43 @@ def test_unlisted_extra_key_and_print_warn(tmp_path: Path) -> None:
     assert statuses(found, "print()") == ["WARN"]
 
 
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "text/secondlook_text/parse.py",
+        "vision/secondlook_vision/worker.py",
+        "infra/modal_app.py",
+        "shared/secondlook_shared/x.py",
+    ],
+)
+def test_text_vision_and_infra_logs_are_scanned(tmp_path: Path, rel: str) -> None:
+    """Ade's #118 review: check B covers every server package, not only the backend."""
+    write(tmp_path, pa.LOGS_MODULE, LOGS)
+    write(tmp_path, rel, "def f(log, question_body):\n    log.info('q %s', question_body)\n")
+    assert statuses(pa.audit_logs(tmp_path), "never receive") == ["FAIL"]
+
+
+def test_local_entrypoint_print_is_not_a_server_print(tmp_path: Path) -> None:
+    write(tmp_path, pa.LOGS_MODULE, LOGS)
+    write(
+        tmp_path,
+        "infra/smoke.py",
+        "@app.local_entrypoint()\ndef main():\n    print('result')\n",
+    )
+    assert statuses(pa.audit_logs(tmp_path), "print()") == ["PASS"]
+    write(
+        tmp_path,
+        "infra/smoke.py",
+        "@app.local_entrypoint()\ndef main(image_bytes):\n    print(image_bytes)\n",
+    )
+    assert statuses(pa.audit_logs(tmp_path), "never receive") == ["FAIL"]
+
+
+def test_repo_log_scan_covers_every_server_package() -> None:
+    assert set(pa.LOG_SCAN_DIRS) == set(pa.SERVER_DIRS)
+    assert {"text/secondlook_text", "vision/secondlook_vision", "infra"} <= set(pa.LOG_SCAN_DIRS)
+
+
 def test_media_field_in_the_allow_list_fails(tmp_path: Path) -> None:
     write(tmp_path, pa.LOGS_MODULE, 'ALLOWED_FIELDS = ("request_id", "body")\n')
     assert statuses(pa.audit_logs(tmp_path), "excludes") == ["FAIL"]
@@ -343,6 +380,32 @@ def test_guard_is_only_verified_by_running_the_no_spool_tests(capsys) -> None:
     pa.main([])
     out = capsys.readouterr().out
     assert f"| {pa.SPOOL_VERIFIED} | **WARN** | not run: pass --run-tests |" in out
+
+
+@pytest.mark.parametrize(
+    ("code", "summary", "status"),
+    [
+        (0, "3 passed, 1490 deselected in 2.01s", "PASS"),
+        (0, "1 skipped, 1490 deselected in 0.5s", "WARN"),  # Yosief's all-skipped probe
+        (0, "2 passed, 1 skipped, 1490 deselected in 1.0s", "WARN"),
+        (5, "1493 deselected in 0.4s", "WARN"),
+        (1, "1 failed, 2 passed in 1.0s", "FAIL"),
+    ],
+)
+def test_spool_verdict_needs_tests_that_ran_and_passed(code, summary, status) -> None:
+    assert pa.spool_status(code, summary) == status
+
+
+def test_all_skipped_no_spool_suite_is_not_verified(tmp_path: Path) -> None:
+    """Yosief's probe: a temporary suite whose only no-spool test is skipped."""
+    write(
+        tmp_path,
+        "tests/api/test_upload.py",
+        "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_no_spool():\n    pass\n",
+    )
+    finding = pa.run_spool_tests(tmp_path)
+    assert finding.status == "WARN", finding.detail
+    assert "1 skipped" in finding.detail
 
 
 # ---------------------------------------------------------------- D. git
