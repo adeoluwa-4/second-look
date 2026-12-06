@@ -451,3 +451,51 @@ def test_database_without_url_or_unreachable_is_storage_unavailable(
 
 def test_compose_fallback_sentence_matches_spec() -> None:
     assert providers.NO_MORE_MATCHES_FALLBACK == "I don't have another match."
+
+
+# ---------------------------------------------------------------- seeded demo rows (#85)
+
+
+def _seed_candidates() -> list[Candidate]:
+    import importlib
+    import sys
+    from pathlib import Path
+
+    scripts = str(Path(__file__).resolve().parents[2] / "scripts")
+    sys.path.insert(0, scripts)  # seed.py imports its sibling db_migrate
+    try:
+        seed = importlib.import_module("seed")
+    finally:
+        sys.path.remove(scripts)
+    plan = seed.build_plan(NOW)
+    rooms = {r.room_id: r.name for r in plan.rooms}
+    return [
+        Candidate(
+            SightingView(
+                sighting_id=s.sighting_id,
+                item=s.item,
+                detail=s.detail,
+                room_name=rooms.get(s.room_id),
+                room_tentative=s.room_tentative,
+                location=s.location,
+                first_seen_at=s.first_seen_at,
+                seen_at=s.last_seen_at,
+            ),
+            s.attributes,
+        )
+        for s in plan.sightings
+    ]
+
+
+def test_seeded_look_alike_remotes_three_rejections() -> None:
+    """#50 acceptance on the seed rows: remote, the other remote, no further match."""
+    h = Harness()
+    h.search = MemorySearchStore(_seed_candidates())
+    h.app.state.query_stores = lambda: contextlib.nullcontext((h.search, h.conversations))
+    first = h.ask("Where's the remote?")
+    second = h.ask("Those aren't mine")
+    third = h.ask("Those aren't mine")
+    assert "remote" in first["answer"] and "couch" in first["answer"]
+    assert "silver remote" in second["answer"] and "TV stand" in second["answer"]
+    assert first["sources"][0]["id"] != second["sources"][0]["id"]
+    assert (third["outcome"], third["answer"]) == ("no_match", "I don't have another match.")
