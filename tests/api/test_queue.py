@@ -4,10 +4,12 @@ MASTER_SPEC §5.3 B, §5.5, §6.3, FR-5, O5/O6. Pure logic with a fake clock: no
 """
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from secondlook_api.logs import JsonFormatter
 from secondlook_api.queue import (
     FrameQueue,
     QueuedFrame,
@@ -418,7 +420,7 @@ def test_dispatcher_runs_frames_under_cap_and_reports_expiry() -> None:
     asyncio.run(scenario())
 
 
-def test_dispatcher_marks_worker_exception_failed_and_keeps_going() -> None:
+def test_dispatcher_marks_worker_exception_failed_and_keeps_going(caplog) -> None:
     async def scenario() -> None:
         clock = Clock(0.0)
         q = make_queue(clock, cap_per_min=60, max_depth=10)
@@ -446,7 +448,14 @@ def test_dispatcher_marks_worker_exception_failed_and_keeps_going() -> None:
         assert q.status().latest_completed_captured_at == b.captured_at
         assert q.status().running == 0
 
-    asyncio.run(scenario())
+    with caplog.at_level("WARNING", logger="secondlook_api"):
+        asyncio.run(scenario())
+    (warning,) = [r for r in caplog.records if r.getMessage() == "frame failed in worker"]
+    logged = json.loads(JsonFormatter().format(warning))
+    assert logged["logger"] == "secondlook_api.queue"
+    assert logged["session_id"] == str(SESSION)
+    assert logged["error_type"] == "RuntimeError"
+    assert UUID(logged["frame_id"])
 
 
 def test_dispatcher_times_out_a_worker_that_never_returns() -> None:
@@ -596,6 +605,13 @@ def test_on_expired_errors_are_logged_and_the_rest_still_released(
         await run_dispatcher(q, handle, on_expired=on_expired, sleep=fake_sleep, stop=stop)
         assert all(f.image is None for f in fs)
 
-    with caplog.at_level("WARNING", logger="secondlook.queue"):
+    with caplog.at_level("WARNING", logger="secondlook_api"):
         asyncio.run(scenario())
-    assert [r.getMessage() for r in caplog.records].count("could not record expired frame") == 2
+    warnings = [r for r in caplog.records if r.getMessage() == "could not record expired frame"]
+    assert len(warnings) == 2
+    for warning in warnings:
+        logged = json.loads(JsonFormatter().format(warning))
+        assert logged["logger"] == "secondlook_api.queue"
+        assert logged["session_id"] == str(SESSION)
+        assert logged["error_type"] == "RuntimeError"
+        assert UUID(logged["frame_id"])
