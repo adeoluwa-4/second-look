@@ -19,7 +19,7 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 9 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 5 | 7 | 0 | — |
+| M2 Independent development | 20 | 5 | 8 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -124,7 +124,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-INT-03 | Bounded queue, token-bucket cap, expiry, drop policy, `/vision/status` | INT | P0 | M2-INT-02 | COMPLETED | Unit tests: cap respected; redundant views dropped first; status counts correct | backend/secondlook_api/queue.py | #78 | Issue #65. Branch integration/queue, stacked on #76. In-flight cap 2 and worker deadline 60 s (Ade, #65). Drop policy per O5/O6: depth 10, expiry 90 s, drop_oldest are provisional Settings until #60 |
 | M2-INT-04 | Write path: validate, one transaction per frame, strict merge, monotonic time, retention | INT | P0 | M2-INT-03, M1-INT-03 | NOT_STARTED | MASTER_SPEC §12.2 cases 2–5 and 9 pass with mock vision | backend/.../store/ | | |
 | M2-INT-05 | Search + active search + continuation | INT | P0 | M1-INT-03 | IN_REVIEW | Ordered, frozen list; skips identical spoken answers; exhaustion; no active search → clarify | backend/secondlook_api/store/search.py | #82 | Issue #67. Branch integration/search (base main since #77 merged). Search transitions lock the conversation row (Ade, #67); live race test passed on a throwaway Postgres (Ade, #82); CI db run is #98. Match singular and plural item forms (MASTER_SPEC §13.1, #39) |
-| M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | NOT_STARTED | Typed and audio paths return identical `answer`; each outcome tested | backend/.../routes/assistant.py | | |
+| M2-INT-06 | `/assistant/query` orchestration (text and audio), outcomes, `still_processing` | INT | P0 | M2-INT-05 | IN_REVIEW | Typed and audio paths return identical `answer`; each outcome tested | backend/secondlook_api/assistant.py | #95 | Issue #50. Branch integration/assistant-query, stacked on #82 (search); typed path only (server audio deferred, ADR-0004) |
 | M2-INT-07 | App: room setup screens, capture session, 1 fps upload, cache cleanup rules | INT | P0 | M1-INT-05 | IN_REVIEW | Cache deleted after 202/4xx/final retry and on restart; session start/stop works | app/src/screens/Setup*, Capture*, app/src/camera/ | #72 | Issue #68. Branch integration/app-capture; fake API client; phone check pending |
 | M2-INT-08 | Seed and reset scripts | INT | P1 | M1-INT-03 | IN_REVIEW | Seed creates demo rooms and sightings; reset clears session data | scripts/seed.py, scripts/reset.py | #85 | Issue #69. Branch integration/seed. `public` seeded on the Supabase project |
 
