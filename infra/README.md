@@ -27,3 +27,27 @@ Deploy from the repo root (on Windows set `PYTHONUTF8=1` first):
 python -m modal deploy infra/modal_app.py
 curl https://<workspace>--second-look-api.modal.run/api/v1/health
 ```
+
+## Text parser worker
+
+`infra/modal_text.py` defines `second-look-text.TextWorker.complete_json`. It loads the
+existing pinned Qwen3-VL-4B weights from `secondlook-models` and produces text-only guided
+JSON. The backend applies the existing parser validation, copy checks and rules fallback.
+The deterministic answer composer stays on backend CPU.
+
+After review and hosting approval, Integration can deploy from the repo root with
+`python -m modal deploy infra/modal_text.py`, then redeploy `infra/modal_app.py` with the
+provider change. Missing deployment, worker errors, invalid output and the configured
+`PARSER_TIMEOUT_S` deadline all preserve the rules-parser path. Calls that fail or exceed
+their deadline are cancelled. A late submission is cancelled when its handle arrives.
+
+The Text worker scales to zero and has at most one L4 container. Cold starts exceed the
+normal three-second parser budget. Warm it before testing the LLM path, and include it
+in the reviewed warm-container configuration for the demo. A separate Text container can
+consume another L4 alongside Vision, so Integration must check the hosting budget first.
+No additional database credential is supplied to Text.
+
+Local fake-worker tests cover provider output validation, cancellation and fallback.
+Actual pinned-model schema decoding, hosted cancellation and warm/cold latency remain
+pending a separately authorized GPU run. Verify `parser="llm"` in a direct parser check,
+since a successful answer through fallback alone does not demonstrate LLM parsing.
