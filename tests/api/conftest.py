@@ -14,6 +14,11 @@ SETTINGS_ENV = (
     "HOUSEHOLD_TZ",
     "DEMO_TOKEN",
     "VISION_MODEL",
+    "QUEUE_MAX_DEPTH",
+    "QUEUE_EXPIRY_S",
+    "QUEUE_FULL_POLICY",
+    "QUEUE_MAX_IN_FLIGHT",
+    "WORKER_TIMEOUT_S",
 )
 
 # Fake values only; never a real URL or key.

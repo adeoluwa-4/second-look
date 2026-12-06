@@ -73,7 +73,7 @@ def compose_answer(
 ) -> str:
     """One sentence for the phone to show and speak unchanged (FR-11, §11).
 
-    ``item`` (keyword only, not yet in §7.4) names the item for ``no_match`` and the
+    ``item`` (keyword only, §7.4) names the item for ``no_match`` and the
     suggested item for ``needs_clarification``; without it the sentence stays generic.
     """
     suffix = f" {STILL_PROCESSING}" if still_processing else ""
