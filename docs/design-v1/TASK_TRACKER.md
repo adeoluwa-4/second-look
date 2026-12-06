@@ -6,7 +6,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (Modal retention wording, #42)
+Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 
 ---
 
@@ -16,8 +16,8 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 | Milestone | Tasks | Completed | In progress / review | Blocked | Checkpoint |
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
-| M1 Shared foundations | 11 | 9 | 2 | 0 | C2 not reached |
-| M2 Independent development | 20 | 4 | 6 | 0 | — |
+| M1 Shared foundations | 11 | 10 | 1 | 0 | C2 not reached (Text sign-off pending) |
+| M2 Independent development | 20 | 4 | 7 | 0 | — |
 | M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -27,14 +27,14 @@ Last updated: 2026-12-06 (Modal retention wording, #42)
 |---|---|---|---|
 | Vision | 11 | 3 | M2-VIS-01 screening in review (#73); then M2-VIS-02 room matcher and M2-VIS-04 Modal vision worker |
 | Text | 11 | 7 | M2-TXT-05 Ask screen (#62); then M4-TXT-01 keyboard-flow test on the demo phone |
-| Integration | 30 | 12 | M2-INT-02 frame intake (#79), M2-INT-05 search (#82), M2-INT-08 seed (#85) in review; then M2-INT-06 query orchestration (#50) |
-| Shared (ALL) | 8 | 2 | C2 sign-off on the contract suite (M1-INT-06, #74) |
+| Integration | 30 | 13 | M2-INT-02 frame intake (#79), M2-INT-05 search (#82), M2-INT-08 seed (#85) in review; then M2-INT-06 query orchestration (#50) |
+| Shared (ALL) | 8 | 2 | C2 Text sign-off from Ade (#36); Vision and Integration signed off |
 
 ### Checkpoint approvals
 | Checkpoint | Vision | Text | Integration | Date |
 |---|---|---|---|---|
 | C1 contracts v0.1 + architecture | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-05 (PR #6) |
-| C2 contracts v1.0 frozen | ☐ Ali | ☐ Ade | ☐ Chipo | (tick when the contract suite, M1-INT-06, is merged and green) |
+| C2 contracts v1.0 frozen | ☑ Ali | ☐ Ade | ☑ Chipo | 2026-12-06 (PR #74, merged aa9cf25); Text sign-off pending on #36 |
 | C3 typed recall E2E | — | ☐ | ☐ | |
 | C4 live walkthrough E2E | ☐ | ☐ | ☐ | |
 | C5 release baseline | ☐ | ☐ | ☐ | |
@@ -88,7 +88,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | IN_REVIEW | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33 |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | #70 | Issue #34. O4 closed at C1 |
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | #35 | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for. Branch text/fixtures: 33 questions (37 with text/rules-compose), 6 clarification sequences, 24 answer cases (29 with text/rules-compose); depends on #41 |
-| M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | IN_REVIEW | CI fails on any contract drift; O4 decided | tests/contracts/ | #74 | Checkpoint C2. Issue #36. Branch integration/contract-suite; OpenAPI snapshot runs against the backend from #76 |
+| M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | COMPLETED | CI fails on any contract drift; O4 decided | tests/contracts/ | #74 | Checkpoint C2. Issue #36. Merged aa9cf25, CI green; 496 contract tests pass. Vision and Integration signed off C2 on #36 |
 | M1-INT-07 | GPU runtime re-pin on Modal: vLLM ≥ 0.11 + Qwen3-VL-4B + DINOv2 + parser LLM | INT | P0 | — | COMPLETED | Image builds; each model loads; report: versions, GPU memory, load times, warm latencies | infra/images.py, infra/gpu_smoke.py | #44 | Issue #37. vLLM 0.19.1, torch 2.10.0+cu128, transformers 4.57.6. L4: Qwen3-VL-4B engine load 50-54 s, 15.4 GiB used at 0.70 util (weights 8.68 GiB), warm vision JSON 3.4 s (88 tok), warm parser-style call 0.73 s (reduced schema, a floor: real parser re-measured in M2-TXT-02); cold start 90-100 s, so the demo keeps one warm container (M5-INT-02); DINOv2 load 0.6 s, 0.4 GiB, warm embed 16 ms (1 img) / 75 ms (8) |
 | M1-INT-08 | Spending limits and hosting permission | INT | P0 | — | COMPLETED | Limits set and notification on; credits recorded; Modal terms checked | — | #43 | Issue #38. Usage limit $35, spend limit $5, $29 credit left (2026-12-05) |
 | M1-INT-09 | Correct the "images never stored" wording for Modal's 7-day input retention; close O7 and B4 | INT | P1 | M1-INT-08 | COMPLETED | No design-v1 doc claims zero retention on Modal's side | docs/design-v1/ | #43 | Issue #42. Branch integration/retention-wording |
