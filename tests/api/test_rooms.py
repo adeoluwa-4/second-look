@@ -1,0 +1,182 @@
+"""Rooms and reference photos (M2-INT-01, MASTER_SPEC §7.2 routes 2-7). Mocks only."""
+
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from secondlook_api.app import API_PREFIX, create_app
+from secondlook_api.routes.rooms import MAX_REFERENCE_BATCH, MAX_REFERENCE_BYTES
+from secondlook_shared.config import load_settings
+from secondlook_shared.contracts import Room
+
+TOKEN = "fake-demo-token-for-tests"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+JPEG = b"\xff\xd8\xff\xe0" + b"synthetic-reference" * 10
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(create_app(load_settings(demo_token=TOKEN)), raise_server_exceptions=False)
+
+
+def url(path: str) -> str:
+    return API_PREFIX + path
+
+
+def create(client: TestClient, name: str = "Kitchen") -> dict:
+    r = client.post(url("/rooms"), json={"name": name}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def photos(n: int, data: bytes = JPEG) -> list[tuple[str, tuple[str, bytes, str]]]:
+    return [("images", (f"ref-{i}.jpg", data + bytes([i]), "image/jpeg")) for i in range(n)]
+
+
+def code(r) -> str:
+    return r.json()["error"]["code"]
+
+
+def test_create_list_rename_keeps_id(client: TestClient) -> None:
+    kitchen = create(client, "  Kitchen ")
+    Room.model_validate(kitchen)
+    assert kitchen["name"] == "Kitchen" and kitchen["reference_count"] == 0
+    create(client, "Living room")
+    listed = client.get(url("/rooms"), headers=AUTH).json()
+    assert [r["name"] for r in listed] == ["Kitchen", "Living room"]
+
+    r = client.patch(
+        url(f"/rooms/{kitchen['room_id']}"), json={"name": "Big kitchen"}, headers=AUTH
+    )
+    assert r.status_code == 200
+    assert r.json()["room_id"] == kitchen["room_id"] and r.json()["name"] == "Big kitchen"
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 61])
+def test_bad_names_are_400(client: TestClient, name: str) -> None:
+    r = client.post(url("/rooms"), json={"name": name}, headers=AUTH)
+    assert r.status_code == 400 and code(r) == "INVALID_INPUT"
+
+
+def test_unknown_fields_rejected(client: TestClient) -> None:
+    r = client.post(url("/rooms"), json={"name": "Kitchen", "floor": 2}, headers=AUTH)
+    assert r.status_code == 400
+
+
+def test_delete_is_204_and_nulls_sightings_room(client: TestClient) -> None:
+    kitchen, hall = create(client), create(client, "Hall")
+    store = client.app.state.room_store
+
+    s1, s2 = uuid4(), uuid4()
+    store.sighting_rooms.update({s1: UUID(kitchen["room_id"]), s2: UUID(hall["room_id"])})
+    r = client.delete(url(f"/rooms/{kitchen['room_id']}"), headers=AUTH)
+    assert r.status_code == 204 and r.content == b""
+    assert store.sighting_rooms == {s1: None, s2: UUID(hall["room_id"])}
+    assert [x["name"] for x in client.get(url("/rooms"), headers=AUTH).json()] == ["Hall"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "kwargs"),
+    [
+        ("patch", "/rooms/{id}", {"json": {"name": "x"}}),
+        ("delete", "/rooms/{id}", {}),
+        ("post", "/rooms/{id}/reference-frames", {"files": photos(1)}),
+        ("delete", "/rooms/{id}/reference-frames", {}),
+    ],
+)
+def test_unknown_room_is_404(client: TestClient, method: str, path: str, kwargs: dict) -> None:
+    r = getattr(client, method)(url(path.format(id=uuid4())), headers=AUTH, **kwargs)
+    assert r.status_code == 404 and code(r) == "NOT_FOUND"
+
+
+def test_routes_need_the_token(client: TestClient) -> None:
+    assert client.get(url("/rooms")).status_code == 401
+    assert client.post(url("/rooms"), json={"name": "x"}).status_code == 401
+
+
+def test_reference_upload_embeds_counts_and_bumps_version(client: TestClient) -> None:
+    room = create(client)
+    rid = room["room_id"]
+    r = client.post(url(f"/rooms/{rid}/reference-frames"), files=photos(8), headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"room_id": rid, "added": 8, "reference_count": 8, "refs_version": 1}
+
+    r = client.post(url(f"/rooms/{rid}/reference-frames"), files=photos(2), headers=AUTH)
+    assert r.json()["reference_count"] == 10 and r.json()["refs_version"] == 2
+    vectors = client.app.state.room_store.get_room(UUID(rid)).references
+    assert len(vectors) == 10 and all(len(v) == 384 for v in vectors)
+    listed = client.get(url("/rooms"), headers=AUTH).json()
+    assert listed[0]["reference_count"] == 10
+
+    r = client.delete(url(f"/rooms/{rid}/reference-frames"), headers=AUTH)
+    assert r.json() == {"room_id": rid, "reference_count": 0, "refs_version": 3}
+
+
+def test_deleting_a_room_with_references_bumps_version(client: TestClient) -> None:
+    a = create(client)
+    client.post(url(f"/rooms/{a['room_id']}/reference-frames"), files=photos(1), headers=AUTH)
+    store = client.app.state.room_store
+    before = store.refs_version
+    client.delete(url(f"/rooms/{a['room_id']}"), headers=AUTH)
+    assert store.refs_version == before + 1
+
+
+def test_batch_limits(client: TestClient) -> None:
+    rid = create(client)["room_id"]
+    too_many = client.post(
+        url(f"/rooms/{rid}/reference-frames"), files=photos(MAX_REFERENCE_BATCH + 1), headers=AUTH
+    )
+    assert too_many.status_code == 400 and code(too_many) == "INVALID_INPUT"
+    ok = client.post(
+        url(f"/rooms/{rid}/reference-frames"), files=photos(MAX_REFERENCE_BATCH), headers=AUTH
+    )
+    assert ok.status_code == 200
+    none = client.post(url(f"/rooms/{rid}/reference-frames"), headers=AUTH)
+    assert none.status_code == 400
+
+
+def test_bad_photo_rejects_whole_batch(client: TestClient) -> None:
+    rid = create(client)["room_id"]
+    bad = photos(2) + [("images", ("x.png", b"\x89PNG\r\n\x1a\n", "image/jpeg"))]
+    r = client.post(url(f"/rooms/{rid}/reference-frames"), files=bad, headers=AUTH)
+    assert r.status_code == 415 and code(r) == "INVALID_MEDIA"
+    big = [("images", ("big.jpg", JPEG[:4] + b"x" * MAX_REFERENCE_BYTES, "image/jpeg"))]
+    r = client.post(url(f"/rooms/{rid}/reference-frames"), files=big, headers=AUTH)
+    assert r.status_code == 413
+    assert client.get(url("/rooms"), headers=AUTH).json()[0]["reference_count"] == 0
+    assert client.app.state.room_store.refs_version == 0
+
+
+def test_embed_failure_is_503_and_stores_nothing(client: TestClient) -> None:
+    rid = create(client)["room_id"]
+
+    class Broken:
+        def embed_images(self, images):
+            raise RuntimeError("worker down")
+
+    client.app.state.vision = Broken()
+    r = client.post(url(f"/rooms/{rid}/reference-frames"), files=photos(3), headers=AUTH)
+    assert r.status_code == 503 and code(r) == "MODEL_UNAVAILABLE"
+    assert client.app.state.room_store.refs_version == 0
+
+
+def test_wrong_vector_shape_is_503(client: TestClient) -> None:
+    rid = create(client)["room_id"]
+
+    class Short:
+        def embed_images(self, images):
+            return [[0.0] * 10 for _ in images]
+
+    client.app.state.vision = Short()
+    r = client.post(url(f"/rooms/{rid}/reference-frames"), files=photos(1), headers=AUTH)
+    assert r.status_code == 503
+
+
+def test_vision_mock_maps_fixture_rooms_onto_real_rooms(client: TestClient) -> None:
+    from datetime import UTC, datetime
+
+    kitchen = UUID(create(client)["room_id"])
+    out = client.app.state.vision.analyze_frame(
+        b"mock:multiple_items", uuid4(), uuid4(), datetime.now(UTC), 1
+    )
+    assert out.sightings and all(s.room_id == kitchen for s in out.sightings)
