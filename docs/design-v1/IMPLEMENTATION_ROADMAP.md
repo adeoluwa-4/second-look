@@ -81,10 +81,10 @@ The long pole is the GPU runtime (vLLM ≥ 0.11 with Qwen3-VL); it starts in M1 
 |---|---|
 | **Objective** | Each workstream builds its real functionality against frozen contracts and mocks |
 | **Features — Vision** | Screening and anchor scheduling; DINOv2 room embedding and matching; Qwen3-VL description with guided JSON and normalization; Modal vision worker; proof test; parameter decisions |
-| **Features — Text** | Rules parser with aliases; LLM parser with copy-check and fallback; answer composer; Whisper worker; app voice adapter, Ask screen, TTS; dev build on demo phone |
+| **Features — Text** | Rules parser with aliases; LLM parser with copy-check and fallback; answer composer; Ask screen with keyboard dictation and typing, TTS (Expo Go) |
 | **Features — Integration** | Rooms and reference routes; sessions and frame intake; queue, cap and status; write path with merge rule; search and continuation; `/assistant/query` orchestration; app setup and capture screens with cache cleanup; seed/reset scripts |
 | **Prerequisites** | C2 (C1 suffices for pure-logic tasks) |
-| **Dependencies** | Vision worker (M2-VIS-04) and Whisper worker (M2-TXT-04) need the runtime image (M1-INT-07). LLM parser (M2-TXT-02) needs the parser model decision (O3) or runs against a stand-in model. |
+| **Dependencies** | Vision worker (M2-VIS-04) needs the runtime image (M1-INT-07). LLM parser (M2-TXT-02) needs the parser model decision (O3) or runs against a stand-in model. |
 | **Deliverables** | `vision/`, `text/`, `backend/` modules with tests; Modal workers deployable; app screens |
 | **Acceptance criteria** | Each module's unit tests pass; each workstream's outputs pass contract tests; backend integration tests pass with mock providers; app runs the full mock flow in Expo Go |
 | **Testing** | Unit (all); contract (all); API integration with mocks (Integration); worker smoke tests on Modal (Vision, Text) |
@@ -97,7 +97,7 @@ The long pole is the GPU runtime (vLLM ≥ 0.11 with Qwen3-VL); it starts in M1 
 | Item | Detail |
 |---|---|
 | **Objective** | Replace mocks with real components and prove the complete data flow |
-| **Features** | Typed recall E2E with real Text (C3); real vision worker behind `/vision/frames`; live room walkthrough; real Whisper path; live walkthrough E2E (C4); error-path tests; privacy verification |
+| **Features** | Typed recall E2E with real Text (C3); real vision worker behind `/vision/frames`; live room walkthrough; live walkthrough E2E (C4); error-path tests; privacy verification |
 | **Workstreams** | Integration leads; Vision and Text pair on their swaps |
 | **Prerequisites** | M2 P0 complete; runtime image working; spend limit verified |
 | **Dependencies** | C3 before live vision swap; C4 before M4 experiments |
@@ -116,7 +116,7 @@ The long pole is the GPU runtime (vLLM ≥ 0.11 with Qwen3-VL); it starts in M1 
 | **Prerequisites** | C4 |
 | **Dependencies** | O6 decided before the cap test; demo phone confirmed (O9) before the voice test |
 | **Deliverables** | Experiment results recorded in tracker notes and, where a decision changes architecture, an ADR |
-| **Acceptance criteria** | Operating cap chosen by the agreed rule; native speech go/no-go recorded; warm answer ≤ 2 s under vision load or a container split adopted; no open P0 defects |
+| **Acceptance criteria** | Operating cap chosen by the agreed rule; keyboard-dictation phone test recorded; warm answer ≤ 2 s under vision load or a container split adopted; no open P0 defects |
 | **Testing** | Repeated runs with recorded metrics; regression suite after each fix |
 | **Definition of Done** | All decisions recorded; M4 P0 tasks COMPLETED; tracker reflects any scope deferrals |
 
