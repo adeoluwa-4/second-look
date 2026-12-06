@@ -55,6 +55,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Expo dependency versions
+        run: npx expo install --check
+
       - name: Typecheck
         run: npx tsc --noEmit && npx tsc --noEmit -p tsconfig.test.json
 

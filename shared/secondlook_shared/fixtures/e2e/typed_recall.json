@@ -1,0 +1,228 @@
+{
+  "description": "M3-ALL-01 (C3) typed recall script. Each conversation runs in its own conversation_id against the seed data of scripts/seed.py (M2-INT-08, MASTER_SPEC §13.1). 'sighting' is the seed key of the expected source (scripts/seed.py DEMO); 'golden' names the case in fixtures/text/answers.json whose wording the answer follows; '{when}' is the composer's household-local time phrase ('at 3:10 PM', 'yesterday at 8:45 PM'). Run in-process by tests/e2e/test_typed_recall.py and against a deployed stack by scripts/smoke_deployed.py --script.",
+  "conversations": [
+    {
+      "id": "keys",
+      "covers": "§12.1 headline question; detail starting with 'with'",
+      "steps": [
+        {
+          "say": "Where are my keys?",
+          "outcome": "answered",
+          "sighting": "keys",
+          "has_more_matches": false,
+          "golden": "with-detail",
+          "answer": "I last saw the keys with a silver ring on the counter by the fridge in the Kitchen {when}."
+        }
+      ]
+    },
+    {
+      "id": "remote-reject-twice",
+      "covers": "§7.7 look-alike remotes: newest first, 'Those aren't mine' gives the next distinct match, then exhausted",
+      "steps": [
+        {
+          "say": "Where is the remote?",
+          "outcome": "answered",
+          "sighting": "remote-black",
+          "has_more_matches": true,
+          "golden": "detail-contains-with",
+          "answer": "I last saw the remote, black with red power button, on the couch in the Living room {when}."
+        },
+        {
+          "say": "Those aren't mine",
+          "outcome": "answered",
+          "sighting": "remote-silver",
+          "has_more_matches": false,
+          "golden": "one-word-detail",
+          "answer": "I last saw the silver remote on the TV stand in the Living room {when}."
+        },
+        {
+          "say": "Those aren't mine",
+          "outcome": "no_match",
+          "has_more_matches": false,
+          "golden": "compose.NO_MORE_MATCHES",
+          "answer": "I don't have another match."
+        }
+      ]
+    },
+    {
+      "id": "glasses-attribute-then-reject",
+      "covers": "§7.7 attribute match ranks the older red glasses first; rejection then offers the tentative-room pair",
+      "steps": [
+        {
+          "say": "Where are my red glasses?",
+          "outcome": "answered",
+          "sighting": "glasses-red",
+          "has_more_matches": true,
+          "golden": "with-detail",
+          "answer": "I last saw the glasses with red frames on the side table in the Living room {when}."
+        },
+        {
+          "say": "That's not it",
+          "outcome": "answered",
+          "sighting": "glasses-black",
+          "has_more_matches": false,
+          "golden": "tentative-room-with-detail",
+          "answer": "I last saw the glasses with black frames next to the lamp, probably in the Bedroom, {when}."
+        }
+      ]
+    },
+    {
+      "id": "glasses-most-recent",
+      "covers": "§7.7 no attribute: most recent sighting first; tentative room wording",
+      "steps": [
+        {
+          "say": "Where are my glasses?",
+          "outcome": "answered",
+          "sighting": "glasses-black",
+          "has_more_matches": true,
+          "golden": "tentative-room-with-detail",
+          "answer": "I last saw the glasses with black frames next to the lamp, probably in the Bedroom, {when}."
+        }
+      ]
+    },
+    {
+      "id": "wallet",
+      "covers": "two-word detail before the item",
+      "steps": [
+        {
+          "say": "Where is my wallet?",
+          "outcome": "answered",
+          "sighting": "wallet",
+          "has_more_matches": false,
+          "golden": "full",
+          "answer": "I last saw the brown leather wallet on the nightstand in the Bedroom {when}."
+        }
+      ]
+    },
+    {
+      "id": "phone-no-room",
+      "covers": "no detail and no room: both left out with their connecting words",
+      "steps": [
+        {
+          "say": "Where's my phone?",
+          "outcome": "answered",
+          "sighting": "phone",
+          "has_more_matches": false,
+          "golden": "no-detail-no-room",
+          "answer": "I last saw the phone on the hallway shelf by the door {when}."
+        }
+      ]
+    },
+    {
+      "id": "singular-asks-plural",
+      "covers": "§13.1 singular and plural forms: 'key' finds the keys",
+      "steps": [
+        {
+          "say": "Where's the key?",
+          "outcome": "answered",
+          "sighting": "keys",
+          "has_more_matches": false,
+          "golden": "with-detail",
+          "answer": "I last saw the keys with a silver ring on the counter by the fridge in the Kitchen {when}."
+        }
+      ]
+    },
+    {
+      "id": "unknown-item",
+      "covers": "an item never seen: no_match naming it",
+      "steps": [
+        {
+          "say": "Where is my umbrella?",
+          "outcome": "no_match",
+          "has_more_matches": false,
+          "golden": "no-match",
+          "answer": "I haven't seen the umbrella yet."
+        }
+      ]
+    },
+    {
+      "id": "clarify-yes",
+      "covers": "§7.7 described item: suggestion, then 'yes' searches it",
+      "steps": [
+        {
+          "say": "Where did I put the thing I drink coffee from?",
+          "outcome": "needs_clarification",
+          "has_more_matches": false,
+          "golden": "clarify-suggestion",
+          "answer": "Do you mean the mug?"
+        },
+        {
+          "say": "Yes",
+          "outcome": "answered",
+          "sighting": "mug",
+          "has_more_matches": false,
+          "golden": "one-word-detail",
+          "answer": "I last saw the blue mug in the sink in the Kitchen {when}."
+        }
+      ]
+    },
+    {
+      "id": "clarify-no",
+      "covers": "§7.7 'no' to a suggestion never searches it: ask which item",
+      "steps": [
+        {
+          "say": "Where did I put the thing I drink coffee from?",
+          "outcome": "needs_clarification",
+          "has_more_matches": false,
+          "golden": "clarify-suggestion",
+          "answer": "Do you mean the mug?"
+        },
+        {
+          "say": "No",
+          "outcome": "needs_clarification",
+          "has_more_matches": false,
+          "golden": "clarify-which",
+          "answer": "Which item are you looking for?"
+        }
+      ]
+    },
+    {
+      "id": "named-item-beats-no",
+      "covers": "§7.7 / #50: 'No, the keys' searches the keys",
+      "steps": [
+        {
+          "say": "Where is my wallet?",
+          "outcome": "answered",
+          "sighting": "wallet",
+          "has_more_matches": false,
+          "golden": "full",
+          "answer": "I last saw the brown leather wallet on the nightstand in the Bedroom {when}."
+        },
+        {
+          "say": "No, the keys",
+          "outcome": "answered",
+          "sighting": "keys",
+          "has_more_matches": false,
+          "golden": "with-detail",
+          "answer": "I last saw the keys with a silver ring on the counter by the fridge in the Kitchen {when}."
+        }
+      ]
+    },
+    {
+      "id": "reject-without-search",
+      "covers": "§7.7 'Those aren't mine' with no active search: ask which item",
+      "steps": [
+        {
+          "say": "Those aren't mine",
+          "outcome": "needs_clarification",
+          "has_more_matches": false,
+          "golden": "clarify-which",
+          "answer": "Which item are you looking for?"
+        }
+      ]
+    },
+    {
+      "id": "identify-person",
+      "covers": "§11 unsupported request",
+      "steps": [
+        {
+          "say": "Who is this?",
+          "outcome": "unsupported",
+          "has_more_matches": false,
+          "golden": "unsupported",
+          "answer": "Sorry, I can't recognize people yet."
+        }
+      ]
+    }
+  ]
+}
