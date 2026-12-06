@@ -19,6 +19,73 @@
         "title": "Body_add_reference_frames_api_v1_rooms__room_id__reference_frames_post",
         "type": "object"
       },
+      "Body_upload_frame_api_v1_vision_frames_post": {
+        "properties": {
+          "captured_at": {
+            "title": "Captured At",
+            "type": "string"
+          },
+          "frame_id": {
+            "title": "Frame Id",
+            "type": "string"
+          },
+          "image": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "Image",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "frame_id",
+          "captured_at",
+          "image"
+        ],
+        "title": "Body_upload_frame_api_v1_vision_frames_post",
+        "type": "object"
+      },
+      "FrameAccepted": {
+        "additionalProperties": false,
+        "description": "202 body of ``POST /vision/frames``. Intake outcome only; 202 never promises analysis.",
+        "properties": {
+          "frame_id": {
+            "format": "uuid4",
+            "title": "Frame Id",
+            "type": "string"
+          },
+          "is_anchor": {
+            "title": "Is Anchor",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "skipped_duplicate",
+              "skipped_blurry",
+              "dropped_queue_full",
+              "already_received",
+              "running",
+              "completed",
+              "failed",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame_id",
+          "status",
+          "is_anchor"
+        ],
+        "title": "FrameAccepted",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -183,6 +250,114 @@
         "title": "RoomName",
         "type": "object"
       },
+      "SessionInfo": {
+        "description": "§7.2 route 10 (\"session status + counts\"). ``frames_pending`` = queued or running.",
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "frames_analyzed": {
+            "title": "Frames Analyzed",
+            "type": "integer"
+          },
+          "frames_pending": {
+            "title": "Frames Pending",
+            "type": "integer"
+          },
+          "frames_received": {
+            "title": "Frames Received",
+            "type": "integer"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "status",
+          "started_at",
+          "ended_at",
+          "frames_received",
+          "frames_analyzed",
+          "frames_pending"
+        ],
+        "title": "SessionInfo",
+        "type": "object"
+      },
+      "SessionStarted": {
+        "properties": {
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "started_at"
+        ],
+        "title": "SessionStarted",
+        "type": "object"
+      },
+      "SessionStopped": {
+        "properties": {
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "frames_analyzed": {
+            "title": "Frames Analyzed",
+            "type": "integer"
+          },
+          "frames_received": {
+            "title": "Frames Received",
+            "type": "integer"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "ended_at",
+          "frames_received",
+          "frames_analyzed"
+        ],
+        "title": "SessionStopped",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -221,6 +396,43 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VisionStatus": {
+        "description": "Body of ``GET /vision/status`` (§7.2 route 12).",
+        "properties": {
+          "calls_last_min": {
+            "title": "Calls Last Min",
+            "type": "integer"
+          },
+          "latest_completed_captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Completed Captured At"
+          },
+          "queue_depth": {
+            "title": "Queue Depth",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queue_depth",
+          "running",
+          "calls_last_min",
+          "latest_completed_captured_at"
+        ],
+        "title": "VisionStatus",
         "type": "object"
       },
       "Workers": {
@@ -527,6 +739,176 @@
         "summary": "Add Reference Frames",
         "tags": [
           "rooms"
+        ]
+      }
+    },
+    "/api/v1/vision/frames": {
+      "post": {
+        "operationId": "upload_frame_api_v1_vision_frames_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_frame_api_v1_vision_frames_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Frame",
+        "tags": [
+          "frames"
+        ]
+      }
+    },
+    "/api/v1/vision/sessions": {
+      "post": {
+        "operationId": "start_session_api_v1_vision_sessions_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Start Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/vision/sessions/{session_id}": {
+      "get": {
+        "operationId": "get_session_api_v1_vision_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/vision/sessions/{session_id}/stop": {
+      "post": {
+        "description": "Idempotent: stopping a closed session returns its original end time. Frames\nalready queued still finish (§5.3 B).",
+        "operationId": "stop_session_api_v1_vision_sessions__session_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStopped"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/vision/status": {
+      "get": {
+        "operationId": "vision_status_api_v1_vision_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Vision Status",
+        "tags": [
+          "frames"
         ]
       }
     }
