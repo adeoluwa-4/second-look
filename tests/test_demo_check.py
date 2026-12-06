@@ -66,7 +66,7 @@ def _run(token_file, script, fake, *extra) -> int:
     return dc.main(argv, send=fake)
 
 
-def test_all_steps_pass_and_warn_about_cold_containers(token_file, script, capsys) -> None:
+def test_all_steps_pass_and_report_warm_state(token_file, script, capsys) -> None:
     fake = FakeTransport(
         {
             ("GET", "/api/v1/health"): (200, HEALTH),
@@ -77,11 +77,16 @@ def test_all_steps_pass_and_warn_about_cold_containers(token_file, script, capsy
     out = capsys.readouterr().out
     assert out.startswith(f"PASS health: status ok, contract_version {VERSION}")
     assert "PASS script who: 1 step(s)" in out
-    # The repo's backend scales to zero today: a warning, never a failure.
-    assert "WARN warm backend: infra/modal_app.py sets min_containers=0" in out
-    assert "WARN warm vision worker" in out
+    # Warm state comes from the repo's infra files: PASS during the demo freeze (#154),
+    # WARN after P1 sets 0 again. tests/test_warm_containers.py pins the values.
+    warm = dc.warm_lines()
+    for line in warm:
+        assert line in out
     assert "NOTE spend: check the Modal workspace spend limit" in out
-    assert "PASS demo check with" in out
+    # The summary is the last line; warnings only count when a container is cold.
+    warnings = sum(line.startswith("WARN") for line in warm)
+    summary = "PASS demo check" + (f" with {warnings} warning(s)" if warnings else "")
+    assert out.splitlines()[-1] == summary
     assert TOKEN not in out
 
 

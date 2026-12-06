@@ -2,7 +2,7 @@
  * API types for the SecondLook app.
  *
  * These are hand-written mirrors of the Pydantic models in
- * shared/secondlook_shared/contracts/ (MASTER_SPEC §7.1-7.3, CONTRACT_VERSION 0.2.0).
+ * shared/secondlook_shared/contracts/ (MASTER_SPEC §7.1-7.3, CONTRACT_VERSION 0.3.0).
  * They must be regenerated from the backend OpenAPI schema (scripts/gen_types.sh)
  * or updated by hand in the same PR whenever the contracts change.
  *
@@ -10,7 +10,7 @@
  * (ISO 8601 with offset). Unknown values are null, never empty strings.
  */
 
-export const CONTRACT_VERSION = '0.2.0';
+export const CONTRACT_VERSION = '0.3.0';
 
 export type UUID = string;
 export type IsoDateTime = string;
@@ -23,6 +23,7 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'SESSION_CLOSED'
   | 'PAYLOAD_TOO_LARGE'
+  | 'RATE_LIMITED'
   | 'MODEL_UNAVAILABLE'
   | 'STORAGE_UNAVAILABLE'
   | 'TIMEOUT'

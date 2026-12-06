@@ -34,7 +34,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from secondlook_shared.config import QueueFullPolicy, Settings
 
-logger = logging.getLogger("secondlook.queue")
+logger = logging.getLogger("secondlook_api.queue")
 
 Clock = Callable[[], float]
 
@@ -303,7 +303,11 @@ async def run_dispatcher(
             except Exception as exc:  # noqa: BLE001 -- keep releasing the rest; the row stays queued
                 logger.warning(
                     "could not record expired frame",
-                    extra={"frame_id": str(f.frame_id), "error_type": type(exc).__name__},
+                    extra={
+                        "session_id": str(f.session_id),
+                        "frame_id": str(f.frame_id),
+                        "error_type": type(exc).__name__,
+                    },
                 )
 
     async def run_one(frame: QueuedFrame) -> None:
@@ -313,7 +317,11 @@ async def run_dispatcher(
         except Exception as exc:  # noqa: BLE001 -- worker failure or timeout is recorded as failed
             logger.warning(
                 "frame failed in worker",
-                extra={"frame_id": str(frame.frame_id), "error_type": type(exc).__name__},
+                extra={
+                    "session_id": str(frame.session_id),
+                    "frame_id": str(frame.frame_id),
+                    "error_type": type(exc).__name__,
+                },
             )
         finally:
             # Also runs when cancelled at shutdown: the frame is failed and its bytes released.

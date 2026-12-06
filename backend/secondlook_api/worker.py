@@ -87,6 +87,9 @@ def make_handler(
 
     async def handle(frame: QueuedFrame) -> bool:
         start = time.perf_counter()
+        frame_id, session_id = str(frame.frame_id), str(frame.session_id)
+        outcome = "failed"
+        error_type = "AnalysisFailure"
 
         def elapsed() -> int:
             return int((time.perf_counter() - start) * 1000)
@@ -95,7 +98,9 @@ def make_handler(
             try:
                 await run_in_threadpool(writes.mark, frame.frame_id, "running")
             except Exception:  # noqa: BLE001 -- still analyze; the final write accepts queued too
-                logger.warning("could not mark running", extra={"frame_id": str(frame.frame_id)})
+                logger.warning(
+                    "could not mark running", extra={"frame_id": frame_id, "session_id": session_id}
+                )
             error = "analysis failed"
             analysis: FrameAnalysis | None = None
             for _ in range(ANALYZE_ATTEMPTS):
@@ -112,35 +117,57 @@ def make_handler(
                     )
                     result = _check(result, frame)
                 except MismatchedAnalysis:
-                    error = "MismatchedAnalysis"  # deterministic: no second GPU call (Ade)
+                    error = error_type = (
+                        "MismatchedAnalysis"  # deterministic: no second GPU call (Ade)
+                    )
                     break
                 except Exception as exc:  # noqa: BLE001 -- worker error: retry once, then failed
-                    error = type(exc).__name__
+                    error = error_type = type(exc).__name__
                     if may_retry(exc, time.perf_counter() - start):
                         continue
                     break
                 if result.status == "failed":
                     error = result.error or "vision reported failed"
+                    error_type = "VisionReportedFailure"
                     break
                 analysis = result
                 break
             if analysis is not None:
                 try:
-                    return await _persist(writes.record_analysis, analysis, elapsed())
+                    written = await _persist(writes.record_analysis, analysis, elapsed())
+                    outcome = "completed" if written else "not_written"
+                    return written
                 except Exception as exc:  # noqa: BLE001 -- storage down: fall through to failed
-                    error = f"write failed: {type(exc).__name__}"
+                    error_type = type(exc).__name__
+                    error = f"write failed: {error_type}"
             try:
                 await _persist(writes.record_failure, frame.frame_id, error, elapsed())
             except Exception:  # noqa: BLE001 -- the stale-frame sweep marks it later
-                logger.warning("could not record failure", extra={"frame_id": str(frame.frame_id)})
+                logger.warning(
+                    "could not record failure",
+                    extra={"frame_id": frame_id, "session_id": session_id},
+                )
             return False
         except asyncio.CancelledError:
+            outcome = "cancelled"
             # Deadline or shutdown: the frame is failed, not empty. Written from a thread
             # without waiting, so the event loop never blocks on the store lock (Ade).
             asyncio.get_running_loop().run_in_executor(
                 None, _fail_quietly, writes, frame.frame_id, "cancelled", elapsed()
             )
             raise
+        finally:
+            logger.info(
+                "frame",
+                extra={
+                    "session_id": session_id,
+                    "frame_id": frame_id,
+                    "stage": "analyze",
+                    "duration_ms": elapsed(),
+                    "outcome": outcome,
+                    "error_type": error_type if outcome == "failed" else None,
+                },
+            )
 
     return handle
 

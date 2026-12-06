@@ -49,4 +49,5 @@ def test_error_envelope_rejects_unknown_code() -> None:
 
 
 def test_error_status_table_covers_every_code() -> None:
-    assert len(ERROR_HTTP_STATUS) == 10
+    assert len(ERROR_HTTP_STATUS) == 11
+    assert ERROR_HTTP_STATUS["RATE_LIMITED"] == 429

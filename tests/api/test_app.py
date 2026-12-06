@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from secondlook_api.app import API_PREFIX, create_app
 from secondlook_api.auth import protected_router
 from secondlook_api.logs import LOGGER_NAME, JsonFormatter
+from secondlook_api.store.search import StorageUnavailable
 from secondlook_shared.config import SettingsError, get_settings, load_settings
 from secondlook_shared.contracts import CONTRACT_VERSION, ErrorEnvelope
 
@@ -111,7 +112,15 @@ def test_health_needs_no_token(client: TestClient) -> None:
     }
 
 
-def test_health_reports_modes_never_secrets() -> None:
+def test_health_reports_modes_never_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable_worker(*_args: str) -> None:
+        raise ConnectionError("synthetic worker lookup failure")
+
+    def unavailable_database(*_args) -> None:
+        raise StorageUnavailable("postgresql://user:fake-db-password@localhost/db")
+
+    monkeypatch.setattr("secondlook_api.health.modal_stats_handle", unavailable_worker)
+    monkeypatch.setattr("secondlook_api.store.db.Database.ping", unavailable_database)
     app = create_app(
         load_settings(
             vision_provider="modal",
@@ -130,8 +139,7 @@ def test_health_reports_modes_never_secrets() -> None:
         "text": "modal",
         "stt": "mock",
     }
-    # Nothing listens at the fake URL and modal is not installed here: bounded failures.
-    assert body["db_ping"] in ("timeout", "unreachable") and body["db_ping_ms"] is None
+    assert body["db_ping"] == "unreachable" and body["db_ping_ms"] is None
     assert body["workers"]["vision_state"] == "unknown"
     assert body["workers"]["text_state"] == "unknown"
     assert TOKEN not in resp.text and "fake-db-password" not in resp.text
