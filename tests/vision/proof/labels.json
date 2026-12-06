@@ -1,0 +1,24 @@
+{
+  "images": [
+    {"file": "01_kitchen_keys_mug_counter.jpg", "room": "kitchen", "items": [{"item": "keys", "surface": "counter", "detail": "blue tag"}, {"item": "mug", "surface": "counter", "detail": "cream"}]},
+    {"file": "02_kitchen_wallet_counter.jpg", "room": "kitchen", "items": [{"item": "wallet", "surface": "counter", "detail": "brown leather"}]},
+    {"file": "03_bedroom_wallet_nightstand.jpg", "room": "bedroom", "items": [{"item": "wallet", "surface": "nightstand", "detail": "brown leather"}]},
+    {"file": "04_bedroom_wallet_drawer.jpg", "room": "bedroom", "items": [{"item": "wallet", "surface": "drawer", "detail": "brown leather"}]},
+    {"file": "05_kitchen_keys_half_hidden.jpg", "room": "kitchen", "items": [{"item": "keys", "surface": "counter", "detail": "blue tag"}]},
+    {"file": "06_living_two_remotes.jpg", "room": "living room", "items": [{"item": "remote", "surface": "coffee table", "detail": "red button"}, {"item": "remote", "surface": "side table", "detail": "pale navigation ring"}]},
+    {"file": "07_bedroom_glasses_nightstand.jpg", "room": "bedroom", "items": [{"item": "glasses", "surface": "nightstand", "detail": "dark-framed"}]},
+    {"file": "08_doorway_keys_table.jpg", "room": "doorway", "items": [{"item": "keys", "surface": "table", "detail": "blue tag"}]},
+    {"file": "09_kitchen_keys_blurry.jpg", "room": "kitchen", "items": [{"item": "keys", "surface": "counter", "detail": "blue tag"}]},
+    {"file": "10_living_mug_clutter.jpg", "room": "living room", "items": [{"item": "mug", "surface": "coffee table", "detail": "white"}]},
+    {"file": "11_bedroom_keys_nightstand.jpg", "room": "bedroom", "items": [{"item": "keys", "surface": "nightstand", "detail": "blue tag"}]},
+    {"file": "12_living_wallet_coffee_table.jpg", "room": "living room", "items": [{"item": "wallet", "surface": "coffee table", "detail": "brown leather"}]},
+    {"file": "13_living_red_glasses_dim.jpg", "room": "living room", "items": [{"item": "glasses", "surface": "side table", "detail": "red-framed"}]},
+    {"file": "14_living_remote_far.jpg", "room": "living room", "items": [{"item": "remote", "surface": "side table", "detail": "pale navigation ring"}]},
+    {"file": "15_hallway_phone_shelf.jpg", "room": "hallway", "items": [{"item": "phone", "surface": "shelf", "detail": "black"}]},
+    {"file": "16_kitchen_keys_in_hand.jpg", "room": "kitchen", "items": []},
+    {"file": "17_living_decoy_calculator.jpg", "room": "living room", "items": []},
+    {"file": "18_bedroom_empty_glasses_case.jpg", "room": "bedroom", "items": []},
+    {"file": "19_kitchen_empty.jpg", "room": "kitchen", "items": []},
+    {"file": "20_bedroom_empty.jpg", "room": "bedroom", "items": []}
+  ]
+}
