@@ -374,3 +374,65 @@ def test_a_retry_loop_that_checks_is_retriable_stays_inside_the_deadline() -> No
                 break
     assert len(spawned) == 1 and len(cancelled) == 1
     assert cancelled[0] < 0.6
+
+
+# --- retry deadline budget (Yosief on #111) -------------------------------------------------
+
+
+def test_retry_fits_only_with_a_full_call_and_cancel_left() -> None:
+    # Defaults: 60 s deadline, 50 s call, 5 s cancel margin -> retry only within 5 s.
+    assert providers.retry_fits(0.0, 60.0, 50.0)
+    assert providers.retry_fits(5.0, 60.0, 50.0)
+    assert not providers.retry_fits(5.1, 60.0, 50.0)
+    assert not providers.retry_fits(19.0, 60.0, 50.0)
+    assert not providers.may_retry(RuntimeError("late"), 19.0, 60.0, 50.0)
+    assert providers.may_retry(RuntimeError("early"), 1.0, 60.0, 50.0)
+    assert not providers.may_retry(providers.VisionCallTimeout("slow"), 0.0, 60.0, 50.0)
+
+
+def _retry_loop(fail_after_s: float, call_timeout_s: float, deadline_s: float, margin_s: float):
+    """Two attempts as in #102's handler, gated by may_retry. Each call fails with a
+    non-timeout RuntimeError after ``fail_after_s``. Returns spawn and cancel times."""
+    import time
+
+    spawned: list[float] = []
+    cancelled: list[float] = []
+    start = time.monotonic()
+
+    class Failing:
+        def spawn(self, *args):
+            spawned.append(time.monotonic() - start)
+            return self
+
+        def get(self, timeout):
+            time.sleep(min(fail_after_s, timeout))
+            raise RuntimeError("container crashed")
+
+        def cancel(self):
+            cancelled.append(time.monotonic() - start)
+
+    client = providers.ModalVisionClient(
+        timeout_s=call_timeout_s, worker=types.SimpleNamespace(analyze_frame=Failing())
+    )
+    for _attempt in range(2):
+        try:
+            client.analyze_frame(b"img", uuid4(), uuid4(), NOW, 1)
+        except Exception as exc:  # noqa: BLE001 - the retry loop sees any worker error
+            elapsed = time.monotonic() - start
+            if not providers.may_retry(exc, elapsed, deadline_s, call_timeout_s, margin_s):
+                break
+    return spawned, cancelled
+
+
+def test_late_non_timeout_failure_does_not_start_a_retry() -> None:
+    # Yosief's scenario, scaled: attempt 1 raises RuntimeError at 0.19 s, deadline 0.24 s.
+    # No second call starts, so nothing outlives the queue slot.
+    spawned, cancelled = _retry_loop(0.19, call_timeout_s=0.2, deadline_s=0.24, margin_s=0.02)
+    assert len(spawned) == 1 and len(cancelled) == 1
+    assert cancelled[0] < 0.24
+
+
+def test_early_failure_still_gets_its_retry_inside_the_deadline() -> None:
+    spawned, cancelled = _retry_loop(0.0, call_timeout_s=0.1, deadline_s=0.5, margin_s=0.05)
+    assert len(spawned) == 2 and len(cancelled) == 2
+    assert cancelled[-1] < 0.5
