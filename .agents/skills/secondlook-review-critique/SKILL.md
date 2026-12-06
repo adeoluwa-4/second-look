@@ -17,9 +17,23 @@ Team-authored. Several agents may review the same pull request. Each reviews ind
 2. Inspect the files, folders or sections you were asked to review (`gh pr view <n>`, `gh pr diff <n>`). If no scope was given, review the whole diff.
 3. Read existing reviews and comments for context (`gh pr view <n> --comments`, `gh api repos/{owner}/{repo}/pulls/<n>/comments`). Do not repeat a point another reviewer already made unless you add new reasoning.
 4. Analyze the design or implementation independently against `docs/design-v1/MASTER_SPEC.md` and the PR's stated goal.
-5. Mark any claim you did not check yourself (a library version, a measured number, a statement in another doc) as **unverified** instead of stating it as fact.
-6. Submit one consolidated review (§2).
-7. Stop. Do not wait for, watch or answer further comments.
+5. **Walk the sequences** when the PR changes a contract, a state or a multi-step behaviour (clarification, continuation, merge rule, retries, caching). A checklist confirms what is listed; it cannot find what is missing. Put a table in the review: `Sequence | Spec result | Covered (Yes / Unstated)`. Include:
+   - the happy path
+   - each negative answer
+   - a repeated or late reply (for example "no", then a standalone "yes")
+   - changing course midway (a new item or description while something is pending)
+   - an unrelated reply while something is pending
+   - failure at each step
+
+   Report every "Unstated" row as a finding. Group related Unstated rows into one finding. If they still exceed the 10-finding limit, leave the rest in the table and say so in the verdict.
+
+   If the PR description already has a sequence table (§5), check and extend it instead of building one from scratch.
+6. Mark any claim you did not check yourself (a library version, a measured number, a statement in another doc) as **unverified** instead of stating it as fact.
+7. **Calibrate the verdict.**
+   - If you helped write the acceptance criteria or conditions you are checking against, say so, and write "meets the agreed conditions", not "ready to merge". Any reviewer who did not write those conditions (Vision or Text) counts as independent. This adds a reviewer, not a gate: final human approval stays with the author (§5 step 6).
+   - Do not cite a check (CI, `pytest`, lint) as evidence unless it exercises the changed behaviour; otherwise it only shows that nothing else broke. This applies to every PR. A docs-only PR is the clearest case, and so is any code PR while CI runs only import smoke tests. Say what you actually checked.
+8. Submit one consolidated review (§2).
+9. Stop. Do not wait for, watch or answer further comments.
 
 **Before posting:** check whether you already submitted a review for the PR's current head commit (`gh pr view <n> --json headRefOid,reviews`). If you did, do not post again unless §4 applies.
 
@@ -39,6 +53,8 @@ Each finding includes:
 - **Concern:** what is wrong or unclear.
 - **Reasoning:** why it matters technically, with evidence (spec section, test result, contradiction).
 - **Suggestion:** a concrete improvement, if you have one.
+
+**Sequence table:** when step 5 applies, include its table in the review body after the verdict. It does not count toward the finding limit.
 
 **Limit:** at most 10 findings per review. Report Critical and Important first; include Minor items only if room remains. Merge related points into one finding.
 
@@ -82,6 +98,7 @@ The person who opened the PR:
 4. Updates the documents or code, and `docs/design-v1/TASK_TRACKER.md` if tasks change.
 5. Requests another review cycle only when needed.
 6. Obtains final human approval before merging.
+7. For contract or behaviour changes, includes the sequence table (§1 step 5) in the PR description, so reviewers check it instead of building it.
 
 Reviewers provide recommendations; they do not collectively control the final design.
 
