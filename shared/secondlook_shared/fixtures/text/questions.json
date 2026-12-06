@@ -175,6 +175,29 @@
       "note": "first named item; the second can be asked next"
     },
     {
+      "id": "correction-no-wait",
+      "text": "Where are my keys? No wait, my wallet",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      },
+      "note": "self-correction: the later item wins"
+    },
+    {
+      "id": "correction-i-mean",
+      "text": "Where's my keys, I mean my wallet",
+      "expected": {
+        "intent": "find_item",
+        "item": "wallet",
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
       "id": "is-remote-in-kitchen",
       "text": "Is my remote in the kitchen?",
       "expected": {
@@ -358,6 +381,28 @@
     {
       "id": "reject-not-here",
       "text": "It's not here",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-not-that-one",
+      "text": "Not that one",
+      "expected": {
+        "intent": "reject_match",
+        "item": null,
+        "attributes": [],
+        "reply": null,
+        "suggested_item": null
+      }
+    },
+    {
+      "id": "reject-thats-not-it",
+      "text": "That's not it",
       "expected": {
         "intent": "reject_match",
         "item": null,
