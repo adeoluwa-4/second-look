@@ -278,7 +278,7 @@ On representative phone captures, compare the baseline with contrast normalizati
 
 ## 7. Shared interfaces and data contracts [AGREED at C1; frozen as v1.0 at C2]
 
-All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.2.0"` (0.2.0 adds `ParsedQuestion.suggested_item`, #8). TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
+All contracts live in `shared/secondlook_shared/contracts/` as Pydantic v2 models, versioned `CONTRACT_VERSION = "0.2.0"` (0.2.0 adds `ParsedQuestion.suggested_item`, #8). "v1.0" (C2) is the name of the frozen contract set, not a version number: the frozen set is `CONTRACT_VERSION` 0.2.0, which `/health` reports (#74). TypeScript types for the app are generated from the OpenAPI schema. Additive changes bump minor; breaking changes bump major and need an ADR.
 
 ### 7.1 Conventions
 
