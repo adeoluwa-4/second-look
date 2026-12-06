@@ -2,8 +2,9 @@
 
 MASTER_SPEC §7.4 ``parse_question``, §7.5 "LLM output" and §11 "Parser LLM down or invalid":
 
-1. Ask the model for guided JSON (:data:`LLM_SCHEMA`) with a short timeout
-   (:data:`PARSER_TIMEOUT_S`, well under the app's 15 s; a cold worker takes 90-100 s, #50).
+1. Ask the model for guided JSON (:data:`LLM_SCHEMA`). The backend owns the timeout: it
+   passes ``timeout_s`` from its ``PARSER_TIMEOUT_S`` setting (#50, decided on #53). Without
+   it the call waits for the client to return or fail.
 2. Validate it as a :class:`ParsedQuestion` with ``parser="llm"``. Unknown fields fail.
 3. Copy-check: ``item`` and each attribute must appear in the normalized question text.
 4. Apply :func:`apply_known_items` to ``suggested_item``.
@@ -37,9 +38,6 @@ from . import rules
 
 log = logging.getLogger(__name__)
 
-# Seconds to wait for the model before using the rules parser (#50).
-PARSER_TIMEOUT_S = 3.0
-
 PROMPT = Template(
     (Path(__file__).parent / "prompts" / "parse_question.txt").read_text(encoding="utf-8")
 )
@@ -65,9 +63,14 @@ LLM_SCHEMA: dict[str, Any] = {
 
 
 class LlmClient(Protocol):
-    """One guided-JSON completion. Returns the model's raw text."""
+    """One guided-JSON completion. Returns the model's raw text.
 
-    def complete_json(self, prompt: str, schema: dict[str, Any], timeout_s: float) -> str: ...
+    ``timeout_s`` is the backend's limit, or None when it set none.
+    """
+
+    def complete_json(
+        self, prompt: str, schema: dict[str, Any], timeout_s: float | None
+    ) -> str: ...
 
 
 class ParserFallback(Exception):
@@ -88,16 +91,23 @@ def _appears(phrase: str, normalized: str) -> bool:
     return re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", normalized) is not None
 
 
-def _llm_parse(
-    text: str, known_items: list[str], llm: LlmClient, timeout_s: float
-) -> ParsedQuestion:
-    future = _executor.submit(
-        llm.complete_json, build_prompt(text, known_items), LLM_SCHEMA, timeout_s
-    )
+def _complete(prompt: str, llm: LlmClient, timeout_s: float | None) -> str:
+    if timeout_s is None:
+        return llm.complete_json(prompt, LLM_SCHEMA, None)
+    future = _executor.submit(llm.complete_json, prompt, LLM_SCHEMA, timeout_s)
     try:
-        raw = future.result(timeout=timeout_s)
+        return future.result(timeout=timeout_s)
     except FutureTimeout:
         future.cancel()
+        raise
+
+
+def _llm_parse(
+    text: str, known_items: list[str], llm: LlmClient, timeout_s: float | None
+) -> ParsedQuestion:
+    try:
+        raw = _complete(build_prompt(text, known_items), llm, timeout_s)
+    except FutureTimeout:
         raise ParserFallback(f"timeout after {timeout_s} s") from None
     except Exception as exc:  # noqa: BLE001 - any model failure means the rules parser
         raise ParserFallback(f"model error: {type(exc).__name__}") from None
@@ -128,9 +138,12 @@ def parse_question(
     known_items: list[str],
     *,
     llm: LlmClient | None = None,
-    timeout_s: float = PARSER_TIMEOUT_S,
+    timeout_s: float | None = None,
 ) -> ParsedQuestion:
-    """§7.4 ``parse_question``: the LLM first, the rules parser when it fails."""
+    """§7.4 ``parse_question``: the LLM first, the rules parser when it fails.
+
+    ``timeout_s`` comes from the backend's ``PARSER_TIMEOUT_S`` setting (#50).
+    """
     if llm is not None and text.strip():
         try:
             return _llm_parse(text, known_items, llm, timeout_s)
