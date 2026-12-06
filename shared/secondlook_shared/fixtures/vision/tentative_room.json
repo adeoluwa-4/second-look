@@ -1,0 +1,20 @@
+{
+  "frame_id": "3c96d263-6dc4-46bf-9263-d88b5928e6a4",
+  "session_id": "3d9949bd-97b5-4765-bb23-36736d690ab9",
+  "captured_at": "2026-12-05T14:10:03-06:00",
+  "status": "completed",
+  "room_match_score": 0.58,
+  "refs_version": 2,
+  "model": "mock",
+  "sightings": [
+    {
+      "item": "keys",
+      "detail": "blue tag",
+      "room_id": "1819e481-7d59-4f76-a5c1-f2bb994654c1",
+      "room_tentative": true,
+      "location": "on the shelf beside the doorway",
+      "bbox": null
+    }
+  ],
+  "error": null
+}

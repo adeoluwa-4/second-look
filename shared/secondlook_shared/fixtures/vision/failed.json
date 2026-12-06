@@ -1,0 +1,11 @@
+{
+  "frame_id": "c988a2eb-bd80-4596-91b2-ac5b4bec9341",
+  "session_id": "3d9949bd-97b5-4765-bb23-36736d690ab9",
+  "captured_at": "2026-12-05T14:10:01-06:00",
+  "status": "failed",
+  "room_match_score": null,
+  "refs_version": 2,
+  "model": "mock",
+  "sightings": [],
+  "error": "mock analysis failure"
+}
