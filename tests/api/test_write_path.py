@@ -620,3 +620,63 @@ def test_pg_store_skips_the_room_lock_when_no_room_is_named() -> None:
 def test_app_memory_write_store_checks_the_room_store() -> None:
     app = create_app(load_settings(demo_token=TOKEN))
     assert app.state.write_store.room_ids == app.state.room_store.room_ids
+
+
+# ---------------------------------------------------------------- retention (§7.6.7, #146)
+
+
+def _retention_scene():
+    """A session ended at T0 with one frame of each kind, and an open session."""
+    s = Scene()
+    keys_frame, merged_frame, empty, failed, running = (s.frame(i * 2) for i in range(5))
+    assert s.writes.record_analysis(analysis(keys_frame, vs()), 5)
+    assert s.writes.record_analysis(analysis(merged_frame, vs()), 5)  # last_frame_id only
+    assert s.writes.record_analysis(analysis(empty), 5)  # completed, no sightings
+    assert s.writes.record_failure(failed.frame_id, "model error", 5)
+    s.writes.mark(running.frame_id, "running")
+    s.sessions.close_session(s.session.session_id, T0)
+    other = s.sessions.create_session(T0)
+    open_frame = FrameRecord(uuid4(), other.session_id, T0 + timedelta(seconds=1), "queued")
+    assert s.sessions.claim_frame(open_frame)
+    s.sessions.set_frame_status(open_frame.frame_id, "skipped_blurry")
+    return s, keys_frame, merged_frame, empty, failed, running, open_frame
+
+
+def test_prune_drops_only_unreferenced_terminal_frames_of_ended_sessions() -> None:
+    s, keys_frame, merged_frame, empty, failed, running, open_frame = _retention_scene()
+    assert s.writes.prune_frames(T0 + timedelta(minutes=1)) == 2
+    gone = {f.frame_id for f in (empty, failed)}
+    assert all(s.sessions.get_frame(f) is None for f in gone)
+    assert not gone & set(s.writes.errors)
+    # Kept: referenced by sighting.frame_id / last_frame_id, still running, open session.
+    for kept in (keys_frame, merged_frame, running, open_frame):
+        assert s.sessions.get_frame(kept.frame_id) is not None
+    (row,) = s.rows()
+    assert (row.frame_id, row.last_frame_id) == (keys_frame.frame_id, merged_frame.frame_id)
+    assert s.writes.prune_frames(T0 + timedelta(minutes=1)) == 0  # idempotent
+
+
+def test_prune_waits_for_the_retry_window_after_the_session_ends() -> None:
+    s, *_ = _retention_scene()
+    assert s.writes.prune_frames(T0) == 0  # ended at T0: not strictly before the cutoff
+    assert s.writes.prune_frames(T0 - timedelta(minutes=5)) == 0
+
+
+def test_sweeper_prunes_with_the_stale_age() -> None:
+    import dataclasses
+
+    s, _keys, _merged, empty, *_ = _retention_scene()
+    # T0 is a fixed test time; move the end into the real past for the sweeper's "now".
+    sid = s.session.session_id
+    record = s.sessions.get_session(sid)
+    past = datetime.now(UTC) - timedelta(minutes=10)
+    s.sessions._sessions[sid] = dataclasses.replace(record, ended_at=past)
+    assert asyncio.run(worker.prune_frames(s.writes, timedelta(minutes=3))) == 2
+    assert s.sessions.get_frame(empty.frame_id) is None
+
+
+def test_pg_prune_sql_shape() -> None:
+    sql = " ".join(writes_sql.PRUNE_FRAMES_SQL.split())
+    assert "c.ended_at < %(ended_before)s" in sql
+    assert "f.status NOT IN ('queued', 'running')" in sql
+    assert "s.frame_id = f.frame_id OR s.last_frame_id = f.frame_id" in sql

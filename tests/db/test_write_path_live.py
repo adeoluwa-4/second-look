@@ -116,3 +116,27 @@ def test_room_deleted_during_analysis_keeps_the_frame(stores) -> None:
         ).fetchone()[0]
     assert got == [("keys", None, False), ("wallet", None, False)]
     assert status == "completed"
+
+
+def test_prune_frames_keeps_referenced_and_open_session_frames(stores) -> None:
+    """§7.6.7 retention (#146): only terminal, unreferenced frames of ended sessions go."""
+    _pg, sessions, writes, sid, room = stores
+    keys = VisionSighting(item="keys", room_id=room, location="on the couch")
+    kept, merged, empty, failed, running = (frame(sessions, sid, i * 2) for i in range(5))
+    assert writes.record_analysis(done(kept, keys), 5)
+    assert writes.record_analysis(done(merged, keys), 5)  # referenced as last_frame_id
+    assert writes.record_analysis(done(empty), 5)
+    assert writes.record_failure(failed.frame_id, "model error", 5)
+    writes.mark(running.frame_id, "running")
+    other = sessions.create_session(T0)
+    open_frame = frame(sessions, other.session_id, 1)
+    sessions.set_frame_status(open_frame.frame_id, "skipped_blurry")
+    sessions.close_session(sid, T0 + timedelta(seconds=30))
+
+    assert writes.prune_frames(T0) == 0  # ended after the cutoff: still in the retry window
+    assert writes.prune_frames(T0 + timedelta(minutes=10)) == 2
+    for f in (empty, failed):
+        assert sessions.get_frame(f.frame_id) is None
+    for f in (kept, merged, running, open_frame):
+        assert sessions.get_frame(f.frame_id) is not None
+    assert writes.prune_frames(T0 + timedelta(minutes=10)) == 0
