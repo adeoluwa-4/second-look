@@ -20,7 +20,7 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
 | M2 Independent development | 20 | 12 | 3 | 0 | — |
-| M3 Component integration | 6 | 0 | 0 | 0 | C3, C4 not reached |
+| M3 Component integration | 6 | 0 | 1 | 0 | C3, C4 not reached |
 | M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
 
@@ -131,7 +131,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M3 — Component integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | NOT_STARTED | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | | Checkpoint C3 |
+| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | IN_REVIEW | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 | Checkpoint C3. Issue #109. Branch integration/e2e-typed-recall, stacked on #95. 13 conversations in fixtures/e2e/typed_recall.json pass in-process (CI); deployed run (`smoke_deployed.py --script`) pending the #95 deploy |
 | M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4 |
