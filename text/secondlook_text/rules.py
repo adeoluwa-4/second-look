@@ -91,6 +91,10 @@ REJECT = re.compile(
     r"\b(those|these|that|this|they|it|them) (is|are) not (mine|it|them|the right \w+|right)\b"
     r"|\bnot mine\b|\bnot that one\b|\bwrong (one|ones)\b"
     r"|\bit is not (here|there)\b|\bthey are not (here|there)\b"
+    # Asking for the next match ("show me the next one", "another one", "what about another"):
+    # the same step as "those aren't mine". With no active search the route asks which item.
+    r"|\b(?:the )?(?:next|another|other) (?:one|ones|match|matches|result|results)\b"
+    r"|^(?:(?:show|give|get|try|what about) (?:me )?)?(?:the )?(?:next|another)[.!?]*$"
 )
 # "my keys? no wait, my wallet": what follows the correction wins.
 CORRECTION = re.compile(r"\b(?:no[ ,]+wait|wait[ ,]+no|i mean)\b")
