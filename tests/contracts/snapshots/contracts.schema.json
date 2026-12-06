@@ -1,0 +1,1756 @@
+{
+  "contract_version": "0.2.0",
+  "error_http_status": {
+    "INTERNAL": 500,
+    "INVALID_INPUT": 400,
+    "INVALID_MEDIA": 415,
+    "MODEL_UNAVAILABLE": 503,
+    "NOT_FOUND": 404,
+    "PAYLOAD_TOO_LARGE": 413,
+    "SESSION_CLOSED": 409,
+    "STORAGE_UNAVAILABLE": 503,
+    "TIMEOUT": 504,
+    "UNAUTHORIZED": 401
+  },
+  "limits": {
+    "ANSWER_MAX_LENGTH": 500,
+    "ATTRIBUTE_MAX_LENGTH": 40,
+    "DETAIL_MAX_LENGTH": 80,
+    "ERROR_MESSAGE_MAX_LENGTH": 500,
+    "ITEM_MAX_LENGTH": 40,
+    "LOCATION_MAX_LENGTH": 120,
+    "MAX_ATTRIBUTES": 3,
+    "MODEL_NAME_MAX_LENGTH": 200,
+    "QUERY_TEXT_MAX_LENGTH": 500,
+    "ROOM_NAME_MAX_LENGTH": 60,
+    "TRANSCRIPT_MAX_LENGTH": 2000
+  },
+  "models": {
+    "AssistantResponse": {
+      "serialization": {
+        "$defs": {
+          "Source": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "format": "uuid4",
+                "title": "Id",
+                "type": "string"
+              },
+              "seen_at": {
+                "format": "date-time",
+                "title": "Seen At",
+                "type": "string"
+              },
+              "type": {
+                "const": "sighting",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "seen_at"
+            ],
+            "title": "Source",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "attributes": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Attributes",
+            "type": "array"
+          },
+          "conversation_id": {
+            "format": "uuid4",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "has_more_matches": {
+            "title": "Has More Matches",
+            "type": "boolean"
+          },
+          "input_mode": {
+            "enum": [
+              "native_text",
+              "whisper_audio",
+              "typed"
+            ],
+            "title": "Input Mode",
+            "type": "string"
+          },
+          "intent": {
+            "enum": [
+              "find_item",
+              "reject_match",
+              "identify_person",
+              "unknown"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          },
+          "outcome": {
+            "enum": [
+              "answered",
+              "no_match",
+              "needs_clarification",
+              "storage_unavailable",
+              "unsupported"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "still_processing": {
+            "title": "Still Processing",
+            "type": "boolean"
+          },
+          "transcript": {
+            "maxLength": 2000,
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "conversation_id",
+          "transcript",
+          "input_mode",
+          "outcome",
+          "answer",
+          "intent",
+          "item",
+          "attributes",
+          "sources",
+          "has_more_matches",
+          "still_processing"
+        ],
+        "title": "AssistantResponse",
+        "type": "object"
+      },
+      "validation": {
+        "$defs": {
+          "Source": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "format": "uuid4",
+                "title": "Id",
+                "type": "string"
+              },
+              "seen_at": {
+                "format": "date-time",
+                "title": "Seen At",
+                "type": "string"
+              },
+              "type": {
+                "const": "sighting",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "seen_at"
+            ],
+            "title": "Source",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "attributes": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Attributes",
+            "type": "array"
+          },
+          "conversation_id": {
+            "format": "uuid4",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "has_more_matches": {
+            "title": "Has More Matches",
+            "type": "boolean"
+          },
+          "input_mode": {
+            "enum": [
+              "native_text",
+              "whisper_audio",
+              "typed"
+            ],
+            "title": "Input Mode",
+            "type": "string"
+          },
+          "intent": {
+            "enum": [
+              "find_item",
+              "reject_match",
+              "identify_person",
+              "unknown"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          },
+          "outcome": {
+            "enum": [
+              "answered",
+              "no_match",
+              "needs_clarification",
+              "storage_unavailable",
+              "unsupported"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "still_processing": {
+            "title": "Still Processing",
+            "type": "boolean"
+          },
+          "transcript": {
+            "maxLength": 2000,
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "conversation_id",
+          "transcript",
+          "input_mode",
+          "outcome",
+          "answer",
+          "intent",
+          "item",
+          "attributes",
+          "sources",
+          "has_more_matches",
+          "still_processing"
+        ],
+        "title": "AssistantResponse",
+        "type": "object"
+      }
+    },
+    "ErrorDetail": {
+      "serialization": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_INPUT",
+              "INVALID_MEDIA",
+              "UNAUTHORIZED",
+              "NOT_FOUND",
+              "SESSION_CLOSED",
+              "PAYLOAD_TOO_LARGE",
+              "MODEL_UNAVAILABLE",
+              "STORAGE_UNAVAILABLE",
+              "TIMEOUT",
+              "INTERNAL"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_INPUT",
+              "INVALID_MEDIA",
+              "UNAUTHORIZED",
+              "NOT_FOUND",
+              "SESSION_CLOSED",
+              "PAYLOAD_TOO_LARGE",
+              "MODEL_UNAVAILABLE",
+              "STORAGE_UNAVAILABLE",
+              "TIMEOUT",
+              "INTERNAL"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      }
+    },
+    "ErrorEnvelope": {
+      "serialization": {
+        "$defs": {
+          "ErrorDetail": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "enum": [
+                  "INVALID_INPUT",
+                  "INVALID_MEDIA",
+                  "UNAUTHORIZED",
+                  "NOT_FOUND",
+                  "SESSION_CLOSED",
+                  "PAYLOAD_TOO_LARGE",
+                  "MODEL_UNAVAILABLE",
+                  "STORAGE_UNAVAILABLE",
+                  "TIMEOUT",
+                  "INTERNAL"
+                ],
+                "title": "Code",
+                "type": "string"
+              },
+              "message": {
+                "maxLength": 500,
+                "minLength": 1,
+                "title": "Message",
+                "type": "string"
+              },
+              "request_id": {
+                "format": "uuid4",
+                "title": "Request Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ],
+            "title": "ErrorDetail",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "``{\"error\": {\"code\": \"...\", \"message\": \"...\", \"request_id\": \"...\"}}``",
+        "properties": {
+          "error": {
+            "$ref": "#/$defs/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "validation": {
+        "$defs": {
+          "ErrorDetail": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "enum": [
+                  "INVALID_INPUT",
+                  "INVALID_MEDIA",
+                  "UNAUTHORIZED",
+                  "NOT_FOUND",
+                  "SESSION_CLOSED",
+                  "PAYLOAD_TOO_LARGE",
+                  "MODEL_UNAVAILABLE",
+                  "STORAGE_UNAVAILABLE",
+                  "TIMEOUT",
+                  "INTERNAL"
+                ],
+                "title": "Code",
+                "type": "string"
+              },
+              "message": {
+                "maxLength": 500,
+                "minLength": 1,
+                "title": "Message",
+                "type": "string"
+              },
+              "request_id": {
+                "format": "uuid4",
+                "title": "Request Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ],
+            "title": "ErrorDetail",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "``{\"error\": {\"code\": \"...\", \"message\": \"...\", \"request_id\": \"...\"}}``",
+        "properties": {
+          "error": {
+            "$ref": "#/$defs/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      }
+    },
+    "FrameAccepted": {
+      "serialization": {
+        "additionalProperties": false,
+        "description": "202 body of ``POST /vision/frames``. Intake outcome only; 202 never promises analysis.",
+        "properties": {
+          "frame_id": {
+            "format": "uuid4",
+            "title": "Frame Id",
+            "type": "string"
+          },
+          "is_anchor": {
+            "title": "Is Anchor",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "skipped_duplicate",
+              "skipped_blurry",
+              "dropped_queue_full",
+              "already_received",
+              "running",
+              "completed",
+              "failed",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame_id",
+          "status",
+          "is_anchor"
+        ],
+        "title": "FrameAccepted",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "description": "202 body of ``POST /vision/frames``. Intake outcome only; 202 never promises analysis.",
+        "properties": {
+          "frame_id": {
+            "format": "uuid4",
+            "title": "Frame Id",
+            "type": "string"
+          },
+          "is_anchor": {
+            "title": "Is Anchor",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "skipped_duplicate",
+              "skipped_blurry",
+              "dropped_queue_full",
+              "already_received",
+              "running",
+              "completed",
+              "failed",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame_id",
+          "status",
+          "is_anchor"
+        ],
+        "title": "FrameAccepted",
+        "type": "object"
+      }
+    },
+    "FrameAnalysis": {
+      "serialization": {
+        "$defs": {
+          "VisionSighting": {
+            "additionalProperties": false,
+            "properties": {
+              "bbox": {
+                "anyOf": [
+                  {
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "prefixItems": [
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bbox"
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Detail"
+              },
+              "item": {
+                "maxLength": 40,
+                "minLength": 1,
+                "title": "Item",
+                "type": "string"
+              },
+              "location": {
+                "maxLength": 120,
+                "minLength": 1,
+                "title": "Location",
+                "type": "string"
+              },
+              "room_id": {
+                "anyOf": [
+                  {
+                    "format": "uuid4",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Room Id"
+              },
+              "room_tentative": {
+                "default": false,
+                "title": "Room Tentative",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "item",
+              "room_id",
+              "location"
+            ],
+            "title": "VisionSighting",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "``vision.analyze_frame`` → backend. ``failed`` is not the same as an empty result.",
+        "properties": {
+          "captured_at": {
+            "format": "date-time",
+            "title": "Captured At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error"
+          },
+          "frame_id": {
+            "format": "uuid4",
+            "title": "Frame Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "refs_version": {
+            "minimum": 0,
+            "title": "Refs Version",
+            "type": "integer"
+          },
+          "room_match_score": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Match Score"
+          },
+          "session_id": {
+            "format": "uuid4",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "sightings": {
+            "items": {
+              "$ref": "#/$defs/VisionSighting"
+            },
+            "title": "Sightings",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame_id",
+          "session_id",
+          "captured_at",
+          "status",
+          "room_match_score",
+          "refs_version",
+          "model"
+        ],
+        "title": "FrameAnalysis",
+        "type": "object"
+      },
+      "validation": {
+        "$defs": {
+          "VisionSighting": {
+            "additionalProperties": false,
+            "properties": {
+              "bbox": {
+                "anyOf": [
+                  {
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "prefixItems": [
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      },
+                      {
+                        "maximum": 1.0,
+                        "minimum": 0.0,
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bbox"
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Detail"
+              },
+              "item": {
+                "maxLength": 40,
+                "minLength": 1,
+                "title": "Item",
+                "type": "string"
+              },
+              "location": {
+                "maxLength": 120,
+                "minLength": 1,
+                "title": "Location",
+                "type": "string"
+              },
+              "room_id": {
+                "anyOf": [
+                  {
+                    "format": "uuid4",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Room Id"
+              },
+              "room_tentative": {
+                "default": false,
+                "title": "Room Tentative",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "item",
+              "room_id",
+              "location"
+            ],
+            "title": "VisionSighting",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "``vision.analyze_frame`` → backend. ``failed`` is not the same as an empty result.",
+        "properties": {
+          "captured_at": {
+            "format": "date-time",
+            "title": "Captured At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error"
+          },
+          "frame_id": {
+            "format": "uuid4",
+            "title": "Frame Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "refs_version": {
+            "minimum": 0,
+            "title": "Refs Version",
+            "type": "integer"
+          },
+          "room_match_score": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Match Score"
+          },
+          "session_id": {
+            "format": "uuid4",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "sightings": {
+            "items": {
+              "$ref": "#/$defs/VisionSighting"
+            },
+            "title": "Sightings",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame_id",
+          "session_id",
+          "captured_at",
+          "status",
+          "room_match_score",
+          "refs_version",
+          "model"
+        ],
+        "title": "FrameAnalysis",
+        "type": "object"
+      }
+    },
+    "ParsedQuestion": {
+      "serialization": {
+        "additionalProperties": false,
+        "description": "``text.parse_question`` → backend (strict).\n\n``suggested_item`` (0.2.0) is only meaningful when ``item`` is None and the item is\ndescribed, not named. The model drops it whenever ``item`` is set. Whether it is one of\n``known_items`` cannot be checked here: the backend must call :func:`apply_known_items`\non every ParsedQuestion it receives, before storing a pending item.",
+        "properties": {
+          "attributes": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Attributes",
+            "type": "array"
+          },
+          "intent": {
+            "enum": [
+              "find_item",
+              "reject_match",
+              "identify_person",
+              "unknown"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Item"
+          },
+          "parser": {
+            "enum": [
+              "llm",
+              "rules"
+            ],
+            "title": "Parser",
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yes",
+                  "no"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reply"
+          },
+          "suggested_item": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Suggested Item"
+          }
+        },
+        "required": [
+          "intent",
+          "parser"
+        ],
+        "title": "ParsedQuestion",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "description": "``text.parse_question`` → backend (strict).\n\n``suggested_item`` (0.2.0) is only meaningful when ``item`` is None and the item is\ndescribed, not named. The model drops it whenever ``item`` is set. Whether it is one of\n``known_items`` cannot be checked here: the backend must call :func:`apply_known_items`\non every ParsedQuestion it receives, before storing a pending item.",
+        "properties": {
+          "attributes": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Attributes",
+            "type": "array"
+          },
+          "intent": {
+            "enum": [
+              "find_item",
+              "reject_match",
+              "identify_person",
+              "unknown"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Item"
+          },
+          "parser": {
+            "enum": [
+              "llm",
+              "rules"
+            ],
+            "title": "Parser",
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yes",
+                  "no"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reply"
+          },
+          "suggested_item": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Suggested Item"
+          }
+        },
+        "required": [
+          "intent",
+          "parser"
+        ],
+        "title": "ParsedQuestion",
+        "type": "object"
+      }
+    },
+    "QueryText": {
+      "serialization": {
+        "additionalProperties": false,
+        "description": "JSON body of ``POST /assistant/query``.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Conversation Id"
+          },
+          "input_mode": {
+            "enum": [
+              "native_text",
+              "typed"
+            ],
+            "title": "Input Mode",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "input_mode"
+        ],
+        "title": "QueryText",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "description": "JSON body of ``POST /assistant/query``.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Conversation Id"
+          },
+          "input_mode": {
+            "enum": [
+              "native_text",
+              "typed"
+            ],
+            "title": "Input Mode",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "input_mode"
+        ],
+        "title": "QueryText",
+        "type": "object"
+      }
+    },
+    "Room": {
+      "serialization": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "reference_count": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Reference Count",
+            "type": "integer"
+          },
+          "room_id": {
+            "format": "uuid4",
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "name"
+        ],
+        "title": "Room",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "reference_count": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Reference Count",
+            "type": "integer"
+          },
+          "room_id": {
+            "format": "uuid4",
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "name"
+        ],
+        "title": "Room",
+        "type": "object"
+      }
+    },
+    "ScreeningDecision": {
+      "serialization": {
+        "additionalProperties": false,
+        "description": "``vision.screen`` → backend.",
+        "properties": {
+          "is_anchor": {
+            "title": "Is Anchor",
+            "type": "boolean"
+          },
+          "reason": {
+            "enum": [
+              "anchor",
+              "changed",
+              "duplicate",
+              "blurry"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "selected",
+          "reason",
+          "is_anchor"
+        ],
+        "title": "ScreeningDecision",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "description": "``vision.screen`` → backend.",
+        "properties": {
+          "is_anchor": {
+            "title": "Is Anchor",
+            "type": "boolean"
+          },
+          "reason": {
+            "enum": [
+              "anchor",
+              "changed",
+              "duplicate",
+              "blurry"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "selected",
+          "reason",
+          "is_anchor"
+        ],
+        "title": "ScreeningDecision",
+        "type": "object"
+      }
+    },
+    "SightingView": {
+      "serialization": {
+        "additionalProperties": false,
+        "description": "backend → ``text.compose_answer``, and ``GET /observations``.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "title": "First Seen At",
+            "type": "string"
+          },
+          "item": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Item",
+            "type": "string"
+          },
+          "location": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Location",
+            "type": "string"
+          },
+          "room_name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Name"
+          },
+          "room_tentative": {
+            "title": "Room Tentative",
+            "type": "boolean"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "sighting_id": {
+            "format": "uuid4",
+            "title": "Sighting Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sighting_id",
+          "item",
+          "detail",
+          "room_name",
+          "room_tentative",
+          "location",
+          "first_seen_at",
+          "seen_at"
+        ],
+        "title": "SightingView",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "description": "backend → ``text.compose_answer``, and ``GET /observations``.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "title": "First Seen At",
+            "type": "string"
+          },
+          "item": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Item",
+            "type": "string"
+          },
+          "location": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Location",
+            "type": "string"
+          },
+          "room_name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Name"
+          },
+          "room_tentative": {
+            "title": "Room Tentative",
+            "type": "boolean"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "sighting_id": {
+            "format": "uuid4",
+            "title": "Sighting Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sighting_id",
+          "item",
+          "detail",
+          "room_name",
+          "room_tentative",
+          "location",
+          "first_seen_at",
+          "seen_at"
+        ],
+        "title": "SightingView",
+        "type": "object"
+      }
+    },
+    "Source": {
+      "serialization": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid4",
+            "title": "Id",
+            "type": "string"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "type": {
+            "const": "sighting",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "seen_at"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid4",
+            "title": "Id",
+            "type": "string"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          },
+          "type": {
+            "const": "sighting",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "seen_at"
+        ],
+        "title": "Source",
+        "type": "object"
+      }
+    },
+    "TranscribeResult": {
+      "serialization": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "minimum": 0.0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "stt_ms": {
+            "minimum": 0,
+            "title": "Stt Ms",
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 2000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "duration_s",
+          "stt_ms"
+        ],
+        "title": "TranscribeResult",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "minimum": 0.0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "stt_ms": {
+            "minimum": 0,
+            "title": "Stt Ms",
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 2000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "duration_s",
+          "stt_ms"
+        ],
+        "title": "TranscribeResult",
+        "type": "object"
+      }
+    },
+    "VisionSighting": {
+      "serialization": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "item": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Item",
+            "type": "string"
+          },
+          "location": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Location",
+            "type": "string"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "room_tentative": {
+            "default": false,
+            "title": "Room Tentative",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item",
+          "room_id",
+          "location"
+        ],
+        "title": "VisionSighting",
+        "type": "object"
+      },
+      "validation": {
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 1.0,
+                    "minimum": 0.0,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bbox"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "item": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Item",
+            "type": "string"
+          },
+          "location": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Location",
+            "type": "string"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "room_tentative": {
+            "default": false,
+            "title": "Room Tentative",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item",
+          "room_id",
+          "location"
+        ],
+        "title": "VisionSighting",
+        "type": "object"
+      }
+    }
+  }
+}
