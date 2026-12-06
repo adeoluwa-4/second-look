@@ -67,6 +67,7 @@ class TextProvider(Protocol):
         still_processing: bool,
         *,
         item: str | None = None,
+        exhausted: bool = False,
     ) -> str: ...
 
 
@@ -171,8 +172,11 @@ class MockTextProvider:
         still_processing: bool,
         *,
         item: str | None = None,
+        exhausted: bool = False,
     ) -> str:
-        return text_compose.compose_answer(view, outcome, tz, now, still_processing, item=item)
+        return text_compose.compose_answer(
+            view, outcome, tz, now, still_processing, item=item, exhausted=exhausted
+        )
 
 
 class _MockSttStandIn:
@@ -212,8 +216,12 @@ class ModalTextClient:
         # TODO(M2-TXT-02): pass the Modal parser worker as llm=; only that argument changes.
         return text_parse.parse_question(text, known_items, llm=None, timeout_s=self.timeout_s)
 
-    def compose_answer(self, view, outcome, tz, now, still_processing, *, item=None):
-        return text_compose.compose_answer(view, outcome, tz, now, still_processing, item=item)
+    def compose_answer(
+        self, view, outcome, tz, now, still_processing, *, item=None, exhausted=False
+    ):
+        return text_compose.compose_answer(
+            view, outcome, tz, now, still_processing, item=item, exhausted=exhausted
+        )
 
 
 class ModalSttClient:
