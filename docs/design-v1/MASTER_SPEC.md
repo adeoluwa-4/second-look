@@ -177,6 +177,7 @@ text (keyboard dictation or typing; audio → text.transcribe is deferred, not i
 
 ### 5.5 Logging and debugging [AGREED]
 - Structured JSON logs with `request_id`, `session_id`, `frame_id`, `stage`, `duration_ms`, `outcome`. **Never** image bytes, audio bytes, base64, or secrets.
+- One INFO line `frame` per handled frame (#201, #219): `session_id`, `frame_id`, `stage` `analyze`, `duration_ms` and `outcome` (`completed`, `not_written`, `failed` or `cancelled`); a failure adds `error_type`, a class name or fixed label only.
 - `frames` rows record status, anchor flag, processing time and model ID for debugging and the cap test.
 - `messages` rows record input mode, parsed result, STT and total latency for the voice decision test.
 - `GET /vision/status` exposes queue depth, running count and calls in the last minute.
@@ -191,6 +192,7 @@ text (keyboard dictation or typing; audio → text.transcribe is deferred, not i
 | `VISION_DB_URL` | unset (vision worker only) | Modal secret `second-look-vision-db`: DSN of the read-only role `secondlook_vision_ro` (§5.1 read-only exception, #126) |
 | `QWEN_CAP_PER_MIN` | 10 | 10 (cap test: 5, 3) |
 | `PARSER_TIMEOUT_S` | 1.5 | 1.5 (> 0 and ≤ 10) |
+| `RATE_LIMIT_PER_MIN` | 120 | 120 per token and route group; `0` disables (§10, #218) |
 | `QUEUE_MAX_DEPTH`, `QUEUE_EXPIRY_S`, `QUEUE_FULL_POLICY` | 10, 90, `drop_oldest` | same (O5 starting values, §6.1) |
 | `QUEUE_MAX_IN_FLIGHT`, `WORKER_TIMEOUT_S` | 2, 60 | same |
 | `VISION_CALL_TIMEOUT_S` | 50 | same; must be below `WORKER_TIMEOUT_S` (checked at startup with the modal vision provider, #111) |
@@ -429,7 +431,7 @@ class AssistantResponse(BaseModel):
 # vision/  (owner: Vision) — CPU, called in-process by the backend
 def screen(image: bytes, captured_at: datetime, state: "ScreeningState") -> ScreeningDecision: ...
 
-# vision/  — GPU, deployed as Modal functions, called via .remote() by the backend
+# vision/  — GPU, deployed as Modal functions, called via .spawn() by the backend
 def analyze_frame(image: bytes, frame_id: UUID, session_id: UUID,
                   captured_at: datetime, refs_version: int) -> FrameAnalysis: ...
 def embed_images(images: list[bytes]) -> list[list[float]]: ...   # 384 floats each
@@ -465,7 +467,7 @@ Each function ships with a mock in the same package (`vision/secondlook_vision/m
 3. **Retry:** analysis retries once only while bytes are still in memory; after a worker crash with no bytes, mark `failed`. Never save bytes to disk to enable recovery.
 4. **Glance rule (C1; amended by #105, Ali):** within one glance, save the first clear sighting and skip obvious repeats; each analyzed frame that sees the item again in the same glance updates `last_seen_at` (the latest frame that actually saw it; at most one UPDATE per analyzed frame, bounded by the cap; no pending-update buffer). A glance ends after 12 s without seeing that item (just above the 10 s anchor interval), or on a room change. Moved or ambiguous items stay separate rows. At low caps (5 or 3 calls/min) analyzed frames can be more than 12 s apart, so one long glance may split into extra rows; answers are unaffected because search orders by seen time (re-checked in M4-VIS-01).
 5. **Merge (strict):** merge a new sighting into an earlier row only if all hold: same session; same item; same non-null room; same non-null normalized location; matching visible detail; earlier row's `last_seen_at` within 60 s; consecutive analyzed frames (continuity); the earlier row is not already updated by another sighting in the same batch; and the two are not from the same frame. Otherwise insert.
-6. **Monotonic time:** `last_seen_at = greatest(last_seen_at, new.captured_at)`; `first_seen_at` never changes.
+6. **Monotonic time:** `last_seen_at = greatest(last_seen_at, new.captured_at)`; `first_seen_at` never changes. A merge from a view whose room is not tentative also clears `room_tentative` on the row (#207, #223).
 7. **Retention:** prune only terminal frame rows that no sighting references, after the retry window.
 
 ### 7.7 Search and continuation [AGREED; from A4, X1, feedback and C1]
@@ -547,7 +549,7 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 | Parser LLM | Qwen3-VL-4B-Instruct (shared with vision) | AGREED (C1) | Split to a separate text model only if answers exceed 2 s under vision load |
 | TTS | `expo-speech` on phone | AGREED | Piper not used |
 | Backend | FastAPI, Pydantic v2 | AGREED | |
-| DB | Supabase Postgres (free tier), project `aobiysdymkjzjsjjeyqo`; SQL migrations in repo | AGREED (project exists, empty) | Integration-only access |
+| DB | Supabase Postgres (free tier), project `aobiysdymkjzjsjjeyqo`; SQL migrations in repo | AGREED (project exists; migrations 0001-0003 applied to `public`, `test` lacks 0002, #157) | Integration-only access |
 | Mobile | Expo (React Native), Expo Go for the demo | AGREED (revised 2026-12-06, PR #21) | `ios/`, `android/` not committed |
 | Screening | OpenCV | AGREED | |
 | Tests | pytest, jest (app logic), schemathesis optional | AGREED | |
@@ -582,7 +584,8 @@ A contract change needs: the PR template's Architectural Impact Assessment, appr
 | DB unreachable on question | `outcome: storage_unavailable`, "I couldn't check the last sighting right now."; phone keeps the question for retry |
 | No match | "I haven't seen {item} yet." |
 | Recent frames pending | Answer from completed sightings; append "I'm still processing some recent views." |
-| GPU cold during demo | Avoided by `min_containers=1` during judging |
+| Demo token over `RATE_LIMIT_PER_MIN` on `POST /assistant/query` or `/rooms*` | 429 `RATE_LIMITED` with `Retry-After` (#218); the Ask screen keeps the question and asks to try again in a moment |
+| GPU cold during demo | Avoided by `min_containers=1` during judging (#156, deployed 2026-12-06 ~14:01 UTC, #157) |
 
 ## 12. Testing strategy
 
@@ -634,7 +637,7 @@ The system is accepted for the demo when:
 
 ### 13.1 Demo item list (#39)
 
-One list is shared by the vision test images, the parser's `known_items` and aliases, the voice examples and the demo script. Text confirmed it on #39; **Vision confirmation pending (Ali)**.
+One list is shared by the vision test images, the parser's `known_items` and aliases, the voice examples and the demo script. Text confirmed it on #39; Vision (Ali) confirmed keys, wallet, glasses and the two remotes on #39. `tests/test_demo_items.py` checks that every copy agrees with this list (#200, #217).
 
 | Item (`known_items`) | Aliases (rules parser) | Role in the demo |
 |---|---|---|

@@ -8,7 +8,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109)
+Last updated: 2026-12-06 (M5-ALL-01 consistency pass on main `d893877`: M3-INT-03 and M3-INT-04 merged; live deploy of `3cdf486` at ~14:01 UTC logged on #157)
 
 ---
 
@@ -20,16 +20,16 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 | M0 Architecture & setup | 12 | 12 | 0 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
 | M2 Independent development | 20 | 17 | 1 | 0 | — |
-| M3 Component integration | 6 | 1 | 2 | 0 | C3 reached 2026-12-06; C4 not reached |
+| M3 Component integration | 6 | 3 | 1 | 0 | C3 reached 2026-12-06; C4 not reached |
 | M4 Validation & refinement | 7 | 1 | 1 | 0 | — |
-| M5 Stabilization & delivery | 5 | 0 | 1 | 0 | C5 not reached |
+| M5 Stabilization & delivery | 5 | 0 | 3 | 0 | C5 not reached |
 
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 9 | None open. M4-VIS-01 deferred per #152 because C4 is not done. |
-| Text | 11 | 9 | M4-ALL-01 camera + microphone concurrency on the demo phone (with Integration, after the #79/#102 deploy) |
-| Integration | 31 | 21 | M2-INT-02 intake (#79) and M2-INT-04 write path (#102) merged; M2-INT-07 app capture (#72 merged) awaits the phone check; then M3-INT-01 live vision swap |
+| Text | 11 | 9 | M4-ALL-01 camera + microphone concurrency on the demo phone (with Integration, on the live stack deployed ~14:01 UTC, #157; #151) |
+| Integration | 31 | 23 | M3-INT-01 live vision swap (#149): backend and vision worker deployed ~14:01 UTC (#157), room setup on the phone next; then C4 (#150) and the freeze (M5-INT-02, #175) |
 | Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
 
 ### Checkpoint approvals
@@ -131,19 +131,19 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | COMPLETED | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 (085d02e) | Checkpoint C3. Issue #109. 13 conversations (19 steps) in fixtures/e2e/typed_recall.json pass in-process in CI. Deployed run 2026-12-06 ~08:25 UTC on main `ceec632`: PASS health + 13/13 PASS script (evidence on #109). Providers: `TEXT_PROVIDER=modal` with no text worker deployed, so the rules-parser fallback (#75) plus the real composer; the LLM parser path is not yet run E2E. Text signed off C3 on #109 (Ade, 2026-12-06), accepting this rules-parser run for C3; the deployed LLM-parser path stays a separate validation |
-| M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
+| M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | IN_PROGRESS | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | Issue #149. Backend (`VISION_PROVIDER=modal`) and vision worker deployed from `3cdf486` at ~14:01 UTC, health ok, vision warm (#157). At 14:32 UTC the 3 rooms had 0 reference photos; room setup and the capture walk on the demo phone are next (#149) |
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4. In-process half: `tests/e2e/test_walkthrough.py` runs cases 1–10 with mock vision models (#148); the deployed run is still to do |
-| M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | IN_REVIEW | Each row of §11 has a passing test or a documented manual check | tests/api/test_error_paths.py, docs/design-v1/ERROR_PATHS.md | #121 | Issue #108. Branch integration/error-paths (base main). With #79 and #102 on main, all 31 tests run (none skipped) |
-| M3-INT-04 | Privacy audit: no image/audio bytes in DB, logs or server disk | INT | P0 | M3-ALL-02 | IN_REVIEW | Audit script and result recorded | scripts/privacy_audit.py | #118 | Issue #110. Script, offline result and .gitignore fix in docs/design-v1/PRIVACY_AUDIT.md; live run (--live, --run-tests) after M3-ALL-02 |
+| M3-INT-03 | Error-path integration tests (MASTER_SPEC §11) | INT | P1 | M2-INT-06 | COMPLETED | Each row of §11 has a passing test or a documented manual check | tests/api/test_error_paths.py, docs/design-v1/ERROR_PATHS.md | #121 | Merged (#121, 2026-12-06); issue #108 closed. With #79 and #102 on main, all 31 tests run (none skipped). The §11 rate-limit row (#218) is covered by `tests/api/test_rate_limit.py` |
+| M3-INT-04 | Privacy audit: no image/audio bytes in DB, logs or server disk | INT | P0 | M3-ALL-02 | COMPLETED | Audit script and result recorded | scripts/privacy_audit.py | #118 | Merged (#118, 2026-12-06); issue #110 closed. Script, offline result and .gitignore fix in docs/design-v1/PRIVACY_AUDIT.md; offline re-run on `d893877` has no FAIL. The live run (--live, --run-tests) is still to do after M3-ALL-02 |
 
 ### M4 — Validation and refinement
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M4-VIS-01 | Cap test 10 / 5 / 3 per min | VIS + INT | P1 | C4, O6 | DEFERRED | Recall, delay, GPU cost per cap recorded; cap chosen by agreed rule | tests/vision/cap/ | | #152: C4 live walkthrough not done before code freeze; cap stays at the current default. Define "within ~5%" before running. |
 | M4-TXT-01 | Keyboard-flow test on demo phone | TXT | P1 | M2-TXT-05 | COMPLETED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | #164 | Issue #151. 2026-12-06, iPhone 16, iOS 27.2.1 (known difference from 26.2), Expo Go over tunnel, app in fake mode: five Ask-screen keyboard checks passed, dictation worked with ~1 s delay (end of speech to text in field), and follow-up checks (speech playback, camera-open operation, offline) completed with no failures reported ([evidence on #151](https://github.com/adeoluwa-4/second-look/issues/151#issuecomment-7456870158)). Not tested: a real-backend lookup (fake mode only), covered by M3-ALL-02 |
-| M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/, scripts/latency_under_load.py | | Prep: `scripts/latency_under_load.py` (#130) measures idle vs 1 fps-loaded p50/p95; Chipo runs it on the deployed stack after C4 (M3-ALL-02); not run yet |
-| M4-INT-02 | Ask screen: one-tap "Those aren't mine" button after an answer (FR-12, §13 criterion 4) | INT | P1 | M2-TXT-05, M2-INT-05 | IN_REVIEW | Shown only after `answered`; sends `Those aren't mine.` with the same request and conversation as typed input; accessible label; disabled while a request is in flight; app tests pass; Ade's check on the demo phone | app/src/voice/ask.ts, app/src/screens/AskScreen.tsx | #191 | Issue #176. Branch integration/reject-match-button; reviewer Ade (Ask screen owner) |
+| M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/, scripts/latency_under_load.py | | Issue #186. Prep: `scripts/latency_under_load.py` (#130, merged in #133) measures idle vs 1 fps-loaded p50/p95; `--dry-run` passed on `afe61ee` (Ali, #175). Chipo runs it on the deployed stack after C4 (M3-ALL-02); the live run is not done yet |
+| M4-INT-02 | Ask screen: one-tap "Those aren't mine" button after an answer (FR-12, §13 criterion 4) | INT | P1 | M2-TXT-05, M2-INT-05 | IN_REVIEW | Shown only after `answered`; sends `Those aren't mine.` with the same request and conversation as typed input; accessible label; disabled while a request is in flight; app tests pass; Ade's check on the demo phone | app/src/voice/ask.ts, app/src/screens/AskScreen.tsx | #191 | Merged (#191, 2026-12-06); issue #176 closed. Ade's check on the demo phone is still to do |
 | M4-ALL-01 | Camera + microphone concurrency on demo phone | TXT + INT | P0 | M2-TXT-05, M2-INT-07 | NOT_STARTED | Capture continues while listening, or the agreed fallback is documented | — | | Pausing capture needs Vision approval |
 | M4-ALL-02 | Defect triage and fixes | ALL | P0 | C4 | NOT_STARTED | No open P0 defects | — | | |
 | M4-VIS-02 | Contingency model evaluation (only if runtime fails) | VIS | P2 | runtime fails | DEFERRED | Same-contract proof test passes; Vision approves | — | | ADR-0002 clause |
@@ -151,11 +151,11 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M5 — Stabilization and delivery
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M5-INT-01 | Full regression on the release candidate | INT | P0 | M4 P0 | IN_PROGRESS | Unit, contract, integration, E2E all pass twice | `scripts/release_check.py` | | Prep on `integration/release-check` (#131): `release_check.py --ref <rc>` runs the offline regression twice; passed twice on main 8a32255. The run on the release candidate is still to do |
-| M5-ALL-01 | Documentation consistency review | ALL | P1 | M5-INT-01 | NOT_STARTED | Spec, roadmap, tracker, ADRs consistent | docs/ | | |
-| M5-INT-02 | Demo freeze: tag `v1.0-demo`, reset DB, `min_containers=1`, health check | INT | P0 | M5-INT-01 | NOT_STARTED | Tag pushed; health all warm; spend limit verified | scripts/demo_check.py | | Checkpoint C5. Prep: `scripts/demo_check.py` (#120): health, scripted recall, warm-container and spend-limit checks. Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Freeze" (#135) `GET /health` reports live `db_ping` and `vision_state` warm/cold, and demo_check reads them (#142) |
+| M5-INT-01 | Full regression on the release candidate | INT | P0 | M4 P0 | IN_PROGRESS | Unit, contract, integration, E2E all pass twice | `scripts/release_check.py` | #134 | Issue #187. `release_check.py --ref <rc>` (#131, merged in #134) runs the offline regression twice; PASS, all 9 checks in both runs, on main `d893877` (Ali, [#175](https://github.com/adeoluwa-4/second-look/issues/175#issuecomment-7458799769)). The run on the `v1.0-demo` tag is still to do |
+| M5-ALL-01 | Documentation consistency review | ALL | P1 | M5-INT-01 | IN_REVIEW | Spec, roadmap, tracker, ADRs consistent | docs/ | #233 | Issue #181. Final pass on `d893877`: README, MASTER_SPEC, ERROR_PATHS, DEMO_SCRIPT, DEMO_RUNBOOK, PRIVACY_AUDIT, infra and scripts READMEs, this tracker |
+| M5-INT-02 | Demo freeze: tag `v1.0-demo`, reset DB, `min_containers=1`, health check | INT | P0 | M5-INT-01 | IN_PROGRESS | Tag pushed; health all warm; spend limit verified | scripts/demo_check.py | #156 | Issue #175. `min_containers=1` merged (#156) and deployed ~14:01 UTC (#157); the DB reset, the tag and the F7 check are still to do. Checkpoint C5. Prep: `scripts/demo_check.py` (#120): health, scripted recall, warm-container and spend-limit checks. Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Freeze" (#135) `GET /health` reports live `db_ping` and `vision_state` warm/cold, and demo_check reads them (#142) |
 | M5-ALL-02 | Rehearsal + backup video | ALL | P0 | M5-INT-02 | NOT_STARTED | Demo script passes twice; video saved outside the repo | docs/design-v1/DEMO_SCRIPT.md | | Script written (#155): 3-minute flow, roles, fallbacks, backup-video shot list; rehearsal after M5-INT-02 |
-| M5-INT-03 | Post-demo: scale to zero, rotate demo token | INT | P1 | Demo | NOT_STARTED | No warm containers; old token rejected | — | | Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Post-demo" (#135) |
+| M5-INT-03 | Post-demo: scale to zero, rotate demo token | INT | P1 | Demo | NOT_STARTED | No warm containers; old token rejected | — | | Issues #185, #188. Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Post-demo" (#135); post-demo script in PR #197 (open); the live run happens after judging |
 
 ---
 

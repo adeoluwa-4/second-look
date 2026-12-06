@@ -83,7 +83,7 @@ The Narrator calls them; nobody debugs in front of the judges.
 |---|---|---|
 | Dictation fails or mishears | Type the question in the same field; the answer is the same either way (G3) | "Typing works the same way." |
 | The keys answer ends with *"I'm still processing some recent views."*, or gives the seeded silver-ring keys | Carry on: it is the honest answer from what is already analysed. Ask again after the remote beats if time allows | "It answers from what it has analysed so far, and says so." |
-| The keys answer says *"probably in the Kitchen"* | Fine: an acceptable answer. The room had fewer than 2 of 3 agreeing views, so the composer says the room is tentative (§6.1) | "It says *probably* when it isn't sure of the room." |
+| The keys answer says *"probably in the Kitchen"* | Fine: an acceptable answer. The room had fewer than 2 of 3 agreeing views, so the composer says the room is tentative (§6.1). With #223, a later view that confirms the room clears the flag on the merged sighting; it is live once the tag is deployed (runbook F4) | "It says *probably* when it isn't sure of the room." |
 | The live keys never show up (GPU worker slow or down) | Skip to the remote beats. They use seeded data and need no GPU: search and answers run on the CPU backend | "Here's the same thing with data we captured earlier." |
 | *"I couldn't check the last sighting right now."* (database unreachable) | Ask once more. If it repeats, switch to the backup video | "That's the honest error when storage is down. Let me show you the recording." |
 | Home shows **Backend unavailable**, or no network | Switch to the hotspot, tap **Check again**. If still down within 20 s, play the backup video | — |
