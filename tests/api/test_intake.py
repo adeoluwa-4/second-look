@@ -512,3 +512,59 @@ def test_default_screening_uses_vision_when_installed_else_stand_in() -> None:
         assert (screen, new_state) == (stub_screen, StubScreeningState)
     else:
         assert (screen, new_state) == (vision_screen, ScreeningState)
+
+
+# ---------------------------------------------------------------- store off the event loop (#147)
+
+
+def test_slow_store_does_not_block_health() -> None:
+    """The Postgres store is synchronous; intake runs it in the threadpool, so a slow
+    store call during an upload never stalls the event loop (a concurrent /health)."""
+    import time
+
+    from secondlook_api.sessions import MemorySessionStore
+
+    entered, release = threading.Event(), threading.Event()
+
+    class SlowStore(MemorySessionStore):
+        def get_session(self, session_id):
+            if not entered.is_set():
+                entered.set()
+                release.wait(5)  # stands in for a slow database round trip
+            return super().get_session(session_id)
+
+    app = create_app(load_settings(demo_token=TOKEN))
+    app.state.screening = SessionScreening(stub_screen, StubScreeningState)
+    app.state.session_store = SlowStore()
+    with TestClient(app) as c:
+        sid = start(c)
+        result: dict = {}
+        t = threading.Thread(target=lambda: result.update(r=upload(c, sid)))
+        t.start()
+        try:
+            assert entered.wait(5), "upload never reached the store"
+            began = time.monotonic()
+            health = c.get(f"{API_PREFIX}/health")
+            waited = time.monotonic() - began
+        finally:
+            release.set()
+            t.join(10)
+    assert health.status_code == 200
+    assert waited < 4, "health waited for the slow store: the event loop was blocked"
+    assert result["r"].status_code == 202
+
+
+def test_intake_never_moves_a_frame_back_to_queued() -> None:
+    """Intake writes the admitted frame's status after the queue may already have handed
+    it to the worker (#147): 'queued' must not overwrite running or a final status."""
+    from secondlook_api.sessions import FrameRecord, MemorySessionStore
+
+    store = MemorySessionStore()
+    session = store.create_session(datetime.now(UTC))
+    f = FrameRecord(uuid4(), session.session_id, datetime.now(UTC), "queued")
+    assert store.claim_frame(f)
+    for later in ("running", "completed"):
+        store.set_frame_status(f.frame_id, later)
+        store.set_frame_status(f.frame_id, "queued", is_anchor=True)
+        got = store.get_frame(f.frame_id)
+        assert got.status == later and got.is_anchor is True

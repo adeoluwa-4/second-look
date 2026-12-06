@@ -19,7 +19,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 |---|---|---|---|---|---|
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
-| M2 Independent development | 20 | 13 | 5 | 0 | — |
+| M2 Independent development | 20 | 15 | 3 | 0 | — |
 | M3 Component integration | 6 | 1 | 0 | 0 | C3 reached 2026-12-06; C4 not reached |
 | M4 Validation & refinement | 6 | 1 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
@@ -27,7 +27,7 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
-| Vision | 11 | 7 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
+| Vision | 11 | 9 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
 | Text | 11 | 9 | M4-ALL-01 camera + microphone concurrency on the demo phone (with Integration, after the #79/#102 deploy) |
 | Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
 | Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
@@ -46,7 +46,6 @@ Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109
 ## 2. Current blockers
 | # | Blocker | Blocks | Owner | Resolution |
 |---|---|---|---|---|
-| B2 | Reference runtime pins (vLLM 0.10.1.1) cannot serve Qwen3-VL (needs ≥ 0.11) | M2-VIS-04, M3-INT-01 | INT | M1-INT-07 |
 
 ## 3. Upcoming dependencies
 | When this completes | It unblocks |
@@ -73,7 +72,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M0-INT-02 | PR template (git skill update and branch protection deferred, C1 D-I7) | INT | P2 | — | COMPLETED | Template in `.github/` | .github/pull_request_template.md | #15 | Issue #11 |
 | M0-INT-03 | CI skeleton: lint + pytest + contract tests (no GPU) | INT | P1 | M0-INT-01 | COMPLETED | CI green on an empty PR | .github/workflows/ci.yml | #20 | Issue #10. First merged into integration/scaffold by mistake (#18) |
 | M0-INT-04 | Resolve PR #2 (integration design rev 2 + review response) | INT | P1 | — | COMPLETED | PR merged or closed with a note pointing to MASTER_SPEC | docs/ | #2 | Closed; superseded by design-v1 |
-| M0-INT-05 | Update Integration docs for the keyboard-dictation decision (diagram, privacy, errors, tests, roadmap, tracker) | INT | P1 | M0-TXT-02 | IN_REVIEW | No design-v1 doc lists Whisper or a development build in the demo path | docs/design-v1/ | #23 | Branch integration/voice-followup; also applies the open #21 review fixes |
+| M0-INT-05 | Update Integration docs for the keyboard-dictation decision (diagram, privacy, errors, tests, roadmap, tracker) | INT | P1 | M0-TXT-02 | IN_REVIEW | No design-v1 doc lists Whisper or a development build in the demo path | docs/design-v1/ | #24, #184 | Issue #23 (closed by #24). Follow-up issue #179, branch integration/m0-int-05-demo-path: MASTER_SPEC §5.3 C and ADR-0001 still named Whisper in the demo path |
 | M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | #17 | Issue #14 · `vision/doc-sync` |
 | M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | COMPLETED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #27 | Team approved 15 synthetic stills in place of phone photos. Survey and labels posted in #7. Feeds M2-VIS-05. Branch vision/dataset-survey |
 | M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | COMPLETED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #19 | Decision part done at C1; voice guide submitted on text/doc-sync (#13); issue #12 tracks the remaining input decision |
@@ -87,7 +86,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M1-INT-02 | Settings + provider selection (`*_PROVIDER=mock|modal`) | INT | P0 | M1-INT-01 | COMPLETED | Switching env var swaps implementation with no code change; tested | shared/secondlook_shared/config.py, backend/secondlook_api/providers.py | #53 | Issue #30 |
 | M1-INT-03 | DB migration v1 + test-DB approach (O10) | INT | P0 | M1-INT-01 | COMPLETED | Migration applies twice cleanly to a fresh test schema; tables mirror contracts; no image/audio columns | db/migrations/0001_init.sql, scripts/db_migrate.py, scripts/reset.py, tests/db/ | #77 | Issue #31. `test` migrated twice; `public` migrated |
 | M1-INT-04 | Backend skeleton: FastAPI, error envelope, auth, health, structured logging; deploy CPU app to Modal | INT | P0 | M1-INT-02 | COMPLETED | `/api/v1/health` 200 on Modal; error envelope tested; logs contain request_id and no payload bytes | backend/secondlook_api/, infra/modal_app.py | #76 | Issue #32. Deployed on Modal; health OK |
-| M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | COMPLETED | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33. Ade: Expo Go on iPhone, real mode, Home shows "Backend OK" from the deployed Modal backend (2026-12-06, comment on #33) |
+| M1-INT-05 | Expo app shell, navigation, API client, generated TS types | INT | P0 | M1-INT-04 | COMPLETED | App in Expo Go shows health status from the deployed backend | app/ | #46 | Issue #33. Ade: Expo Go on iPhone, real mode, Home shows "Backend OK" from the deployed Modal backend (2026-12-06, comment on #33). HTTP client unit tests (fake fetch): issue #174 |
 | M1-VIS-01 | Vision fixtures + mock: empty, failed, doorway (room null, landmark location), tentative room, items seen but none saved (completed + []), two same-label items, multi-item | VIS | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock returns them deterministically | shared/secondlook_shared/fixtures/vision/, vision/secondlook_vision/mock.py | #70 | Issue #34. O4 closed at C1 |
 | M1-TXT-01 | Text fixtures + mock: ≥ 30-utterance table with expected ParsedQuestion; SightingView → expected sentence cases | TXT | P0 | M1-INT-01 | COMPLETED | Fixtures validate; mock parser/composer pass the tables | shared/secondlook_shared/fixtures/text/, text/secondlook_text/mock.py | #35 | Include all VOICE_AUDIO.md §4 examples. `suggested_item` cases (#8): a description that maps to a known item → suggestion and clarification; a description of an item never seen → no suggestion, ask which item; a model suggestion not in `known_items` → dropped; "no" followed by a standalone "yes" → no search for the rejected item, ask what to look for. Branch text/fixtures: 33 questions (37 with text/rules-compose), 6 clarification sequences, 24 answer cases (29 with text/rules-compose); depends on #41 |
 | M1-INT-06 | Contract test suite (fixtures, mocks, OpenAPI snapshot) → C2 | INT | P0 | M1-VIS-01, M1-TXT-01 | COMPLETED | CI fails on any contract drift; O4 decided | tests/contracts/ | #74 | Checkpoint C2. Issue #36. Merged aa9cf25, CI green; 496 contract tests pass. Ali, Ade and Chipo signed off C2 on #36 |
@@ -102,8 +101,8 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M2-VIS-01 | Screening: sharpness, whole + regional change, near-duplicate grouping, fixed 10 s anchor | VIS | P0 | C1 | COMPLETED | Unit tests: extra views never move the anchor; duplicates dropped; regional change detected | vision/secondlook_vision/screening.py, tests/vision/ | #73 | Merged db7ae10 (#73); issue #55 closed. Issue #55. Threshold tuning in M2-VIS-06 |
 | M2-VIS-02 | Room embedding + matcher (cosine, margin over next different room, smoothing, unknown) | VIS | P0 | C1 | COMPLETED | Tests on stored vectors: return visit matches; ambiguous → unknown | vision/secondlook_vision/rooms.py | #84 | Merged f715254 (#84); issue #56 closed. Issue #56. Stored-vector tests pass. Calibration in #60. |
 | M2-VIS-03 | Qwen3-VL description: prompt, guided JSON, normalization → FrameAnalysis | VIS | P0 | C2 | COMPLETED | Output validates; failure ≠ empty; unsupported room/location → null | vision/secondlook_vision/describe.py, normalize.py, prompts/ | #103 | Merged (#103); issue #57 closed |
-| M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | IN_REVIEW | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | #119 | Issue #58. Branch vision/modal-worker, stacked on #111 and #103. Reads references with the read-only role (#58, option A); needs Integration's role migration, the second-look-vision-db secret and a Postgres room store. Not yet run on a GPU. Blocked by B2 |
-| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | IN_PROGRESS | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | #138 | Issue #59. Branch vision/proof-run. Scorer and labels format merged (#112). Labels for 20 photos and the Modal provider in (#138); real-model run pending. Photos stay local; images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
+| M2-VIS-04 | Modal vision worker (`analyze_frame`, `embed_images`) | VIS | P0 | M1-INT-07, M2-VIS-02, M2-VIS-03 | COMPLETED | Worker passes contract test on fixtures; reloads refs on `refs_version` change, never rolls back | infra/modal_vision.py | #119 | Merged 3b04f93 (#119), image fix 10a200e (#163). Issue #58. Branch vision/modal-worker, stacked on #111 and #103. Reads references with the read-only role (#58, option A); needs Integration's role migration, the second-look-vision-db secret and a Postgres room store. Run on Modal L4 on 2026-12-06: test frame completed with the read-only role (#58, #157). |
+| M2-VIS-05 | Proof test: 15–20 labeled photos | VIS | P1 | M2-VIS-04 | COMPLETED | Recall, invented items, surface accuracy, s/frame, JSON validity recorded | tests/vision/proof/ (no images committed) | #138 | Merged f5b5845 (#138). Real-model run on Modal L4, 2026-12-06: recall 17/17, 5 invented, surface 16/17, 2.01 s/frame (warm), JSON 20/20; details on #59. Photos stay local; images cover every demo item in MASTER_SPEC §13.1 (#39, #40) |
 | M2-VIS-06 | Decide O5: thresholds, reference counts, refresh limits, queue depth/expiry | VIS | P0 | M2-VIS-02 | COMPLETED | Values recorded in MASTER_SPEC | docs/design-v1/MASTER_SPEC.md | #87 | Merged 099b4f8 (#87); issue #60 closed. Issue #60. Starting settings in MASTER_SPEC §6.1, including M2-INT-03 queue policy. Phone, DINOv2, and cap calibration pending. |
 
 #### Text
@@ -143,7 +142,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 |---|---|---|---|---|---|---|---|---|---|
 | M4-VIS-01 | Cap test 10 / 5 / 3 per min | VIS + INT | P1 | C4, O6 | NOT_STARTED | Recall, delay, GPU cost per cap recorded; cap chosen by agreed rule | tests/vision/cap/ | | Define "within ~5%" first |
 | M4-TXT-01 | Keyboard-flow test on demo phone | TXT | P1 | M2-TXT-05 | COMPLETED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | #164 | Issue #151. 2026-12-06, iPhone 16, iOS 27.2.1 (known difference from 26.2), Expo Go over tunnel, app in fake mode: five Ask-screen keyboard checks passed, dictation worked with ~1 s delay (end of speech to text in field), and follow-up checks (speech playback, camera-open operation, offline) completed with no failures reported ([evidence on #151](https://github.com/adeoluwa-4/second-look/issues/151#issuecomment-7456870158)). Not tested: a real-backend lookup (fake mode only), covered by M3-ALL-02 |
-| M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/ | | |
+| M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/, scripts/latency_under_load.py | | Prep: `scripts/latency_under_load.py` (#130) measures idle vs 1 fps-loaded p50/p95; Chipo runs it on the deployed stack after C4 (M3-ALL-02); not run yet |
 | M4-ALL-01 | Camera + microphone concurrency on demo phone | TXT + INT | P0 | M2-TXT-05, M2-INT-07 | NOT_STARTED | Capture continues while listening, or the agreed fallback is documented | — | | Pausing capture needs Vision approval |
 | M4-ALL-02 | Defect triage and fixes | ALL | P0 | C4 | NOT_STARTED | No open P0 defects | — | | |
 | M4-VIS-02 | Contingency model evaluation (only if runtime fails) | VIS | P2 | B2 unresolved | DEFERRED | Same-contract proof test passes; Vision approves | — | | ADR-0002 clause |
@@ -153,9 +152,9 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 |---|---|---|---|---|---|---|---|---|---|
 | M5-INT-01 | Full regression on the release candidate | INT | P0 | M4 P0 | NOT_STARTED | Unit, contract, integration, E2E all pass twice | — | | |
 | M5-ALL-01 | Documentation consistency review | ALL | P1 | M5-INT-01 | NOT_STARTED | Spec, roadmap, tracker, ADRs consistent | docs/ | | |
-| M5-INT-02 | Demo freeze: tag `v1.0-demo`, reset DB, `min_containers=1`, health check | INT | P0 | M5-INT-01 | NOT_STARTED | Tag pushed; health all warm; spend limit verified | scripts/demo_check.py | | Checkpoint C5. Prep: `scripts/demo_check.py` (#120): health, scripted recall, warm-container and spend-limit checks |
-| M5-ALL-02 | Rehearsal + backup video | ALL | P0 | M5-INT-02 | NOT_STARTED | Demo script passes twice; video saved outside the repo | — | | |
-| M5-INT-03 | Post-demo: scale to zero, rotate demo token | INT | P1 | Demo | NOT_STARTED | No warm containers; old token rejected | — | | |
+| M5-INT-02 | Demo freeze: tag `v1.0-demo`, reset DB, `min_containers=1`, health check | INT | P0 | M5-INT-01 | NOT_STARTED | Tag pushed; health all warm; spend limit verified | scripts/demo_check.py | | Checkpoint C5. Prep: `scripts/demo_check.py` (#120): health, scripted recall, warm-container and spend-limit checks. Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Freeze" (#135) |
+| M5-ALL-02 | Rehearsal + backup video | ALL | P0 | M5-INT-02 | NOT_STARTED | Demo script passes twice; video saved outside the repo | docs/design-v1/DEMO_SCRIPT.md | | Script written (#155): 3-minute flow, roles, fallbacks, backup-video shot list; rehearsal after M5-INT-02 |
+| M5-INT-03 | Post-demo: scale to zero, rotate demo token | INT | P1 | Demo | NOT_STARTED | No warm containers; old token rejected | — | | Checklist: [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md) "Post-demo" (#135) |
 
 ---
 
