@@ -5,6 +5,9 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { useAnnouncement } from '../a11y/announce';
+import { capturePhaseText } from '../a11y/announcer';
+import type { CapturePhase } from '../a11y/announcer';
 import type { FrameStatus, SessionStopped } from '../api';
 import { api, ApiError } from '../api';
 import { pickSmallPictureSize, takeCachedPicture, useOnInterruption } from '../camera/camera';
@@ -19,7 +22,7 @@ import {
 } from '../camera/uploadPolicy';
 import type { ScreenProps } from '../navigation';
 import { resetConversation } from '../voice/conversation';
-import { Body, Button, Screen } from './ui';
+import { Body, Button, MAX_FONT_SCALE, Screen } from './ui';
 
 /** What happened to each frame on the phone: a 202 intake status, or a phone-side outcome. */
 type FrameOutcome = FrameStatus | 'rejected' | 'gave_up' | 'too_large';
@@ -29,8 +32,6 @@ interface PendingFrame {
   capturedAt: string;
   uri: string;
 }
-
-type Phase = 'idle' | 'starting' | 'capturing' | 'stopping';
 
 const OUTCOME_LABEL: Record<FrameOutcome, string> = {
   queued: 'queued for analysis',
@@ -57,7 +58,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const cameraRef = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<CapturePhase>('idle');
   const [counts, setCounts] = useState<Partial<Record<FrameOutcome, number>>>({});
   const [summary, setSummary] = useState<SessionStopped | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +66,16 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
   const sessionRef = useRef<string | null>(null);
   const loopRef = useRef<CaptureLoop<PendingFrame> | null>(null);
   const abortedRef = useRef(false);
+
+  // VoiceOver hears each capture state, error and session summary (NFR-7); Android reads the
+  // live region instead.
+  const phaseText = capturePhaseText(phase, ready);
+  useAnnouncement(phaseText);
+  useAnnouncement(error);
+  const summaryText =
+    summary &&
+    `Session stopped. Server received ${summary.frames_received} photos, analyzed ${summary.frames_analyzed}.`;
+  useAnnouncement(summaryText);
 
   const record = useCallback((o: FrameOutcome) => setCounts((c) => tallyStatus(c, o)), []);
 
@@ -217,11 +228,8 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
         />
       </View>
 
-      <Text style={styles.state} accessibilityLiveRegion="polite">
-        {phase === 'idle' && (ready ? 'Ready to look around.' : 'Starting camera...')}
-        {phase === 'starting' && 'Starting session...'}
-        {phase === 'capturing' && 'Looking around: one photo each second.'}
-        {phase === 'stopping' && 'Finishing the last photos...'}
+      <Text style={styles.state} accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {phaseText}
       </Text>
 
       {phase === 'idle' && <Button label="Start capture" onPress={() => void start()} disabled={!ready} />}
@@ -243,11 +251,7 @@ export default function CaptureScreen({ navigation }: ScreenProps<'Capture'>) {
         </View>
       )}
 
-      {summary && (
-        <Body>
-          Session stopped. Server received {summary.frames_received} photos, analyzed {summary.frames_analyzed}.
-        </Body>
-      )}
+      {summaryText && <Body>{summaryText}</Body>}
     </Screen>
   );
 }

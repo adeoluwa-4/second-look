@@ -2,12 +2,14 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { deliverAnswer } from '../a11y/announcer';
+import { announce, useScreenReader } from '../a11y/announce';
 import { api } from '../api';
 import type { AssistantResponse } from '../api';
 import { getConversationId, setConversationId } from '../voice/conversation';
 import { describeAskError, EMPTY_QUESTION } from '../voice/messages';
 import { speak, stopSpeaking } from '../voice/speak';
-import { Body, Button } from './ui';
+import { Body, Button, MAX_FONT_SCALE } from './ui';
 
 // Ask screen (M2-TXT-05, Text). The mic button focuses the field; the user taps the iPhone
 // keyboard microphone to dictate, or types. Nothing is sent until Search is pressed, because
@@ -24,6 +26,7 @@ export default function AskScreen() {
   const [busy, setBusy] = useState(false);
   const [response, setResponse] = useState<AssistantResponse | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const screenReaderOn = useScreenReader();
 
   useEffect(() => {
     mounted.current = true;
@@ -37,6 +40,7 @@ export default function AskScreen() {
     const text = question.trim();
     if (!text) {
       setProblem(EMPTY_QUESTION); // never submit an empty question
+      announce(EMPTY_QUESTION);
       return;
     }
     if (submitting.current) return;
@@ -55,9 +59,14 @@ export default function AskScreen() {
       if (!mounted.current) return;
       setResponse(r);
       if (r.outcome !== 'storage_unavailable') setQuestion('');
-      speak(r.answer); // the same text that is shown
+      // The same text that is shown; read by VoiceOver when it is on, else by expo-speech.
+      deliverAnswer(r.answer, screenReaderOn, { announce, speak });
     } catch (e) {
-      if (mounted.current) setProblem(describeAskError(e));
+      if (mounted.current) {
+        const message = describeAskError(e);
+        setProblem(message);
+        announce(message);
+      }
     } finally {
       submitting.current = false;
       if (mounted.current) setBusy(false);
@@ -78,7 +87,7 @@ export default function AskScreen() {
         style={styles.mic}
         onPress={() => field.current?.focus()}
       >
-        <Text style={styles.micLabel}>🎙  Open keyboard</Text>
+        <Text style={styles.micLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>🎙  Open keyboard</Text>
       </Pressable>
 
       <TextInput
@@ -87,6 +96,7 @@ export default function AskScreen() {
         placeholder="Where are my keys?"
         placeholderTextColor="#647269"
         style={styles.field}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         value={question}
         onChangeText={(t) => {
           setQuestion(t);
@@ -104,20 +114,20 @@ export default function AskScreen() {
 
       {problem && (
         <View accessibilityLiveRegion="polite" style={styles.problem}>
-          <Text style={styles.problemText}>{problem}</Text>
+          <Text style={styles.problemText} maxFontSizeMultiplier={MAX_FONT_SCALE}>{problem}</Text>
         </View>
       )}
 
       {response && !problem && (
         <View accessibilityLiveRegion="polite" style={styles.answerBox}>
-          <Text style={styles.asked}>You asked: {response.transcript}</Text>
-          <Text style={styles.answer}>{response.answer}</Text>
+          <Text style={styles.asked} maxFontSizeMultiplier={MAX_FONT_SCALE}>You asked: {response.transcript}</Text>
+          <Text style={styles.answer} maxFontSizeMultiplier={MAX_FONT_SCALE}>{response.answer}</Text>
           {response.outcome === 'needs_clarification' && (
             <Body>Answer yes or no, or say which item you mean.</Body>
           )}
           <View style={styles.row}>
             <View style={styles.rowItem}>
-              <Button label="Say it again" onPress={() => speak(response.answer)} />
+              <Button label="Say it again" onPress={() => deliverAnswer(response.answer, screenReaderOn, { announce, speak })} />
             </View>
             <View style={styles.rowItem}>
               <Button label="Stop" onPress={stopSpeaking} />

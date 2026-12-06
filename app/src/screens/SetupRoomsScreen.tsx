@@ -6,12 +6,14 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useAnnouncement } from '../a11y/announce';
+import { photoCountText } from '../a11y/announcer';
 import type { Room } from '../api';
 import { api, ApiError } from '../api';
 import { pickSmallPictureSize, takeCachedPicture, useOnInterruption } from '../camera/camera';
 import { deleteCached, purgeCache } from '../camera/frameCache';
 import { MAX_REFERENCE_BATCH, uploadThenDiscard, uuidV4 } from '../camera/uploadPolicy';
-import { Body, Button, Screen } from './ui';
+import { Body, Button, MAX_FONT_SCALE, Screen, Title } from './ui';
 
 function describeError(e: unknown): string {
   if (e instanceof ApiError) return `${e.code}: ${e.message}`;
@@ -39,6 +41,8 @@ export default function SetupRoomsScreen() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useAnnouncement(message); // VoiceOver hears room results and errors (NFR-7)
 
   const run = useCallback(
     async (label: string, fn: () => Promise<unknown>) => {
@@ -76,6 +80,7 @@ export default function SetupRoomsScreen() {
       <Body>Name each room, then take 8 to 20 photos of it from different spots so SecondLook can recognize it.</Body>
       <TextInput
         style={styles.input}
+        maxFontSizeMultiplier={MAX_FONT_SCALE}
         value={newName}
         onChangeText={setNewName}
         placeholder="Room name, e.g. Kitchen"
@@ -104,6 +109,7 @@ export default function SetupRoomsScreen() {
             <>
               <TextInput
                 style={styles.input}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
                 value={renaming.name}
                 onChangeText={(name) => setRenaming({ roomId: room.room_id, name })}
                 maxLength={NAME_MAX}
@@ -123,7 +129,7 @@ export default function SetupRoomsScreen() {
             </>
           ) : (
             <>
-              <Text style={styles.roomName}>{room.name}</Text>
+              <Title style={styles.roomName}>{room.name}</Title>
               <Body>
                 {room.reference_count === 0 ? 'No photos yet' : `${room.reference_count} reference photos`}
               </Body>
@@ -160,6 +166,12 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
   const urisRef = useRef<string[]>([]);
   urisRef.current = uris;
   const abortedRef = useRef(false);
+
+  // VoiceOver hears the count after each photo, and any error (NFR-7). Android reads the live
+  // region for the count.
+  const countText = photoCountText(uris.length, MAX_REFERENCE_BATCH);
+  useAnnouncement(countText);
+  useAnnouncement(error);
 
   const discardAll = useCallback(() => {
     urisRef.current.forEach(deleteCached);
@@ -225,7 +237,7 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
 
   return (
     <Screen>
-      <Text style={styles.roomName}>Photos of {room.name}</Text>
+      <Title style={styles.roomName}>Photos of {room.name}</Title>
       <View style={styles.preview}>
         <CameraView
           ref={cameraRef}
@@ -239,8 +251,8 @@ function ReferenceCapture({ room, onDone }: { room: Room; onDone: (note: string 
           }}
         />
       </View>
-      <Text style={styles.count} accessibilityLiveRegion="polite">
-        {uris.length} of {MAX_REFERENCE_BATCH} photos taken
+      <Text style={styles.count} accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        {countText}
       </Text>
       <Button
         label="Take photo"

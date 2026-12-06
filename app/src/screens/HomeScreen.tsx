@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { useAnnouncement } from '../a11y/announce';
 import { api, ApiError } from '../api';
 import { config } from '../config';
 import type { ScreenProps } from '../navigation';
-import { Body, Button, Screen } from './ui';
+import { Body, Button, Screen, Title } from './ui';
 
 type Health = { state: 'loading' } | { state: 'ok'; detail: string } | { state: 'error'; message: string };
 
@@ -37,19 +38,28 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
     void check();
   }, [check]);
 
+  // VoiceOver hears the result of each check (NFR-7); Android reads the live region instead.
+  useAnnouncement(
+    health.state === 'ok'
+      ? `Backend OK. ${health.detail}`
+      : health.state === 'error'
+        ? `Backend unavailable. ${health.message}`
+        : null,
+  );
+
   return (
     <Screen>
       <View style={styles.status} accessibilityLiveRegion="polite">
         {health.state === 'loading' && <ActivityIndicator size="large" accessibilityLabel="Checking backend" />}
         {health.state === 'ok' && (
           <>
-            <Text style={[styles.headline, styles.ok]}>Backend OK</Text>
+            <Title style={[styles.headline, styles.ok]}>Backend OK</Title>
             <Body>{health.detail}</Body>
           </>
         )}
         {health.state === 'error' && (
           <>
-            <Text style={[styles.headline, styles.bad]}>Backend unavailable</Text>
+            <Title style={[styles.headline, styles.bad]}>Backend unavailable</Title>
             <Body>{health.message}</Body>
           </>
         )}
@@ -68,7 +78,7 @@ export default function HomeScreen({ navigation }: ScreenProps<'Home'>) {
 
 const styles = StyleSheet.create({
   status: { minHeight: 96, justifyContent: 'center', gap: 8 },
-  headline: { fontSize: 28, fontWeight: '700' },
+  headline: { fontSize: 28 },
   ok: { color: '#1b6e2a' },
   bad: { color: '#a11a1a' },
 });
