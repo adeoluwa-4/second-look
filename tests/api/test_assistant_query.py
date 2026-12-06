@@ -442,6 +442,11 @@ def test_decide_named_item_with_reply_no_and_pending() -> None:
 class FakeConn:
     def __init__(self, rows=None, error: Exception | None = None) -> None:
         self.rows, self.error, self.sql = rows, error, []
+        self.savepoints = 0
+
+    def transaction(self):
+        self.savepoints += 1
+        return contextlib.nullcontext()
 
     def execute(self, query, params=None):
         if self.error:
@@ -639,12 +644,15 @@ def test_storage_failure_records_no_message(h: Harness) -> None:
     assert h.conversations.messages == []
 
 
-def test_failed_message_write_is_storage_unavailable(h: Harness) -> None:
+def test_failed_message_write_keeps_the_answer(h: Harness) -> None:
+    # The row is best-effort (Ade on #114): a failed insert never fails the answer.
     def broken(message):
-        raise StorageUnavailable("OperationalError")
+        raise StorageUnavailable("DataError")
 
     h.conversations.record_message = broken
-    assert h.ask("Where are my keys?")["outcome"] == "storage_unavailable"
+    out = h.ask("Where is my remote?")
+    assert out["outcome"] == "answered" and out["sources"]
+    assert h.search.calls  # the search stands
 
 
 def test_repeated_request_id_keeps_the_first_row(h: Harness) -> None:
@@ -671,6 +679,7 @@ def test_pg_record_message_sql_and_errors() -> None:
     )
     conn = FakeConn()
     PgConversationStore(conn).record_message(msg)
+    assert conn.savepoints == 1  # its own savepoint: a failure rolls back the row only
     (ensure, _), (insert, params) = conn.sql
     assert "INSERT INTO conversations" in ensure and insert == INSERT_MESSAGE_SQL
     assert params["request_id"] == msg.request_id and params["answer"] == msg.answer
@@ -709,3 +718,19 @@ def test_database_block_is_one_transaction(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(StorageUnavailable), db.stores():
         raise StorageUnavailable("OperationalError")
     assert events == ["begin", "commit", "begin", "rollback"]
+
+
+def test_pg_record_message_strips_nul() -> None:
+    # Valid JSON and allowed by the contract, but Postgres text rejects NUL (Ade on #114).
+    nul = chr(0)
+    msg = MessageRecord(
+        uuid4(), uuid4(), "typed", f"Where are my keys{nul}?", "a", "answered", "find_item"
+    )
+    conn = FakeConn()
+    PgConversationStore(conn).record_message(msg)
+    assert conn.sql[1][1]["transcript"] == "Where are my keys?"
+
+
+def test_nul_in_the_question_is_answered(h: Harness) -> None:
+    out = h.ask(f"Where is my remote{chr(0)}?")
+    assert out["outcome"] == "answered"

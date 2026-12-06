@@ -78,8 +78,11 @@ def test_each_exchange_writes_one_message_row() -> None:
     db.close()
 
 
-def test_failed_message_write_rolls_back_the_exchange(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Same transaction: if the message row fails, the pending item is not stored either.
+def test_failed_message_row_keeps_the_answer_and_the_exchange(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Best-effort row in its own savepoint (Ade on #114): the insert fails, the savepoint
+    # rolls back the row only, and the answer and pending item still commit.
     from secondlook_api.store import conversations as conv_mod
 
     assert db_migrate.run("test", reset=True) == 0
@@ -87,15 +90,25 @@ def test_failed_message_write_rolls_back_the_exchange(monkeypatch: pytest.Monkey
     client = _app_on_test_schema(db)
     cid = _ask(client, "Who is this?")["conversation_id"]
 
-    def broken(self, message):
-        raise conv_mod.StorageUnavailable("OperationalError")
-
-    monkeypatch.setattr(conv_mod.PgConversationStore, "record_message", broken)
+    monkeypatch.setattr(conv_mod, "INSERT_MESSAGE_SQL", "SELECT 1 / 0")
     out = _ask(client, "the thing I open the door with", cid)
-    assert out["outcome"] == "storage_unavailable"
+    assert out["outcome"] == "needs_clarification"
     monkeypatch.undo()
     with db.stores() as (search, conversations):
-        assert conversations.get_pending(UUID(cid)) is None
+        assert conversations.get_pending(UUID(cid)) == "keys"
         (count,) = search.conn.execute("SELECT count(*) FROM messages").fetchone()
-    assert count == 1
+    assert count == 1  # only the first exchange's row
+    db.close()
+
+
+def test_nul_in_the_question_is_answered_and_logged() -> None:
+    # Ade's probe on #114: "Where are my keys<NUL>?" gave storage_unavailable.
+    assert db_migrate.run("test", reset=True) == 0
+    db = Database(load_settings(), schema="test")
+    client = _app_on_test_schema(db)
+    out = _ask(client, f"Where are my keys{chr(0)}?")
+    assert out["outcome"] in ("answered", "no_match")
+    with db.stores() as (search, _):
+        (transcript,) = search.conn.execute("SELECT transcript FROM messages").fetchone()
+    assert transcript == "Where are my keys?"
     db.close()

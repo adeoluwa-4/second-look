@@ -22,9 +22,10 @@ Decision order for one parsed question (first rule that applies):
 6. Anything else → ask which item (``needs_clarification`` without an item).
 
 A storage failure at any point → ``storage_unavailable`` (the phone keeps the question).
-Each answered exchange is recorded as one ``messages`` row (§5.5) inside the same
-transaction as the search and pending-item updates, so a failure leaves no trace and
-records nothing; a ``storage_unavailable`` answer has no row (the database is down).
+Each answered exchange is recorded as one ``messages`` row (§5.5), best-effort: the
+search and pending item commit together in one transaction, and the row is written in
+its own savepoint inside it, so a failed row is logged and the answer stands (Ade on
+#114). A ``storage_unavailable`` answer has no row (the database is down).
 ``still_processing`` is true while the frame queue has queued or running frames.
 """
 
@@ -145,6 +146,14 @@ def decide(
     return ASK
 
 
+def _record(conversations: ConversationStore, message: MessageRecord) -> None:
+    """Best-effort ``messages`` row: a failure is logged and never fails the answer."""
+    try:
+        conversations.record_message(message)
+    except StorageUnavailable as exc:
+        logger.warning("message_not_recorded", extra={"stage": "log", "error": str(exc)})
+
+
 def _still_processing(queue: FrameQueue | None) -> bool:
     if queue is None:
         return False
@@ -191,7 +200,8 @@ def assistant_query(body: QueryText, request: Request) -> AssistantResponse:
             decision = decide(parsed, conversation_id, search, conversations)
             answer = compose(decision)
             view = decision.view
-            conversations.record_message(
+            _record(
+                conversations,
                 MessageRecord(
                     request_id=request_id,
                     conversation_id=conversation_id,
@@ -210,7 +220,7 @@ def assistant_query(body: QueryText, request: Request) -> AssistantResponse:
                     has_more_matches=decision.has_more,
                     still_processing=still,
                     total_ms=round((time.perf_counter() - started) * 1000),
-                )
+                ),
             )
     except StorageUnavailable as exc:
         logger.warning("storage_unavailable", extra={"stage": "search", "error": str(exc)})

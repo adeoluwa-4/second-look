@@ -7,9 +7,16 @@ lives in ``searches`` (store/search.py).
 Each exchange is also recorded as one ``messages`` row (MASTER_SPEC §5.5): the question
 text and the answer, input mode, parsed result, outcome and latency, keyed by the
 request ID. The schema keeps question and answer in the same row (db/migrations
-0001_init.sql), and it stores text only, never audio or image bytes. ``/assistant/query``
-writes it on the same connection and in the same transaction as the search and
-pending-item updates (store/db.py), so an exchange is recorded completely or not at all.
+0001_init.sql), and it stores text only, never audio or image bytes.
+
+The row is **best-effort** (Ade on #114): ``/assistant/query`` writes it in the request's
+transaction (store/db.py) but inside its own savepoint, so a failed insert rolls back
+only the row, is logged, and never turns a good answer into ``storage_unavailable``.
+NUL characters (valid JSON, rejected by Postgres text) are stripped first.
+
+The row is diagnostics, not a record of what the phone showed: a retry with the same
+``X-Request-ID`` keeps the first row (``ON CONFLICT DO NOTHING``), even when the retry
+was answered differently (for example a repeated "Those aren't mine", or other text).
 
 ``ConversationStore`` is the interface; ``PgConversationStore`` uses the database
 (schema-neutral, parameterized SQL, autocommit connection); ``MemoryConversationStore``
@@ -112,10 +119,16 @@ class PgConversationStore:
             raise StorageUnavailable(type(exc).__name__) from exc
 
     def record_message(self, message: MessageRecord) -> None:
-        params = vars(message).copy()
+        """Insert the row in its own savepoint: a failure rolls back the row only."""
+        params = {
+            k: v.replace("\x00", "") if isinstance(v, str) else v for k, v in vars(message).items()
+        }
         try:
-            self.conn.execute(ENSURE_CONVERSATION_SQL, {"conversation_id": message.conversation_id})
-            self.conn.execute(INSERT_MESSAGE_SQL, params)
+            with self.conn.transaction():
+                self.conn.execute(
+                    ENSURE_CONVERSATION_SQL, {"conversation_id": message.conversation_id}
+                )
+                self.conn.execute(INSERT_MESSAGE_SQL, params)
         except (OSError, psycopg.Error) as exc:
             raise StorageUnavailable(type(exc).__name__) from exc
 
