@@ -5,9 +5,9 @@ is about an HTTP answer, and through the worker handler where it is about a fram
 final status. ``docs/design-v1/ERROR_PATHS.md`` maps every §11 row to these tests, to
 related unit tests elsewhere, or to a manual check (app-only and hosted rows).
 
-Some rows need routes that are still in review: frame intake (#79) and the worker and
-write path (#102). Those tests skip, naming the missing module, until it is on the
-branch, and run unchanged once it is. Nothing here uses a GPU, Modal or a database.
+Some rows need frame intake (#79) and the worker and write path (#102), both on main.
+``needs()`` skips a test only if its module is absent, naming it; a module that is
+present but fails to import fails the suite. Nothing here uses a GPU, Modal or a database.
 """
 
 import asyncio

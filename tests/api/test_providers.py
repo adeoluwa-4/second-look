@@ -53,12 +53,12 @@ def test_components_switch_independently(monkeypatch: pytest.MonkeyPatch, modal_
     assert isinstance(providers.get_text_provider(s), providers.MockTextProvider)
 
 
-def test_modal_stubs_name_their_task(monkeypatch: pytest.MonkeyPatch, modal_secrets) -> None:
+def test_modal_vision_client_is_lazy(monkeypatch: pytest.MonkeyPatch, modal_secrets) -> None:
+    # Building the provider looks nothing up on Modal; the first call does (#58).
     monkeypatch.setenv("VISION_PROVIDER", "modal")
-    monkeypatch.setenv("TEXT_PROVIDER", "modal")
-    s = load_settings()
-    with pytest.raises(NotImplementedError, match="M2-VIS-04"):
-        providers.get_vision_provider(s).analyze_frame(b"", uuid4(), uuid4(), datetime.now(UTC), 1)
+    monkeypatch.setenv("VISION_CALL_TIMEOUT_S", "42")
+    client = providers.get_vision_provider(load_settings())
+    assert client.timeout_s == 42 and client._worker is None
 
 
 def test_modal_text_client_falls_back_to_rules(
