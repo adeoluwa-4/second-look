@@ -76,7 +76,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | M0-VIS-01 | Update COMPUTER_VISION.md for agreed changes (internal routes, expo-speech, STT paths, C1 changes) or mark superseded by MASTER_SPEC | VIS | P2 | M0-ALL-01 | IN_REVIEW | Doc consistent with MASTER_SPEC | docs/COMPUTER_VISION.md | #17 | Issue #14 · `vision/doc-sync` |
 | M0-VIS-02 | Survey reference datasets; collect 15–20 labeled test photos (kept off the repo) | VIS | P1 | — | NOT_STARTED | Dataset table posted, ≤ 2 recommended; labeled photos stored outside the repo | — | #7 | Feeds M2-VIS-05 |
 | M0-TXT-01 | Update VOICE_AUDIO.md to match C1 (LLM-first parser, server-composed neutral sentence, clarifying follow-up, tentative room wording) | TXT | P1 | M0-ALL-01 | NOT_STARTED | Doc consistent with MASTER_SPEC | docs/VOICE_AUDIO.md | #13 | Decision part done at C1 |
-| M0-TXT-02 | Name the demo phone and build machine; confirm native speech as planned primary; answer C1 defaults if objecting | TXT | P0 | — | NOT_STARTED | Phone and build machine recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #12 | Blocker B5 |
+| M0-TXT-02 | Name the demo phone and build machine; confirm Expo Go keyboard dictation for the demo; answer C1 defaults if objecting | TXT | P0 | — | IN_REVIEW | Phone and build machine recorded in ADR-0004 / §14.2 O9 | docs/design-v1/adr/0004 | #12 | Blocker B5 Proposed revision: ADR-0004; iPhone 16 / iOS 26.2. |
 
 ### M1 — Shared foundations
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
@@ -139,7 +139,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M4-VIS-01 | Cap test 10 / 5 / 3 per min | VIS + INT | P1 | C4, O6 | NOT_STARTED | Recall, delay, GPU cost per cap recorded; cap chosen by agreed rule | tests/vision/cap/ | | Define "within ~5%" first |
-| M4-TXT-01 | Voice decision test on demo phone | TXT | P1 | M2-TXT-06 | NOT_STARTED | Item-word accuracy, median delay, offline, camera-open results; native go/no-go recorded | — | | |
+| M4-TXT-01 | Voice decision test on demo phone | TXT | P1 | M2-TXT-06 | NOT_STARTED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | | |
 | M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/ | | |
 | M4-ALL-01 | Camera + microphone concurrency on demo phone | TXT + INT | P0 | M2-TXT-06, M2-INT-07 | NOT_STARTED | Capture continues while listening, or the agreed fallback is documented | — | | Pausing capture needs Vision approval |
 | M4-ALL-02 | Defect triage and fixes | ALL | P0 | C4 | NOT_STARTED | No open P0 defects | — | | |
