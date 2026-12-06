@@ -22,6 +22,10 @@ search and ``messages`` rows, and the loaded phase adds one capture session with
 frames. Frames are synthetic noise images (no real camera data) and are analyzed like any
 other, so the loaded phase spends GPU calls within the backend's ``QWEN_CAP_PER_MIN``.
 Run it on the test deployment or before ``reset.py --session-data``.
+Noise frames pass screening as "changed" every time, so the loaded phase dispatches
+frames to the GPU up to the cap (Qwen should return empty sightings for them). Warm the
+vision worker before the run and keep ``--requests`` / ``--fps`` inside the spend plan.
+The real run waits for checkpoint C4 (M3-ALL-02 live walkthrough), per the tracker.
 
 The base URL defaults to ``SECONDLOOK_API_URL``. The token comes from ``DEMO_TOKEN`` in
 the environment; it is sent only as the bearer header and never printed. Redirects are not

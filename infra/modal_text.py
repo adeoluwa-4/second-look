@@ -26,6 +26,9 @@ image = gpu_image.env({"HF_HUB_OFFLINE": "1"}).add_local_dir(
     "/root/secondlook_text",
     ignore=["**/__pycache__", "**/*.pyc"],
 )
+# This module imports infra.images at load time, so the container needs the package
+# (the same first-deploy failure as the vision worker, #163). Keep it the last image step.
+image = image.add_local_python_source("infra")
 app = modal.App(APP_NAME)
 
 

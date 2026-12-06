@@ -8,7 +8,7 @@
 **Priority:** P0 demo-critical · P1 important · P2 nice to have
 **Statuses:** `NOT_STARTED` · `IN_PROGRESS` · `IN_REVIEW` · `BLOCKED` · `COMPLETED` · `DEFERRED`
 
-Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
+Last updated: 2026-12-06 (C3 reached: M3-ALL-01 completed, Text sign-off on #109)
 
 ---
 
@@ -20,24 +20,24 @@ Last updated: 2026-12-06 (C2 sign-offs recorded, #36)
 | M0 Architecture & setup | 12 | 11 | 1 | 0 | C1 reached 2026-12-05 |
 | M1 Shared foundations | 11 | 11 | 0 | 0 | C2 reached 2026-12-06 |
 | M2 Independent development | 20 | 13 | 5 | 0 | — |
-| M3 Component integration | 6 | 0 | 1 | 0 | C3, C4 not reached |
-| M4 Validation & refinement | 6 | 0 | 0 | 0 | — |
+| M3 Component integration | 6 | 1 | 0 | 0 | C3 reached 2026-12-06; C4 not reached |
+| M4 Validation & refinement | 6 | 1 | 0 | 0 | — |
 | M5 Stabilization & delivery | 5 | 0 | 0 | 0 | C5 not reached |
 
 ### By workstream
 | Workstream | Tasks | Completed | Next task |
 |---|---|---|---|
 | Vision | 11 | 7 | M2-VIS-03 Qwen3-VL description (unblocked by C2); then M2-VIS-04 Modal vision worker |
-| Text | 11 | 8 | M4-TXT-01 keyboard-flow test on the demo phone |
+| Text | 11 | 9 | M4-ALL-01 camera + microphone concurrency on the demo phone (with Integration, after the #79/#102 deploy) |
 | Integration | 30 | 18 | M2-INT-02 intake (#79), M2-INT-06 query (#95), M2-INT-04 write path (#102) in review; then M2-INT-07 app capture (#68) |
-| Shared (ALL) | 8 | 2 | C3 typed recall E2E (M3-ALL-01) |
+| Shared (ALL) | 8 | 3 | M3-ALL-02 live walkthrough (C4) |
 
 ### Checkpoint approvals
 | Checkpoint | Vision | Text | Integration | Date |
 |---|---|---|---|---|
 | C1 contracts v0.1 + architecture | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-05 (PR #6) |
 | C2 contracts v1.0 frozen | ☑ Ali | ☑ Ade | ☑ Chipo | 2026-12-06 (PR #74, merged aa9cf25; sign-offs on #36) |
-| C3 typed recall E2E | — | ☐ | ☐ | |
+| C3 typed recall E2E | — | ☑ Ade | ☑ Chipo | 2026-12-06 (deployed run on `ceec632`, rules-parser fallback + real composer; Text sign-off on #109) |
 | C4 live walkthrough E2E | ☐ | ☐ | ☐ | |
 | C5 release baseline | ☐ | ☐ | ☐ | |
 
@@ -131,7 +131,7 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 ### M3 — Component integration
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | IN_REVIEW | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 | Checkpoint C3. Issue #109. Branch integration/e2e-typed-recall, stacked on #95. 13 conversations in fixtures/e2e/typed_recall.json pass in-process (CI); deployed run (`smoke_deployed.py --script`) pending the #95 deploy |
+| M3-ALL-01 | Typed recall E2E on seeded data with real parser + composer → C3 | INT + TXT | P0 | M2-INT-06, M2-TXT-01..03 | COMPLETED | Scripted questions return expected sentences on the deployed stack | tests/e2e/test_typed_recall.py | #115 (085d02e) | Checkpoint C3. Issue #109. 13 conversations (19 steps) in fixtures/e2e/typed_recall.json pass in-process in CI. Deployed run 2026-12-06 ~08:25 UTC on main `ceec632`: PASS health + 13/13 PASS script (evidence on #109). Providers: `TEXT_PROVIDER=modal` with no text worker deployed, so the rules-parser fallback (#75) plus the real composer; the LLM parser path is not yet run E2E. Text signed off C3 on #109 (Ade, 2026-12-06), accepting this rules-parser run for C3; the deployed LLM-parser path stays a separate validation |
 | M3-INT-01 | Swap to real vision worker; live room walkthrough | INT + VIS | P0 | C3, M2-VIS-04, M1-INT-08 | NOT_STARTED | Walkthrough stores references; frames produce sightings | infra/, backend/providers.py | | |
 | M3-INT-02 | Swap to real Whisper; phone Whisper path E2E | INT + TXT | P1 | M2-TXT-04 | DEFERRED | Spoken question from Expo Go answered | — | | Not in the demo (PR #21) |
 | M3-ALL-02 | Live walkthrough E2E: capture → sighting → voice answer → reject → next match → C4 | ALL | P0 | M3-INT-01 | NOT_STARTED | MASTER_SPEC §12.2 cases 1–10 pass on the deployed stack | tests/e2e/ | | Checkpoint C4 |
@@ -142,8 +142,8 @@ Columns: **ID** · **Task** · **Owner** · **Pri** · **Depends on** · **Statu
 | ID | Task | Owner | Pri | Depends on | Status | Acceptance criteria | Expected files | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | M4-VIS-01 | Cap test 10 / 5 / 3 per min | VIS + INT | P1 | C4, O6 | NOT_STARTED | Recall, delay, GPU cost per cap recorded; cap chosen by agreed rule | tests/vision/cap/ | | Define "within ~5%" first |
-| M4-TXT-01 | Keyboard-flow test on demo phone | TXT | P1 | M2-TXT-05 | NOT_STARTED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | | |
-| M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/, scripts/latency_under_load.py | | Prep: `scripts/latency_under_load.py` (#130) measures idle vs 1 fps-loaded p50/p95; Chipo runs it on the deployed stack |
+| M4-TXT-01 | Keyboard-flow test on demo phone | TXT | P1 | M2-TXT-05 | COMPLETED | Keyboard dictation, typed submission, complete-question lookup and speech playback tested on iPhone 16 / iOS 26.2, including camera-open operation; record dictation availability and delay | — | #164 | Issue #151. 2026-12-06, iPhone 16, iOS 27.2.1 (known difference from 26.2), Expo Go over tunnel, app in fake mode: five Ask-screen keyboard checks passed, dictation worked with ~1 s delay (end of speech to text in field), and follow-up checks (speech playback, camera-open operation, offline) completed with no failures reported ([evidence on #151](https://github.com/adeoluwa-4/second-look/issues/151#issuecomment-7456870158)). Not tested: a real-backend lookup (fake mode only), covered by M3-ALL-02 |
+| M4-INT-01 | Answer latency under vision load; container layout; parser model (O3) | INT | P0 | C4 | NOT_STARTED | Warm answer ≤ 2 s under load or split adopted via ADR | infra/, scripts/latency_under_load.py | | Prep: `scripts/latency_under_load.py` (#130) measures idle vs 1 fps-loaded p50/p95; Chipo runs it on the deployed stack after C4 (M3-ALL-02); not run yet |
 | M4-ALL-01 | Camera + microphone concurrency on demo phone | TXT + INT | P0 | M2-TXT-05, M2-INT-07 | NOT_STARTED | Capture continues while listening, or the agreed fallback is documented | — | | Pausing capture needs Vision approval |
 | M4-ALL-02 | Defect triage and fixes | ALL | P0 | C4 | NOT_STARTED | No open P0 defects | — | | |
 | M4-VIS-02 | Contingency model evaluation (only if runtime fails) | VIS | P2 | B2 unresolved | DEFERRED | Same-contract proof test passes; Vision approves | — | | ADR-0002 clause |
