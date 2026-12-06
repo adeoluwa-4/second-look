@@ -240,3 +240,34 @@ def test_bad_token_fails_every_conversation(stack: Stack) -> None:
     ok, lines = smoke.run_script("http://testserver", stack.send, "wrong", CONVERSATIONS[:2])
     assert not ok
     assert all("HTTP 401 (UNAUTHORIZED)" in line for line in lines)
+
+
+def _ask(stack: Stack, text: str, conversation_id: str | None = None) -> dict:
+    body = {"text": text, "input_mode": "typed"}
+    if conversation_id:
+        body["conversation_id"] = conversation_id
+    r = stack.client.post(smoke.QUERY_PATH, json=body, headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_new_item_with_other_ones_does_not_advance_the_old_search(stack: Stack) -> None:
+    """#177 follow-up: naming another item is a new question, not a rejection."""
+    first = _ask(stack, "Where is the remote?")
+    assert first["outcome"] == "answered" and first["has_more_matches"] is True
+    second = _ask(
+        stack, "Where are my glasses? Not the other ones, the red ones.", first["conversation_id"]
+    )
+    assert "glasses" in second["answer"], second["answer"]
+
+
+def test_confirming_a_match_does_not_move_on(stack: Stack) -> None:
+    """#177 follow-up: "I don't need another one" must not replace the user's match."""
+    first = _ask(stack, "Where is the remote?")
+    second = _ask(stack, "Yes, that's mine, I don't need another one.", first["conversation_id"])
+    assert second["outcome"] != "answered" or second["answer"] == first["answer"], second["answer"]
+
+
+def test_first_turn_naming_keys_with_other_ones_is_answered(stack: Stack) -> None:
+    r = _ask(stack, "Where are my keys? I have the other ones.")
+    assert r["outcome"] == "answered", (r["outcome"], r["answer"])
