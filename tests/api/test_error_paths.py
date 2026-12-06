@@ -441,12 +441,41 @@ def test_parser_llm_down_slow_or_invalid_falls_back_to_rules(llm) -> None:
     assert (out.intent, out.item, out.parser) == ("find_item", "keys", "rules")
 
 
-def test_query_route_answers_with_the_rules_parser_when_text_provider_is_modal(
+class FailingParserWorker:
+    """Stands in for the deployed TextWorker: every parser submission fails."""
+
+    def __init__(self, calls: list) -> None:
+        self.calls = calls
+
+        class _Method:
+            def spawn(_self, prompt, schema):
+                self.calls.append(("spawn", prompt, schema))
+                raise ConnectionError("parser worker unreachable")
+
+        self.complete_json = _Method()
+
+
+def test_query_route_falls_back_to_rules_when_the_parser_worker_fails(
     monkeypatch: pytest.MonkeyPatch, modal_secrets
 ) -> None:
-    # Deployed config (TEXT_PROVIDER=modal) before the parser worker is wired: /ask works.
+    """TEXT_PROVIDER=modal: the route submits a parser job, it fails, and the rules
+    parser answers. A fake ``modal`` SDK is injected, so nothing touches the network."""
+    from secondlook_api import providers
+
+    calls: list = []
+
+    class FakeCls:
+        @staticmethod
+        def from_name(app_name, class_name):
+            calls.append(("lookup", app_name, class_name))
+            return lambda: FailingParserWorker(calls)
+
+    fake_modal = type(sys)("modal")
+    fake_modal.Cls = FakeCls
+    monkeypatch.setitem(sys.modules, "modal", fake_modal)
     monkeypatch.setenv("TEXT_PROVIDER", "modal")
     app = create_app(load_settings(demo_token=TOKEN))
+    assert isinstance(app.state.text, providers.ModalTextClient)
     seen: list[str] = []
     real = text_parse.parse_question
 
@@ -461,7 +490,10 @@ def test_query_route_answers_with_the_rules_parser_when_text_provider_is_modal(
         QUERY, json={"text": "Where are my keys?", "input_mode": "typed"}, headers=AUTH
     )
     assert r.status_code == 200 and r.json()["item"] == "keys"
-    assert seen == ["rules"]
+    assert calls[0] == ("lookup", providers.TEXT_APP, providers.TEXT_CLASS)
+    spawns = [c for c in calls if c[0] == "spawn"]
+    assert len(spawns) == 1 and "Where are my keys?" in spawns[0][1]  # the job was submitted
+    assert seen == ["rules"]  # and its failure fell back to the rules parser
 
 
 # ------------------------------------------------------------ question helpers

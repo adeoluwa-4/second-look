@@ -18,4 +18,31 @@ Every row of the MASTER_SPEC §11 table is listed here with the test that covers
 | DB unreachable on question | `outcome: storage_unavailable`, "I couldn't check the last sighting right now."; phone keeps the question for retry | `test_database_refusing_connections_is_storage_unavailable`, `test_database_failing_mid_search_is_storage_unavailable` | `tests/api/test_assistant_query.py` (no database configured, busy, hung query, retry after a failure keeps the pending item) | Phone keeps the question: `AskScreen.tsx` clears the field only when the outcome is not `storage_unavailable`. Check it on the phone with the backend's `DATABASE_URL` pointing at a closed port: the question stays in the field. |
 | No match | "I haven't seen {item} yet." | `test_no_match_says_not_seen_yet` (keys, wallet, phone) | `tests/api/test_assistant_query.py::test_never_seen_item_is_no_match`; `tests/text/test_compose_edge_cases.py` | — |
 | Recent frames pending | Answer from completed sightings; append "I'm still processing some recent views." | `test_pending_frames_append_still_processing`, `test_no_pending_frames_no_suffix` | `tests/api/test_assistant_query.py::test_still_processing_comes_from_the_queue` | — |
-| GPU cold during demo | Avoided by `min_containers=1` during judging | — (hosted) | — | Before judging, set `min_containers=1` on the vision and parser GPU functions and redeploy. Then run `python scripts/smoke_deployed.py --url <api>` twice in a row and time the second run: the typed keys question answers within NFR-1 (2 s warm), with no 90-100 s cold start. Set it back to 0 after the demo. The backend API function stays at `min_containers=0` (CPU, `infra/modal_app.py`). |
+| GPU cold during demo | Avoided by `min_containers=1` during judging | — (hosted) | — | Before judging, set `min_containers=1` on both GPU workers and check each one directly: see [Checking that the GPU workers are warm](#checking-that-the-gpu-workers-are-warm). The smoke script alone can't show this, because its answer may come from the rules fallback and it never calls the vision worker. |
+
+## Checking that the GPU workers are warm
+
+`smoke_deployed.py` doesn't prove either GPU worker is warm. Its typed question can be answered by the rules parser when the parser worker is down or slow (it falls back within `PARSER_TIMEOUT_S`), and it never calls the vision worker. Check each worker directly, then measure the question request alone.
+
+1. **Keep a container up.** Set `min_containers=1` on `VisionWorker` (`infra/modal_vision.py`) and `TextWorker` (`infra/modal_text.py`), then `python -m modal deploy infra/modal_vision.py` and `python -m modal deploy infra/modal_text.py`. Wait for the start-up load to finish, then confirm that `python -m modal container list` shows a running container for both `second-look-vision` and `second-look-text`.
+2. **Call each worker directly, twice.** Run this from the repo root with the `[vision]` extra installed (it draws a noise image at run time; no media is committed):
+
+   ```bash
+   python - <<'PY'
+   import time, cv2, numpy as np, modal
+   jpeg = cv2.imencode(".jpg", np.random.default_rng(0).integers(0, 256, (480, 640, 3), dtype=np.uint8))[1].tobytes()
+   vision = modal.Cls.from_name("second-look-vision", "VisionWorker")()
+   text = modal.Cls.from_name("second-look-text", "TextWorker")()
+   schema = {"type": "object", "properties": {"item": {"type": "string"}}, "required": ["item"]}
+   for name, call in [("vision embed", lambda: vision.embed_images.remote([jpeg])),
+                      ("parser", lambda: text.complete_json.remote('Item in "Where are my keys?" as JSON.', schema))]:
+       for attempt in (1, 2):
+           t = time.perf_counter(); call(); print(name, attempt, f"{time.perf_counter() - t:.2f}s")
+   PY
+   ```
+
+   A warm worker answers both attempts in about the warm latency `infra/gpu_smoke.py` reports for that model, with no gap between the two. A first attempt that takes tens of seconds or more means a cold start: step 1 did not take effect.
+3. **Check that the question used the parser worker.** Ask the typed question once through the API. Then, in the Supabase SQL editor, run `select parser, total_ms from messages order by created_at desc limit 1`. `parser` must be `llm`. `rules` means the parser worker was not used (down, cold or over `PARSER_TIMEOUT_S`), so the timing below says nothing about a warm GPU.
+4. **Time the question request alone** for the 2 s target (NFR-1). Time that one `POST /api/v1/assistant/query`, not the whole smoke script, which also times health and setup. Use `total_ms` from step 3 (server time), or time the request on the client, for example with `curl -w '%{time_total}'`. With `parser = llm`, this must be at most 2 s. `scripts/latency_under_load.py` (#133) repeats the measurement with and without frame load.
+
+Set both workers back to `min_containers=0` and redeploy after the demo. The backend API function stays at `min_containers=0` (CPU, `infra/modal_app.py`).
