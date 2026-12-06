@@ -1,0 +1,92 @@
+"""Write path against Postgres (M2-INT-04, §12.2 cases 2-5 and 9).
+
+Marked ``db``: skipped unless DATABASE_URL is set in the process environment. Resets and
+uses the ``test`` schema only. The offline versions are in tests/api/test_write_path.py.
+"""
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import db_migrate
+import pytest
+from pydantic import SecretStr
+from secondlook_api.sessions import FrameRecord
+from secondlook_api.store.frames import PgSessionStore
+from secondlook_api.store.pg import Pg
+from secondlook_api.store.writes import PgWriteStore
+from secondlook_shared.contracts import FrameAnalysis, VisionSighting
+
+pytestmark = pytest.mark.db
+
+T0 = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=5)
+
+
+@pytest.fixture
+def stores():
+    assert db_migrate.run("test", reset=True) == 0
+    pg = Pg(SecretStr(db_migrate.database_url()), schema="test")
+    with pg.connection() as c:
+        room = c.execute("INSERT INTO rooms (name) VALUES ('Living room') RETURNING room_id")
+        room_id = room.fetchone()[0]
+    sessions, writes = PgSessionStore(pg), PgWriteStore(pg)
+    session = sessions.create_session(T0 - timedelta(minutes=1))
+    yield pg, sessions, writes, session.session_id, room_id
+    pg.close()
+
+
+def frame(sessions, session_id, seconds):
+    f = FrameRecord(uuid4(), session_id, T0 + timedelta(seconds=seconds), "queued")
+    assert sessions.claim_frame(f) and not sessions.claim_frame(f)  # §7.6.1 claim
+    return f
+
+
+def done(f, *sightings, status="completed"):
+    return FrameAnalysis(
+        frame_id=f.frame_id,
+        session_id=f.session_id,
+        captured_at=f.captured_at,
+        status=status,
+        room_match_score=0.7,
+        refs_version=0,
+        model="live-test",
+        sightings=list(sightings),
+    )
+
+
+def rows(pg):
+    with pg.connection() as c:
+        return c.execute(
+            "SELECT location, first_seen_at, last_seen_at FROM sightings ORDER BY first_seen_at, location"
+        ).fetchall()
+
+
+def test_cases_2_to_5_and_9(stores) -> None:
+    pg, sessions, writes, sid, room = stores
+
+    def keys(location="on the couch"):
+        return VisionSighting(item="keys", room_id=room, location=location)
+
+    a, late, b = frame(sessions, sid, 0), frame(sessions, sid, 10), frame(sessions, sid, 20)
+    # Case 2: two same-label items in one frame are two rows.
+    assert writes.record_analysis(done(a, keys(), keys("on the table")), 5)
+    assert len(rows(pg)) == 2
+    # Consecutive frame, same place: merges (last_seen moves, first_seen stays).
+    assert writes.record_analysis(done(b, keys()), 5)
+    couch = [r for r in rows(pg) if r[0] == "on the couch"]
+    assert couch == [("on the couch", a.captured_at, b.captured_at)]
+    # Case 3: retrying a completed frame writes nothing.
+    assert writes.record_analysis(done(b, keys()), 5) is False
+    assert len(rows(pg)) == 2
+    # Case 4: an older frame completing late leaves last_seen_at unchanged.
+    assert writes.record_analysis(done(late, keys()), 5)
+    assert ("on the couch", a.captured_at, b.captured_at) in rows(pg)
+    # Case 5: moved couch -> shelf keeps history.
+    c = frame(sessions, sid, 22)
+    assert writes.record_analysis(done(c, keys("on the shelf")), 5)
+    locations = [r[0] for r in rows(pg)]
+    assert "on the couch" in locations and "on the shelf" in locations
+    # Case 9: a worker crash is failed, not an empty completed frame.
+    d = frame(sessions, sid, 24)
+    assert writes.record_failure(d.frame_id, "RuntimeError", 9)
+    assert sessions.get_frame(d.frame_id).status == "failed"
+    assert sessions.counts(sid) == {"frames_received": 5, "frames_analyzed": 4, "frames_pending": 0}

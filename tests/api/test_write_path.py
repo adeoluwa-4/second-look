@@ -1,0 +1,427 @@
+"""Write path (M2-INT-04, MASTER_SPEC §7.6, §12.2 cases 2-5 and 9). Mocks only.
+
+The merge rule is tested pure (store/merge.py) and through ``MemoryWriteStore``; the
+worker loop runs in the app lifespan with a scripted vision provider. The Postgres
+store is checked offline here (SQL parses; terminal frames write nothing) and live in
+tests/db/test_write_path_live.py (``db`` marker).
+"""
+
+import asyncio
+import time
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pglast
+import pytest
+from fastapi.testclient import TestClient
+from secondlook_api import worker
+from secondlook_api.app import API_PREFIX, create_app
+from secondlook_api.intake import SessionScreening, StubScreeningState, stub_screen
+from secondlook_api.queue import FrameQueue, QueuedFrame
+from secondlook_api.sessions import FrameRecord, MemorySessionStore
+from secondlook_api.store import frames as frames_sql
+from secondlook_api.store import writes as writes_sql
+from secondlook_api.store.merge import (
+    ExistingSighting,
+    Insert,
+    Merge,
+    location_norm,
+    plan_writes,
+)
+from secondlook_api.store.pg import StorageUnavailable
+from secondlook_api.store.writes import MemoryWriteStore, PgWriteStore
+from secondlook_shared.config import load_settings
+from secondlook_shared.contracts import FrameAnalysis, VisionSighting
+
+TOKEN = "fake-demo-token-for-tests"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+JPEG = b"\xff\xd8\xff\xe0synthetic"
+T0 = datetime(2026, 12, 6, 15, 0, tzinfo=UTC)
+LIVING, KITCHEN = uuid4(), uuid4()
+
+
+def vs(item="keys", location="on the couch", room=LIVING, detail=None) -> VisionSighting:
+    return VisionSighting(item=item, detail=detail, room_id=room, location=location)
+
+
+def analysis(frame: FrameRecord, *sightings: VisionSighting, status="completed") -> FrameAnalysis:
+    return FrameAnalysis(
+        frame_id=frame.frame_id,
+        session_id=frame.session_id,
+        captured_at=frame.captured_at,
+        status=status,
+        room_match_score=0.8,
+        refs_version=0,
+        model="scripted",
+        sightings=list(sightings),
+        error="worker said no" if status == "failed" else None,
+    )
+
+
+# ---------------------------------------------------------------- pure merge rule
+
+SID, PREV, NEW = uuid4(), uuid4(), uuid4()
+
+
+def old(**kw) -> ExistingSighting:
+    base = {
+        "sighting_id": uuid4(),
+        "session_id": SID,
+        "item": "keys",
+        "detail": None,
+        "room_id": LIVING,
+        "location_norm": "on the couch",
+        "frame_id": PREV,
+        "last_frame_id": PREV,
+        "last_seen_at": T0,
+    }
+    base.update(kw)
+    return ExistingSighting(**base)
+
+
+def plan(new, existing, *, at=T0 + timedelta(seconds=2), prev=PREV):
+    return plan_writes(
+        new, existing, frame_id=NEW, session_id=SID, captured_at=at, previous_frame_id=prev
+    )
+
+
+def test_same_glance_in_consecutive_frames_merges() -> None:
+    row = old()
+    assert plan([vs(location="On  the Couch")], [row]) == [Merge(row.sighting_id)]
+
+
+@pytest.mark.parametrize(
+    ("change", "new"),
+    [
+        ({"session_id": uuid4()}, vs()),
+        ({"item": "wallet"}, vs()),
+        ({}, vs(room=KITCHEN)),
+        ({"room_id": None}, vs(room=None)),  # unknown room never merges
+        ({}, vs(location="on the shelf")),
+        ({}, vs(detail="silver ring")),
+        ({"last_seen_at": T0 - timedelta(seconds=61)}, vs()),
+        ({"last_frame_id": uuid4()}, vs()),  # not the previous analyzed frame
+        ({"frame_id": NEW, "last_frame_id": NEW}, vs()),  # same frame
+    ],
+)
+def test_any_failed_condition_inserts(change: dict, new: VisionSighting) -> None:
+    out = plan([new], [old(**change)])
+    assert len(out) == 1 and isinstance(out[0], Insert)
+
+
+def test_no_previous_frame_inserts() -> None:
+    assert isinstance(plan([vs()], [old()], prev=None)[0], Insert)
+
+
+def test_case2_two_same_label_items_in_one_frame_are_two_rows() -> None:
+    out = plan([vs(location="on the couch"), vs(location="on the couch")], [old()])
+    assert isinstance(out[0], Merge) and isinstance(out[1], Insert)  # a row merges once
+    fresh = plan([vs(), vs()], [])
+    assert [type(w) for w in fresh] == [Insert, Insert]
+
+
+def test_location_norm() -> None:
+    assert location_norm("  On the   Couch ") == "on the couch"
+
+
+# ---------------------------------------------------------------- memory store (§12.2)
+
+
+class Scene:
+    def __init__(self) -> None:
+        self.sessions = MemorySessionStore()
+        self.writes = MemoryWriteStore(self.sessions)
+        self.session = self.sessions.create_session(T0 - timedelta(minutes=1))
+
+    def frame(self, seconds: float) -> FrameRecord:
+        f = FrameRecord(
+            frame_id=uuid4(),
+            session_id=self.session.session_id,
+            captured_at=T0 + timedelta(seconds=seconds),
+            status="queued",
+        )
+        assert self.sessions.claim_frame(f)
+        return f
+
+    def rows(self, item="keys"):
+        return sorted(
+            (s for s in self.writes.sightings.values() if s.item == item),
+            key=lambda s: s.first_seen_at,
+        )
+
+
+def test_consecutive_frames_merge_and_first_seen_never_changes() -> None:
+    s = Scene()
+    a, b = s.frame(0), s.frame(2)
+    assert s.writes.record_analysis(analysis(a, vs()), 5)
+    assert s.writes.record_analysis(analysis(b, vs()), 5)
+    (row,) = s.rows()
+    assert (row.first_seen_at, row.last_seen_at) == (a.captured_at, b.captured_at)
+    assert row.frame_id == a.frame_id and row.last_frame_id == b.frame_id
+    assert s.sessions.get_frame(b.frame_id).status == "completed"
+
+
+def test_case3_retry_of_the_same_frame_adds_no_rows() -> None:
+    s = Scene()
+    a = s.frame(0)
+    assert s.writes.record_analysis(analysis(a, vs(), vs(item="wallet")), 5)
+    before = dict(s.writes.sightings)
+    assert s.writes.record_analysis(analysis(a, vs(), vs(item="wallet")), 5) is False
+    assert s.writes.record_failure(a.frame_id, "late crash", 5) is False
+    assert s.writes.sightings == before and s.sessions.get_frame(a.frame_id).status == "completed"
+
+
+def test_case4_older_frame_completing_late_keeps_last_seen() -> None:
+    s = Scene()
+    a, late, b = s.frame(0), s.frame(10), s.frame(20)
+    s.writes.record_analysis(analysis(a, vs()), 5)
+    s.writes.record_analysis(analysis(b, vs()), 5)  # a is the previous analyzed frame: merge
+    (row,) = s.rows()
+    assert row.last_seen_at == b.captured_at
+    s.writes.record_analysis(analysis(late, vs()), 5)
+    first = s.writes.sightings[row.sighting_id]
+    assert first.last_seen_at == b.captured_at and first.first_seen_at == a.captured_at
+    assert len(s.rows()) == 2  # the late frame is kept as its own sighting
+
+
+def test_case5_item_moves_couch_to_shelf_keeps_history() -> None:
+    s = Scene()
+    a, b, c = s.frame(0), s.frame(2), s.frame(4)
+    s.writes.record_analysis(analysis(a, vs(location="on the couch")), 5)
+    s.writes.record_analysis(analysis(b, vs(location="on the shelf")), 5)
+    s.writes.record_analysis(analysis(c, vs(location="on the shelf")), 5)
+    couch, shelf = s.rows()
+    assert couch.location == "on the couch" and couch.last_seen_at == a.captured_at
+    assert shelf.location == "on the shelf" and shelf.last_seen_at == c.captured_at
+
+
+def test_case2_same_label_twice_in_one_frame() -> None:
+    s = Scene()
+    a = s.frame(0)
+    s.writes.record_analysis(
+        analysis(a, vs(location="on the couch"), vs(location="on the table")), 5
+    )
+    assert len(s.rows()) == 2
+
+
+def test_case9_failure_is_failed_not_empty() -> None:
+    s = Scene()
+    a, b = s.frame(0), s.frame(2)
+    assert s.writes.record_failure(a.frame_id, "RuntimeError", 7)
+    assert s.sessions.get_frame(a.frame_id).status == "failed" and s.writes.sightings == {}
+    # An empty completed result is different: completed with no rows.
+    assert s.writes.record_analysis(analysis(b), 5)
+    assert s.sessions.get_frame(b.frame_id).status == "completed"
+
+
+def test_skipped_frame_between_breaks_continuity() -> None:
+    s = Scene()
+    a, gap, b = s.frame(0), s.frame(2), s.frame(4)
+    s.writes.record_analysis(analysis(a, vs()), 5)
+    s.writes.record_analysis(analysis(gap), 5)  # analyzed, item not seen
+    s.writes.record_analysis(analysis(b, vs()), 5)
+    assert len(s.rows()) == 2
+
+
+# ---------------------------------------------------------------- worker loop
+
+
+class ScriptedVision:
+    def __init__(self, script=None, delay=0.0) -> None:
+        self.script = list(script or [])
+        self.delay = delay
+        self.calls = 0
+
+    def analyze_frame(self, image, frame_id, session_id, captured_at, refs_version):
+        self.calls += 1
+        time.sleep(self.delay)
+        step = self.script.pop(0) if self.script else "keys"
+        if isinstance(step, Exception):
+            raise step
+        if step == "wrong-id":
+            frame_id = uuid4()
+        sightings = [] if step in ("empty", "failed") else [vs(room=None)]
+        return FrameAnalysis(
+            frame_id=frame_id,
+            session_id=session_id,
+            captured_at=captured_at,
+            status="failed" if step == "failed" else "completed",
+            room_match_score=None,
+            refs_version=refs_version,
+            model="scripted",
+            sightings=sightings,
+            error="model error" if step == "failed" else None,
+        )
+
+    def embed_images(self, images):
+        return [[0.0] * 384 for _ in images]
+
+
+def run_frames(script, *, n=1, delay=0.0, **settings):
+    """Start the app (lifespan runs the dispatcher), upload n frames, wait for them."""
+    app = create_app(load_settings(demo_token=TOKEN, qwen_cap_per_min=600, **settings))
+    app.state.screening = SessionScreening(stub_screen, StubScreeningState)
+    vision = ScriptedVision(script, delay)
+    app.state.vision = vision
+    store = app.state.session_store
+    with TestClient(app) as client:
+        sid = client.post(f"{API_PREFIX}/vision/sessions", headers=AUTH).json()["session_id"]
+        ids = []
+        for i in range(n):
+            fid = str(uuid4())
+            ids.append(UUID(fid))
+            r = client.post(
+                f"{API_PREFIX}/vision/frames",
+                data={
+                    "session_id": sid,
+                    "frame_id": fid,
+                    "captured_at": (datetime.now(UTC) - timedelta(seconds=30 - i)).isoformat(),
+                },
+                files={"image": ("f.jpg", JPEG + bytes([i]), "image/jpeg")},
+                headers=AUTH,
+            )
+            assert r.json()["status"] == "queued", r.text
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if all(store.get_frame(f).status not in ("queued", "running") for f in ids):
+                break
+            time.sleep(0.02)
+        statuses = [store.get_frame(f).status for f in ids]
+        info = client.get(f"{API_PREFIX}/vision/sessions/{sid}", headers=AUTH).json()
+    return statuses, app.state.write_store, vision, info
+
+
+def test_worker_completes_frames_and_writes_sightings() -> None:
+    statuses, writes, vision, info = run_frames(["keys", "keys", "empty"], n=3)
+    assert statuses == ["completed"] * 3 and vision.calls == 3
+    assert len(writes.sightings) == 2  # room unknown never merges
+    assert info["frames_analyzed"] == 3 and info["frames_pending"] == 0
+
+
+def test_worker_retries_once_while_bytes_are_in_memory() -> None:
+    statuses, writes, vision, _ = run_frames([RuntimeError("cold"), "keys"])
+    assert statuses == ["completed"] and vision.calls == 2 and len(writes.sightings) == 1
+
+
+def test_worker_failing_twice_is_failed_not_empty() -> None:
+    statuses, writes, vision, _ = run_frames([RuntimeError("a"), RuntimeError("b")])
+    assert statuses == ["failed"] and vision.calls == 2 and writes.sightings == {}
+    assert next(iter(writes.errors.values())) == "RuntimeError"
+
+
+def test_worker_reported_failure_is_failed() -> None:
+    statuses, writes, vision, _ = run_frames(["failed"])
+    assert statuses == ["failed"] and vision.calls == 1
+    assert next(iter(writes.errors.values())) == "model error"
+
+
+def test_worker_rejects_an_analysis_for_another_frame() -> None:
+    statuses, writes, _, _ = run_frames(["wrong-id", "wrong-id"])
+    assert statuses == ["failed"] and writes.sightings == {}
+
+
+def test_worker_deadline_is_failed() -> None:
+    statuses, writes, _, _ = run_frames(["keys"], delay=0.5, worker_timeout_s=0.1)
+    assert statuses == ["failed"] and writes.sightings == {}
+
+
+def test_shutdown_marks_queued_frames_expired() -> None:
+    async def scenario() -> list[str]:
+        sessions = MemorySessionStore()
+        writes = MemoryWriteStore(sessions)
+        session = sessions.create_session(T0)
+        queue = FrameQueue(cap_per_min=1, max_depth=10, expiry_s=90, full_policy="drop_oldest")
+        frames = []
+        for i in range(3):
+            rec = FrameRecord(uuid4(), session.session_id, T0 + timedelta(seconds=i), "queued")
+            sessions.claim_frame(rec)
+            frames.append(rec)
+            queue.admit(
+                QueuedFrame(rec.frame_id, rec.session_id, rec.captured_at, False, "changed", JPEG)
+            )
+        stop = asyncio.Event()
+        task = asyncio.create_task(
+            worker.run_dispatcher(
+                queue,
+                worker.make_handler(ScriptedVision(), writes, lambda: 0),
+                on_expired=worker.make_on_expired(writes),
+                stop=stop,
+                shutdown_timeout_s=1,
+            )
+        )
+        await asyncio.sleep(0.3)  # cap 1/min: one frame runs, two wait
+        stop.set()
+        await task
+        return [sessions.get_frame(f.frame_id).status for f in frames]
+
+    assert sorted(asyncio.run(scenario())) == ["completed", "expired", "expired"]
+
+
+# ---------------------------------------------------------------- Postgres store offline
+
+
+def _params(sql: str) -> str:
+    import re
+
+    return re.sub(r"%\(\w+\)s", "$1", sql)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        getattr(mod, name)
+        for mod in (frames_sql, writes_sql)
+        for name in dir(mod)
+        if name.endswith("_SQL")
+    ],
+)
+def test_store_sql_parses(sql: str) -> None:
+    pglast.parse_sql(_params(sql))
+
+
+class FakeConn:
+    def __init__(self, status):
+        self.status, self.sql = status, []
+
+    def transaction(self):
+        import contextlib
+
+        return contextlib.nullcontext()
+
+    def execute(self, query, params=None):
+        self.sql.append(query)
+        return self
+
+    def fetchone(self):
+        return (self.status,) if self.status else None
+
+
+class FakePg:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def connection(self):
+        import contextlib
+
+        return contextlib.nullcontext(self.conn)
+
+
+@pytest.mark.parametrize("status", ["completed", "failed", "expired", None])
+def test_pg_store_writes_nothing_for_terminal_or_unknown_frames(status) -> None:
+    conn = FakeConn(status)
+    s = Scene()
+    f = s.frame(0)
+    assert PgWriteStore(FakePg(conn)).record_analysis(analysis(f, vs()), 5) is False
+    assert conn.sql == [writes_sql.LOCK_FRAME_SQL]
+
+
+def test_storage_down_on_intake_is_503() -> None:
+    app = create_app(load_settings(demo_token=TOKEN))
+
+    class Down(MemorySessionStore):
+        def create_session(self, now):
+            raise StorageUnavailable("OperationalError")
+
+    app.state.session_store = Down()
+    r = TestClient(app).post(f"{API_PREFIX}/vision/sessions", headers=AUTH)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
