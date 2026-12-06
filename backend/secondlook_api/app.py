@@ -22,6 +22,8 @@ from .logs import configure_logging, request_id_var
 from .queue import FrameQueue
 from .sessions import MemorySessionStore
 from .sessions import router as sessions_router
+from .providers import get_vision_provider
+from .routes import rooms
 
 API_PREFIX = "/api/v1"
 
@@ -70,6 +72,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_store = MemorySessionStore()
     app.state.frame_queue = FrameQueue.from_settings(settings)
     app.state.screening = SessionScreening(*default_screening())
+    # Rooms (M2-INT-01): in memory until the Postgres store lands.
+    app.state.room_store = rooms.MemoryRoomStore()
+    app.state.vision = get_vision_provider(settings)
     install_error_handlers(app)
 
     @app.middleware("http")
@@ -105,7 +110,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sessions_router, prefix=API_PREFIX)
     app.include_router(intake_router, prefix=API_PREFIX)
     # Every other route module builds its router with auth.protected_router() and is
-    # included here as it lands (M2), e.g. app.include_router(rooms.router, prefix=API_PREFIX).
+    # included here as it lands (M2).
+    app.include_router(rooms.router, prefix=API_PREFIX)
     return app
 
 
