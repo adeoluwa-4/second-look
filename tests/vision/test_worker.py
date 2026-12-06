@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import UTC, datetime
 from importlib.resources import files
 from uuid import UUID
@@ -6,6 +7,7 @@ from uuid import UUID
 import pytest
 from secondlook_shared.contracts import FrameAnalysis
 from secondlook_vision.describe import QWEN_MODEL
+from secondlook_vision.references import PostgresReferenceSource
 from secondlook_vision.worker import VisionPipeline
 
 KITCHEN = UUID("00000000-0000-4000-8000-0000000000a1")
@@ -131,16 +133,73 @@ def test_refs_version_reloads_on_increase_and_never_rolls_back():
     assert worker.refs_version == 3
 
 
-def test_reference_read_failure_is_a_failed_frame():
-    def broken():
-        raise ConnectionError("database down")
+class OperationalError(Exception):
+    """Stands in for psycopg.OperationalError (refused connection or connect_timeout)."""
 
-    result = analyze(pipeline(references=broken), refs_version=2)
+
+def _raises(error):
+    def source():
+        raise error
+
+    return source
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        _raises(ConnectionError("database down")),
+        _raises(OperationalError("connection timeout expired")),
+        _raises(TimeoutError("read timed out")),
+        PostgresReferenceSource(""),  # VISION_DB_URL missing from the secret
+    ],
+    ids=["connection", "connect-timeout", "timeout", "missing-dsn"],
+)
+def test_reference_read_failure_is_a_failed_frame(source):
+    result = analyze(pipeline(references=source), refs_version=2)
 
     assert result.status == "failed"
     assert result.error == "room references unavailable"
+    assert result.sightings == []
     assert result.refs_version == 0
-    assert "database down" not in result.model_dump_json()
+    assert "database" not in result.model_dump_json()
+    assert "timeout" not in result.model_dump_json()
+
+
+def test_failed_reload_after_a_good_load_fails_the_frame_and_keeps_references():
+    references = FakeReferences(version=1)
+    worker = pipeline(references=references)
+    analyze(worker, refs_version=1)
+
+    def broken():
+        raise OperationalError("connection timeout expired")
+
+    worker._reference_source = broken
+    result = analyze(worker, refs_version=2)
+    assert (result.status, result.error, result.refs_version) == (
+        "failed",
+        "room references unavailable",
+        1,
+    )
+    assert result.sightings == []
+
+    worker._reference_source = references
+    references.version = 2
+    assert analyze(worker, refs_version=2).status == "completed"
+
+
+def test_reference_load_logs_counts_only(caplog):
+    references = FakeReferences(
+        version=3, references={KITCHEN: [[1.0, 0.0], [0.9, 0.1]], BEDROOM: [[0.0, 1.0]]}
+    )
+    worker = pipeline(references=references)
+
+    with caplog.at_level(logging.INFO, logger="secondlook_vision.worker"):
+        analyze(worker, refs_version=3)
+        analyze(worker, refs_version=3)  # no reload, no second line
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages == ["loaded room references: refs_version=3 rooms=2 vectors=3"]
+    assert "0.9" not in caplog.text
 
 
 def test_matchers_are_per_session():

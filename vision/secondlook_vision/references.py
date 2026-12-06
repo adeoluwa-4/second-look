@@ -37,6 +37,8 @@ class PostgresReferenceSource:
         return conn
 
     def __call__(self) -> tuple[int, dict[UUID, list[list[float]]]]:
+        if not self._dsn:
+            raise RuntimeError("VISION_DB_URL is not set")
         with self._connect() as conn, conn.transaction(), conn.cursor() as cur:
             cur.execute(_VERSION_SQL)
             row = cur.fetchone()

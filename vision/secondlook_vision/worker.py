@@ -4,6 +4,7 @@ infra/modal_vision.py builds one ``VisionPipeline`` per container and delegates 
 everything here runs offline in tests with fakes.
 """
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
@@ -13,6 +14,8 @@ from secondlook_shared.contracts import FrameAnalysis
 
 from .describe import QWEN_MODEL, DescriptionClient, describe_frame
 from .rooms import RoomMatcher
+
+logger = logging.getLogger(__name__)
 
 References = Mapping[UUID, Sequence[Sequence[float]]]
 # Returns the current (refs_version, room_id -> reference vectors). Read-only.
@@ -57,6 +60,13 @@ class VisionPipeline:
             self._refs_version = version
             self._references = references
             self._matchers.clear()
+            # Counts only: never the vectors (or the DSN, which the source keeps).
+            logger.info(
+                "loaded room references: refs_version=%d rooms=%d vectors=%d",
+                version,
+                len(references),
+                sum(len(vectors) for vectors in references.values()),
+            )
 
     def _failed(
         self, frame_id: UUID, session_id: UUID, captured_at: datetime, refs_version: int, error: str
