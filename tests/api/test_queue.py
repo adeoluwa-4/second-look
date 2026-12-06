@@ -525,3 +525,77 @@ def test_shutdown_cancels_stuck_workers_and_releases_queued_frames() -> None:
         assert (s.running, s.queue_depth) == (0, 0)
 
     asyncio.run(scenario())
+
+
+def test_cancelling_the_dispatcher_runs_the_same_wind_down() -> None:
+    """Ade on #78: a cancelled dispatcher task (not ``stop``) must still report queued
+    frames, release bytes and cancel running worker calls."""
+
+    async def scenario() -> None:
+        clock = Clock(0.0)
+        q = make_queue(clock, cap_per_min=60, max_depth=10, max_in_flight=1)
+        fs = [frame(i=i) for i in range(3)]
+        for f in fs:
+            q.admit(f)
+        expired: list[UUID] = []
+        started = asyncio.Event()
+        worker_tasks: list[asyncio.Task] = []
+
+        async def handle(f: QueuedFrame) -> bool:
+            worker_tasks.append(asyncio.current_task())
+            started.set()
+            await asyncio.Event().wait()  # stuck
+            return True
+
+        async def on_expired(f: QueuedFrame) -> None:
+            expired.append(f.frame_id)
+
+        async def fake_sleep(s: float) -> None:
+            clock.advance(s)
+            await asyncio.sleep(0)
+
+        task = asyncio.create_task(
+            run_dispatcher(q, handle, on_expired=on_expired, sleep=fake_sleep, stop=asyncio.Event())
+        )
+        await asyncio.wait_for(started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 5)
+        assert expired == [fs[1].frame_id, fs[2].frame_id]
+        assert all(f.image is None for f in fs)
+        s = q.status()
+        assert (s.running, s.queue_depth) == (0, 0)
+        assert all(t.done() for t in worker_tasks)
+
+    asyncio.run(scenario())
+
+
+def test_on_expired_errors_are_logged_and_the_rest_still_released(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def scenario() -> None:
+        clock = Clock(0.0)
+        q = make_queue(clock, cap_per_min=60, max_depth=10, expiry_s=5.0)
+        fs = [frame(i=i) for i in range(2)]
+        for f in fs:
+            q.admit(f)
+        clock.advance(6.0)
+        stop = asyncio.Event()
+
+        async def on_expired(f: QueuedFrame) -> None:
+            raise RuntimeError("db down")
+
+        async def fake_sleep(s: float) -> None:
+            clock.advance(s)
+            stop.set()
+            await asyncio.sleep(0)
+
+        async def handle(f: QueuedFrame) -> bool:
+            return True
+
+        await run_dispatcher(q, handle, on_expired=on_expired, sleep=fake_sleep, stop=stop)
+        assert all(f.image is None for f in fs)
+
+    with caplog.at_level("WARNING", logger="secondlook.queue"):
+        asyncio.run(scenario())
+    assert [r.getMessage() for r in caplog.records].count("could not record expired frame") == 2
