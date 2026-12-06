@@ -1,25 +1,29 @@
-# ADR-0004: Voice input — native speech candidate primary, Whisper fallback, typed
+# ADR-0004: Voice input — Expo Go keyboard dictation and typing
 
 | Field | Value |
 |---|---|
 | Decision ID | ADR-0004 |
 | Date | 2026-12-05 |
-| Status | Accepted |
+| Status | Proposed revision to the accepted C1 decision; Text owner confirmed |
 | Affected components | Text · Integration |
-| Approvers | Text (owner); Integration |
+| Approvers | Text (owner); Integration review pending |
 
 ## Context
-Native speech recognition (`expo-speech-recognition`) needs an Expo development build; Expo Go cannot load it. Teammates work on different machines; only one Mac is available.
 
-## Options considered
-| Option | Pros | Cons |
-|---|---|---|
-| Native only | Free, fast, on-device, private | Dev build required; unverified on the demo phone |
-| Server Whisper only | Measured (0.28 s warm STT), works in Expo Go | GPU cost, network dependency, audio upload |
-| Native primary + Whisper fallback + typed | Works everywhere; best path when available | Two code paths |
+Ade selected Expo Go for the demo and accepted two taps to start dictation. The demo phone is Ade’s iPhone 16 running iOS 26.2. Keyboard Dictation must be enabled on the phone. The earlier custom development-build plan is superseded if this revision is merged.
 
 ## Decision
-Three paths behind one voice adapter and one endpoint. At C1 the voice owner set native as the **planned primary**, with the demo phone confirmed in M0 (M0-TXT-02). Native stays primary if it passes the device test (item word ≥ ~90%, median delay ≤ ~1 s, offline, with camera open); otherwise Whisper is primary. Typed is always available. `expo-speech` speaks the answer after the mic stops.
+
+The app’s microphone button focuses an editable question field and opens the keyboard. The user taps the iPhone keyboard microphone, speaks, then finishes dictation and submits with Search or Find my item. The app sends the resulting text as input_mode: typed. Typed entry is always available. The backend interprets the question and returns one answer, which the phone displays and reads using expo-speech.
+
+The demo uses no app-controlled native recognizer or server Whisper transcription. A custom development build and local signing are not required for this input flow. Keyboard dictation processing is controlled by iOS and its settings; this decision does not guarantee offline recognition.
 
 ## Consequences
-Guarded native import so Expo Go never crashes. `ios/` and `android/` are not committed. Device test task on the demo phone.
+
+No speech-library microphone permissions or app audio upload are needed for this flow. The app cannot trigger the keyboard microphone or reliably detect when keyboard dictation finishes. Submission remains explicit to avoid searching before the person has finished the question.
+
+Test dictation, typed submission, and playback on the physical phone alongside the camera. Native-recognizer go/no-go thresholds are replaced by verification of this keyboard flow. Physical testing remains outstanding.
+
+## Integration follow-up
+
+Retain existing shared contracts until Integration decides whether to remove unused audio routes and worker interfaces. Those interfaces are outside the selected demo voice path. Any code cleanup should use a separate implementation PR.
