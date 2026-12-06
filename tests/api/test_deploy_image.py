@@ -16,8 +16,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Third-party top-level modules the image installs: base dependencies plus the [api] extra.
+# Third-party top-level modules the image installs: base dependencies plus the [api] and
+# [vision] extras (infra/modal_app.py).
 IMAGE_THIRD_PARTY = {
+    "cv2",
+    "numpy",
     "pydantic",
     "pydantic_core",
     "pydantic_settings",

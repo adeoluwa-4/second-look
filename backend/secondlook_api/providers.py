@@ -10,8 +10,11 @@ directly, not through a provider.
   stays a stand-in while server speech is deferred (ADR-0004);
 - modal: the Modal clients call the deployed workers (M2-VIS-04, M2-TXT-02,
   M2-TXT-04) and stay stubs that raise ``NotImplementedError`` naming that task;
-  they never import ``modal`` and never spend credits. ``compose_answer`` is CPU
-  and pure (§7.4), so both text providers run it in-process.
+  they never import ``modal`` and never spend credits. The one exception is
+  ``ModalTextClient.parse_question``: until the parser worker is wired it answers
+  with the rules parser (§11 "Parser LLM down"), so ``/ask`` keeps working when
+  ``TEXT_PROVIDER=modal``. ``compose_answer`` is CPU and pure (§7.4), so both
+  text providers run it in-process.
 
 The text providers always pass ``PARSER_TIMEOUT_S`` to ``parse_question`` (#50).
 """
@@ -197,16 +200,17 @@ class ModalVisionClient:
 class ModalTextClient:
     """Calls the deployed parser worker via ``.remote()``. Stub until M2-TXT-02.
 
-    ``compose_answer`` is CPU and pure (§7.4), so it runs in-process here too.
+    Until then ``parse_question`` falls back to the rules parser, as §11 says it
+    must when the parser LLM is unavailable. ``compose_answer`` is CPU and pure
+    (§7.4), so it runs in-process here too.
     """
-
-    _todo = "Modal text client not implemented yet: M2-TXT-02"
 
     def __init__(self, timeout_s: float) -> None:
         self.timeout_s = timeout_s  # passed to parse_question as timeout_s (#50)
 
-    def parse_question(self, text, known_items):
-        raise NotImplementedError(self._todo)
+    def parse_question(self, text: str, known_items: list[str]) -> ParsedQuestion:
+        # TODO(M2-TXT-02): pass the Modal parser worker as llm=; only that argument changes.
+        return text_parse.parse_question(text, known_items, llm=None, timeout_s=self.timeout_s)
 
     def compose_answer(self, view, outcome, tz, now, still_processing, *, item=None):
         return text_compose.compose_answer(view, outcome, tz, now, still_processing, item=item)
